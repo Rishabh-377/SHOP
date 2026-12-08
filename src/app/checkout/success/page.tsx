@@ -7,6 +7,7 @@ import { useCartStore } from "@/store/cartStore";
 
 const messages = {
   OPEN: ["Payment pending", "We are waiting for verified payment confirmation."],
+  EXPIRY_PENDING: ["Stock hold expired", "We are checking the payment outcome. Wait before paying again."],
   PAID: ["Payment confirmed", "Your order was recorded."],
   FAILED: ["Payment attempt failed", "You can return to checkout and retry this payment."],
   CANCELLED: ["Payment cancelled", "You can return to checkout and start a new payment."],
@@ -47,7 +48,7 @@ function CheckoutResult() {
             sessionStorage.removeItem("shop-coupon");
           }
         }
-        if (result === "OPEN" && --remaining > 0) timer = setTimeout(updateStatus, 2500);
+        if ((result === "OPEN" || result === "EXPIRY_PENDING") && --remaining > 0) timer = setTimeout(updateStatus, 2500);
       } catch {
         if (active) setStatus("UNKNOWN");
       }
@@ -64,7 +65,7 @@ function CheckoutResult() {
         {status === "PAID" && reference &&
           <Link className="block text-indigo-700 underline" href={`/orders/${reference}`}>View order status</Link>}
         {status === "RECONCILE" && <p className="break-all">{reference}</p>}
-        {status === "OPEN" && <button className="underline" onClick={() => window.location.reload()}>Refresh status</button>}
+        {(status === "OPEN" || status === "EXPIRY_PENDING") && <button className="underline" onClick={() => window.location.reload()}>Refresh status</button>}
         {(status === "FAILED" || status === "CANCELLED") &&
           <Link className="block underline" href="/checkout">Return to checkout</Link>}
         <Link className="block underline" href="/">Continue shopping</Link>

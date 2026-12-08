@@ -26,6 +26,9 @@ export default function CheckoutPage() {
   const [couponDraft, setCouponDraft] = useState("");
   const [isInitializing, setIsInitializing] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
+  const [heldUntil, setHeldUntil] = useState<string | null>(null);
+  const [paymentReference, setPaymentReference] = useState<string | null>(null);
+  const [holdExpired, setHoldExpired] = useState(false);
   const [notice, setNotice] = useState(false);
   const lock = useRef(false);
   const { items, getSubtotalInCents } = useCartStore();
@@ -35,6 +38,12 @@ export default function CheckoutPage() {
     const saved = sessionStorage.getItem("shop-coupon") ?? "";
     setCouponCode(saved);
     setCouponDraft(saved);
+    try {
+      const savedPayment = JSON.parse(sessionStorage.getItem("shop-checkout-payment") ?? "null");
+      if (savedPayment?.reference) setPaymentReference(savedPayment.reference);
+    } catch {
+      sessionStorage.removeItem("shop-checkout-payment");
+    }
     setIsMounted(true);
   }, []);
 
@@ -70,6 +79,16 @@ export default function CheckoutPage() {
     return () => { disposed = true; };
   }, [isMounted, cart, couponCode]);
 
+  useEffect(() => {
+    if (!heldUntil) return;
+    const timer = setTimeout(() => {
+      setHoldExpired(true);
+      setClientSecret(null);
+      setInitError("Your stock hold expired. Check payment status before starting again.");
+    }, Math.max(0, Date.parse(heldUntil) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [heldUntil]);
+
   async function startPayment() {
     if (!quote || lock.current) return;
     lock.current = true;
@@ -88,6 +107,13 @@ export default function CheckoutPage() {
       });
       const data = await response.json();
       if (!response.ok) {
+        if (data.restartAllowed) {
+          sessionStorage.removeItem("shop-checkout-attempt");
+          sessionStorage.removeItem("shop-checkout-payment");
+          window.location.reload();
+          return;
+        }
+        if (data.paymentIntentId) setPaymentReference(data.paymentIntentId);
         if (data.quote) {
           sessionStorage.removeItem("shop-checkout-attempt");
           setQuote(data.quote);
@@ -100,7 +126,11 @@ export default function CheckoutPage() {
       const currentCart = JSON.stringify(useCartStore.getState().items.map(
         ({ product, quantity }) => ({ productId: product.id, quantity }),
       ));
-      if (currentCart === cart) setClientSecret(data.clientSecret);
+      if (currentCart === cart) {
+        setPaymentReference(data.paymentIntentId);
+        setHeldUntil(data.reservationExpiresAt);
+        setClientSecret(data.clientSecret);
+      }
     } catch (error) {
       setInitError(error instanceof Error ? error.message : "Unable to initialize payment.");
     } finally {
@@ -199,13 +229,19 @@ export default function CheckoutPage() {
                   },
                 }}
               >
+                {heldUntil && <p className="mb-3 text-sm">Stock held until {new Date(heldUntil).toLocaleTimeString()}.</p>}
                 <CheckoutPaymentForm totalAmountInCents={total} />
               </Elements>
             ) : (
               <div className="rounded-2xl border bg-white p-6 space-y-4">
                 {notice && <p role="status">Prices changed. Review the updated total before continuing.</p>}
                 {initError && <p role="alert">{initError}</p>}
-                <button type="button" disabled={!quote} onClick={startPayment}
+                {initError && paymentReference && (
+                  <Link className="block underline" href={`/checkout/success?payment_intent=${encodeURIComponent(paymentReference)}`}>
+                    Check payment status
+                  </Link>
+                )}
+                <button type="button" disabled={!quote || holdExpired} onClick={startPayment}
                   className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
                   {quote ? "Continue to payment" : "Calculating total…"}
                 </button>

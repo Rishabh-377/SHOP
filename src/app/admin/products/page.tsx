@@ -116,6 +116,9 @@ export default async function AdminProductsPage() {
                             {product.inventoryCount} in stock
                           </span>
                         )}
+                        <p className="mt-1 text-xs text-slate-600">
+                          {product.inventoryCount + product.reservedCount} on hand · {product.reservedCount} reserved
+                        </p>
                       </td>
 
                       {/* Status */}

@@ -16,8 +16,10 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       paymentIntentId: id,
       OR: [...(customer ? [{ userId: customer.userId }] : []), ...(guest ? [{ userId: null }] : [])],
     },
-    select: { status: true, failedAt: true },
+    select: { status: true, failedAt: true, reservationExpiresAt: true },
   });
   if (!attempt) return NextResponse.json({}, { status: 404, headers });
-  return NextResponse.json({ status: attempt.status === "OPEN" && attempt.failedAt ? "FAILED" : attempt.status }, { headers });
+  const expired = attempt.status === "OPEN" && attempt.reservationExpiresAt && attempt.reservationExpiresAt <= new Date();
+  const status = expired ? "EXPIRY_PENDING" : attempt.status === "OPEN" && attempt.failedAt ? "FAILED" : attempt.status;
+  return NextResponse.json({ status }, { headers });
 }

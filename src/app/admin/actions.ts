@@ -11,6 +11,7 @@ import { logAuditEvent } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { AdminLoginSchema, CreateProductSchema, UpdateProductSchema } from "@/lib/validation";
+import { attachExpiredCheckoutIntent, cleanExpiredReservations } from "@/lib/reservation-cleanup";
 import { FulfillmentStatus, PaymentStatus } from "@/types/enums";
 
 const invalidAdminCredentials = { error: "Invalid email or administrative password." };
@@ -231,17 +232,18 @@ export async function updateProductDetails(prevState: any, formData: FormData) {
     const { title, description, price, inventoryCount, imageUrl, isActive } = parsed.data;
     const priceInCents = price;
 
-    const updated = await prisma.product.update({
-      where: { id: productId },
+    const current = await prisma.product.findUnique({ where: { id: productId }, select: { reservedCount: true } });
+    if (!current || inventoryCount < current.reservedCount) {
+      return { error: "Stock on hand cannot be lower than reserved stock." };
+    }
+    const updated = await prisma.product.updateMany({
+      where: { id: productId, reservedCount: current.reservedCount },
       data: {
-        title,
-        description,
-        priceInCents,
-        inventoryCount,
-        imageUrl,
-        isActive,
+        title, description, priceInCents, imageUrl, isActive,
+        inventoryCount: inventoryCount - current.reservedCount,
       },
     });
+    if (!updated.count) return { error: "Stock changed. Reload the product and retry." };
 
     await logAuditEvent({
       userId: admin.userId,
@@ -254,7 +256,7 @@ export async function updateProductDetails(prevState: any, formData: FormData) {
     revalidatePath("/admin/products");
     revalidatePath(`/products/${productId}`);
     revalidatePath("/");
-    return { success: true, product: updated };
+    return { success: true };
   } catch (error: any) {
     logger.error("Failed to update product", { productId }, error);
     return { error: "Failed to update product" };
@@ -312,6 +314,9 @@ export async function deleteProduct(productId: string) {
       };
     }
 
+    if (await prisma.stockReservation.count({ where: { productId } })) {
+      return { error: "This product has reservation history. Archive the product instead." };
+    }
     await prisma.product.delete({ where: { id: productId } });
 
     await logAuditEvent({
@@ -328,4 +333,32 @@ export async function deleteProduct(productId: string) {
     logger.error("Failed to delete product", { productId }, error);
     return { error: "Failed to delete product" };
   }
+}
+
+export async function runReservationCleanup() {
+  const admin = await getCurrentAdmin();
+  if (!admin) throw new Error("Unauthorized");
+  const results = await cleanExpiredReservations();
+  await logAuditEvent({ userId: admin.userId, action: "STOCK_RESERVATION_CLEANUP", details: { results } });
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin/products");
+}
+
+export async function recoverExpiredReservation(form: FormData) {
+  const admin = await getCurrentAdmin();
+  if (!admin) throw new Error("Unauthorized");
+  const attemptId = form.get("attemptId");
+  const intentId = form.get("intentId");
+  if (typeof attemptId !== "string" || !/^[a-f0-9]{64}$/.test(attemptId) ||
+      typeof intentId !== "string" || !/^pi_[A-Za-z0-9_]{1,120}$/.test(intentId)) {
+    redirect("/admin/orders?recovery=invalid");
+  }
+  try {
+    await attachExpiredCheckoutIntent(attemptId, intentId);
+  } catch {
+    redirect("/admin/orders?recovery=failed");
+  }
+  await logAuditEvent({ userId: admin.userId, action: "STOCK_RESERVATION_INTENT_LINKED", targetId: attemptId });
+  revalidatePath("/admin/orders");
+  redirect("/admin/orders?recovery=verified");
 }

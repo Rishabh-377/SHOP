@@ -6,7 +6,9 @@ import { getCurrentCustomer } from "@/lib/auth";
 import { checkoutCart, priceCheckout, PricingError, publicCheckoutQuote } from "@/lib/checkout-pricing";
 import { grantGuestOrderAccess } from "@/lib/order-access";
 import { prisma } from "@/lib/prisma";
-import { stripe } from "@/lib/stripe";
+import { resolveCheckoutIntent } from "@/lib/checkout-intent";
+import { stockTransaction } from "@/lib/stock-transaction";
+import { reservationExpiry, reserveStock } from "@/lib/stock-reservations";
 import { checkRateLimit } from "@/lib/rateLimit";
 
 const inputSchema = checkoutCart.extend({
@@ -29,11 +31,16 @@ export async function POST(request: Request) {
     const userId = (await getCurrentCustomer())?.userId ?? null;
     const { quoteHash } = input.data;
     const attemptId = createHmac("sha256", sessionSecret).update("shop-checkout:").update(input.data.attemptId).digest("hex");
-    const prepared = await prisma.$transaction(async (tx) => {
+    const prepared = await stockTransaction(async (tx) => {
       const existing = await tx.checkoutAttempt.findUnique({ where: { id: attemptId } });
       if (existing) {
-        if (existing.userId !== userId || existing.quoteHash !== quoteHash || existing.status !== "OPEN") {
+        if (existing.userId !== userId || existing.quoteHash !== quoteHash) {
           throw new PricingError("Checkout attempt is unavailable.", 409);
+        }
+        if (existing.status === "CANCELLED") return { canceled: true };
+        if (existing.status !== "OPEN") throw new PricingError("Checkout attempt is unavailable.", 409);
+        if (existing.reservationExpiresAt && existing.reservationExpiresAt <= new Date()) {
+          throw new PricingError("Your stock reservation expired. Check payment status before starting again.", 409);
         }
         return { attempt: existing };
       }
@@ -42,6 +49,13 @@ export async function POST(request: Request) {
       if (quote.quoteHash !== quoteHash) return { revised: publicCheckoutQuote(quote) };
 
       const { coupon, snapshot } = quote;
+      const expiresAt = reservationExpiry();
+      const attempt = await tx.checkoutAttempt.create({ data: {
+        id: attemptId, userId, couponId: snapshot.couponId, quoteHash,
+        snapshot: JSON.stringify(snapshot), currency: snapshot.currency, totalAmount: snapshot.total,
+        reservationExpiresAt: expiresAt,
+      } });
+      await reserveStock(tx, attempt.id, expiresAt, snapshot);
       if (coupon) {
         const reserved = await tx.coupon.updateMany({
           where: { id: coupon.id, currentUses: coupon.currentUses, isActive: true,
@@ -50,27 +64,20 @@ export async function POST(request: Request) {
         });
         if (reserved.count !== 1) throw new PricingError("Coupon availability changed. Review your cart.", 409);
       }
-      return { attempt: await tx.checkoutAttempt.create({ data: {
-        id: attemptId, userId, couponId: snapshot.couponId, quoteHash,
-        snapshot: JSON.stringify(snapshot), currency: snapshot.currency, totalAmount: snapshot.total,
-      } }) };
-    }, { isolationLevel: "Serializable" });
+      return { attempt };
+    }, true);
 
+    if (prepared.canceled) {
+      return NextResponse.json({ error: "Your previous checkout was cancelled. Review your cart to start again.", restartAllowed: true }, { status: 409 });
+    }
     if (!prepared.attempt) {
       return NextResponse.json({ error: "Prices changed. Review the new total.", quote: prepared.revised }, { status: 409 });
     }
     const { attempt } = prepared;
-    // Stripe retains idempotency keys for at least 24 hours. Never create a replacement after that window.
     if (!attempt.paymentIntentId && Date.now() - attempt.createdAt.getTime() > 23 * 60 * 60 * 1000) {
       throw new PricingError("This checkout requires support review.", 409);
     }
-    const intent = attempt.paymentIntentId
-      ? await stripe.paymentIntents.retrieve(attempt.paymentIntentId)
-      : await stripe.paymentIntents.create({
-        amount: attempt.totalAmount, currency: attempt.currency,
-        automatic_payment_methods: { enabled: true },
-        metadata: { checkoutAttemptId: attempt.id },
-      }, { idempotencyKey: `shop-checkout-${attempt.id}` });
+    const intent = await resolveCheckoutIntent(attempt);
     const linked = await prisma.checkoutAttempt.updateMany({
       where: { id: attempt.id, status: "OPEN", OR: [{ paymentIntentId: null }, { paymentIntentId: intent.id }] },
       data: { paymentIntentId: intent.id },
@@ -81,8 +88,12 @@ export async function POST(request: Request) {
       throw new PricingError("Payment setup requires support review.", 409);
     }
     if (!userId) await grantGuestOrderAccess(intent.id);
+    if (attempt.reservationExpiresAt && attempt.reservationExpiresAt <= new Date()) {
+      return NextResponse.json({ error: "Stock reservation expired. Check payment status.", paymentIntentId: intent.id },
+        { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
 
-    return NextResponse.json({ clientSecret: intent.client_secret, paymentIntentId: intent.id, totalAmount: attempt.totalAmount },
+    return NextResponse.json({ clientSecret: intent.client_secret, paymentIntentId: intent.id, totalAmount: attempt.totalAmount, reservationExpiresAt: attempt.reservationExpiresAt },
       { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof PricingError) return NextResponse.json({ error: error.message }, { status: error.status });

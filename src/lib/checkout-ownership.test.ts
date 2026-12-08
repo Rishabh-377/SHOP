@@ -5,7 +5,7 @@ import { POST as verifyCart } from "@/app/api/cart/verify/route";
 
 const mocks = vi.hoisted(() => ({
   customer: vi.fn(), grant: vi.fn(), stripeCreate: vi.fn(), retrieve: vi.fn(),
-  attempt: vi.fn(), save: vi.fn(), link: vi.fn(), products: vi.fn(),
+  attempt: vi.fn(), save: vi.fn(), link: vi.fn(), products: vi.fn(), reserve: vi.fn(), hold: vi.fn(),
 }));
 vi.mock("./auth", () => ({ getCurrentCustomer: mocks.customer }));
 vi.mock("./order-access", () => ({ grantGuestOrderAccess: mocks.grant }));
@@ -13,7 +13,8 @@ vi.mock("./stripe", () => ({ stripe: { paymentIntents: { create: mocks.stripeCre
 vi.mock("./rateLimit", () => ({ checkRateLimit: () => ({ success: true }) }));
 vi.mock("./prisma", () => {
   const db = {
-    product: { findMany: mocks.products },
+    product: { findMany: mocks.products, updateMany: mocks.reserve },
+    stockReservation: { createMany: mocks.hold },
     checkoutAttempt: { findUnique: mocks.attempt, create: mocks.save, updateMany: mocks.link },
   };
   return { prisma: { ...db, $transaction: (callback: (tx: typeof db) => unknown) => callback(db) } };
@@ -27,6 +28,7 @@ beforeEach(() => {
   }));
   mocks.save.mockImplementation(async ({ data }) => ({ ...data, createdAt: new Date() }));
   mocks.link.mockResolvedValue({ count: 1 });
+  mocks.reserve.mockResolvedValue({ count: 1 });
   mocks.customer.mockResolvedValue(null);
 });
 

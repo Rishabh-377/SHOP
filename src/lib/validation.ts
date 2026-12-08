@@ -41,7 +41,7 @@ export const CreateProductSchema = z.object({
   title: z.string().min(2, "Title must be at least 2 characters").max(150),
   description: z.string().min(10, "Description must be at least 10 characters"),
   price: productPrice,
-  inventoryCount: z.coerce.number().int().min(0, "Inventory cannot be negative"),
+  inventoryCount: z.coerce.number().int().min(0, "Inventory cannot be negative").max(2147483647),
   imageUrl: z.string().url("Image URL must be a valid HTTPS web address"),
   slug: z.string().optional(),
 });

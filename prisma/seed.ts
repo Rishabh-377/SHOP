@@ -229,10 +229,11 @@ async function main() {
   ];
 
   for (const product of sampleProducts) {
+    const { inventoryCount: _initialInventory, ...catalog } = product;
     const createdProduct = await prisma.product.upsert({
       where: { slug: product.slug },
-      update: product,
-      create: product,
+      update: catalog,
+      create: { ...catalog, inventoryCount: _initialInventory },
     });
 
     // Seed Verified Reviews

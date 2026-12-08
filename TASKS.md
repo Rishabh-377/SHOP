@@ -130,3 +130,8 @@ Verification passed in an isolated workspace with Node v20.20.2 using `npm test`
 - Real Stripe test mode is blocked by placeholder-only credentials. PostgreSQL transaction verification is blocked by unavailable local PostgreSQL tooling and a stopped Docker daemon. Schema validation requires no PostgreSQL server.
 - Phase 5C should implement expiring stock holds, precise authoritative release and reallocation rules, and an operator recovery path for paid stock exceptions. Test races and retry behavior against PostgreSQL. Abandoned coupon holds currently require verified Stripe cancellation before returning capacity.
 - The configured production build generated all 17 static pages. The complete Chrome suite passed all five journeys. Standalone TypeScript validation passed after the build finished regenerating route types.
+
+## Phase 5C inventory checkpoint
+
+- Inventory semantics are available units in `products.inventory_count` and held units in `reserved_count`. Existing balances become available units. Historical Phase 5B attempts keep their guarded payment-time allocation path.
+- Implemented transactional holds, guarded capture and release, staff-run expiry reconciliation, and administrative stock protections. The original 82 tests, ESLint, and TypeScript passed after these changes. New concurrency tests, migration checks, browser coverage, and PostgreSQL verification are tracked in the next checkpoint.
