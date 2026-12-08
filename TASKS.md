@@ -192,7 +192,7 @@ Updates include Sentry and its bundler to 10.78.0, ESLint 8.57.1 to 9.39.5, Type
 | `npm run lint`, `npx --no-install tsc --noEmit --incremental false` | Passed. |
 | `npm test` | 93 tests in 11 files passed. |
 | `npm run test:e2e` | Configured `npm run build` passed inside the runner, then six Chrome journeys passed. |
-| `npm run prisma:generate -- --schema prisma/schema.postgresql.prisma`, `npm run build` | Separate PostgreSQL-targeted build passed with a loopback-only placeholder connection and synthetic app configuration. |
+| `npm run prisma:generate -- --schema prisma/schema.postgresql.prisma`, `npm run build` | PostgreSQL-targeted build passed against a migrated disposable PostgreSQL 17.12 schema. A product query and static page generation succeeded using synthetic app configuration. The preliminary placeholder-connection build emitted a database warning, which was absent in the connected build. |
 | `npx --no-install prisma validate --schema prisma/schema.prisma` and `npx --no-install prisma validate --schema prisma/schema.postgresql.prisma` | Both passed with fixture connection strings. |
 | `npm run test:stock:postgres` | 23 tests on real disposable PostgreSQL 17.12 passed, including migrations, legacy records, contention, and forced deadlock recovery. |
 | `sqlite3 <fixture-db> < prisma/stock_reservations_sqlite.sql` and SQLite integrity/foreign-key checks | Additive migration preserved one synthetic legacy order and product stock of two available and zero reserved. Integrity returned `ok`. No foreign-key violations. Negative stock was rejected. |
@@ -200,9 +200,11 @@ Updates include Sentry and its bundler to 10.78.0, ESLint 8.57.1 to 9.39.5, Type
 | `npm sbom --package-lock-only --omit=dev --sbom-format=cyclonedx` | Generated a local CycloneDX 1.5 inventory of 279 production components. |
 | `git diff --check` and changed-file secret review | Passed. CI credentials are synthetic loopback fixtures. |
 
-Existing warnings are tracked for `next lint`, the unsupported ESLint 9 package, Sentry CLI deprecation, Prisma's package-based configuration, Vite's future config loader, and conflicting terminal color environment settings in the browser runner. Keep runtime and toolchain maintenance scheduled for 2027-01-15.
+Existing warnings are tracked for `next lint`, the unsupported ESLint 9 package, Sentry CLI and client configuration deprecations, Prisma's package-based configuration, Vite's future config loader, webpack cache serialization, and conflicting terminal color environment settings in the browser runner. Keep runtime and toolchain maintenance scheduled for 2027-01-15.
 
 ### GitHub setup and remaining release gates
+
+All three hosted jobs passed on implementation checkpoint `26f27a1548ffdb97e50db44a86f82c08ae4f5c47` on Ubuntu 24.04. This documentation-only follow-up records that evidence and the connected local PostgreSQL build. [Hosted Actions run](https://github.com/Rishabh-377/SHOP/actions/runs/48117845479)
 
 The private repository has Actions enabled. The vulnerability-alert status endpoint reported alerts disabled. The default branch is the recovery `main`. A repository administrator can enable alerts in **Settings → Advanced Security → Dependency graph → Enable**, then **Dependabot alerts → Enable** and **Dependabot security updates → Enable** after reviewing the update targets. Version updates need the configuration on the default branch. This feature-branch configuration targets Phase 5D. When it is approved for promotion, update or remove `target-branch` to match the intended maintenance branch. GitHub's dependency review feature for private repositories requires GitHub Code Security. Keep the npm audit gates and review lockfile diffs manually on plans without it. [Dependabot configuration](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-version-updates) · [Dependency review availability](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-dependency-review)
 
