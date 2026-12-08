@@ -74,6 +74,36 @@ it("rejects invalid webhook signatures", async () => {
   expect((await POST(request)).status).toBe(400);
 });
 
+it("requests a webhook retry for an unlinked checkout without logging payment details", async () => {
+  await seed("unlink_retry_signal");
+  await fixture.db.checkoutAttempt.update({
+    where: { id: "unlink_retry_signal" }, data: { paymentIntentId: null },
+  });
+  const body = JSON.stringify(event("unlink_retry_signal", { client_secret: "never-log-this-client-secret" }));
+  const { env } = await import("./env");
+  const signature = stripe.webhooks.generateTestHeaderString({ payload: body, secret: env.STRIPE_WEBHOOK_SECRET });
+  const deliver = () => POST(new Request("https://shop.example.test/webhook", {
+    method: "POST", headers: { "stripe-signature": signature }, body,
+  }));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect((await deliver()).status).toBe(503);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+      message: "stripe_webhook_retry",
+      context: { eventId: "evt_unlink_retry_signal_1", eventType: "payment_intent.succeeded" },
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/never-log-this|receipt@example.test|Fixture Address/);
+    expect(await fixture.db.order.count({ where: { paymentIntentId: "pi_unlink_retry_signal" } })).toBe(0);
+    await fixture.db.checkoutAttempt.update({
+      where: { id: "unlink_retry_signal" }, data: { paymentIntentId: "pi_unlink_retry_signal" },
+    });
+    expect((await deliver()).status).toBe(200);
+    expect((await deliver()).status).toBe(200);
+    expect(await fixture.db.order.count({ where: { paymentIntentId: "pi_unlink_retry_signal" } })).toBe(1);
+  } finally { log.mockRestore(); }
+});
+
 it("uses immutable prices, confirms a signed event, and ignores replays and late failures", async () => {
   await seed("duplicate");
   const body = JSON.stringify(event("duplicate"));
@@ -453,6 +483,21 @@ it("denies cleanup API callers without the configured job token", async () => {
     expect(response.status).toBe(404);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   } finally { vi.unstubAllEnvs(); }
+});
+
+it("records reconciliation alerts with correlation fields and without customer or payment details", async () => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await processPaymentEvent(event("signal_unknown", { client_secret: "never-log-this-client-secret" }));
+    expect(await fixture.db.paymentReconciliation.findUnique({ where: { paymentIntentId: "pi_signal_unknown" } }))
+      .toMatchObject({ reason: "UNKNOWN_PAYMENT" });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+      message: "payment_reconciliation_required",
+      context: { eventId: "evt_signal_unknown_1", paymentIntentId: "pi_signal_unknown", reason: "UNKNOWN_PAYMENT" },
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/never-log-this|receipt@example.test|Fixture Address/);
+  } finally { log.mockRestore(); }
 });
 
 it("captures multiple customer checkouts for the exact remaining quantities", async () => {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
+import { logger } from "@/lib/logger";
 import { processPaymentEvent } from "@/lib/payment-reconciliation";
 import { stripe } from "@/lib/stripe";
 
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
     await processPaymentEvent(event);
     return NextResponse.json({ received: true });
   } catch {
+    logger.error("stripe_webhook_retry", { eventId: event.id, eventType: event.type });
     return NextResponse.json({ error: "Webhook processing will need retry" }, { status: 503 });
   }
 }

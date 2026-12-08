@@ -2,6 +2,7 @@ import type { CheckoutAttempt, Prisma } from "@prisma/client";
 import type Stripe from "stripe";
 import type { CheckoutSnapshot } from "./checkout-pricing";
 import { stockTransaction } from "./stock-transaction";
+import { logger } from "./logger";
 
 import { captureStock, releaseStock, StockUnavailable } from "./stock-reservations";
 
@@ -21,6 +22,7 @@ async function recordException(
     where: { id: attempt.id, status: { in: ["OPEN", "CANCELLED"] } },
     data: { status: "RECONCILE" },
   });
+  return reason;
 }
 
 export async function processPaymentEvent(event: Stripe.Event) {
@@ -35,22 +37,23 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
   const failed = type === "payment_intent.payment_failed" && intent.status === "requires_payment_method";
   if (!success && !canceled && !failed) return;
 
+  let exceptionReason;
   try {
-    await stockTransaction(async (tx) => {
+    exceptionReason = await stockTransaction(async (tx) => {
       const attempt = await tx.checkoutAttempt.findUnique({ where: { paymentIntentId: intent.id } });
       if (!attempt) {
         const reference = intent.metadata?.checkoutAttemptId;
         const unlinked = reference && await tx.checkoutAttempt.findUnique({ where: { id: reference } });
         if (unlinked && !unlinked.paymentIntentId) throw new Error("Payment association is pending");
         if (success && !(await tx.order.findUnique({ where: { paymentIntentId: intent.id }, select: { id: true } }))) {
-          await recordException(tx, eventId, intent, "UNKNOWN_PAYMENT");
+          return recordException(tx, eventId, intent, "UNKNOWN_PAYMENT");
         }
         return;
       }
       if (attempt.status === "PAID" || attempt.status === "RECONCILE") return;
 
       if (attempt.id !== intent.metadata?.checkoutAttemptId) {
-        if (success) await recordException(tx, eventId, intent, "ASSOCIATION_MISMATCH", attempt);
+        if (success) return recordException(tx, eventId, intent, "ASSOCIATION_MISMATCH", attempt);
         return;
       }
       if (failed) {
@@ -63,8 +66,7 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
       }
       if (canceled) {
         if (intent.amount_received > 0) {
-          await recordException(tx, eventId, intent, "CANCELLED_WITH_FUNDS", attempt);
-          return;
+          return recordException(tx, eventId, intent, "CANCELLED_WITH_FUNDS", attempt);
         }
         const changed = await tx.checkoutAttempt.updateMany({
           where: { id: attempt.id, status: "OPEN" }, data: { status: "CANCELLED" },
@@ -78,16 +80,14 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
 
       if (attempt.status !== "OPEN" || intent.amount !== attempt.totalAmount ||
           intent.amount_received !== attempt.totalAmount || intent.currency !== attempt.currency) {
-        await recordException(tx, eventId, intent, attempt.status !== "OPEN" ? "PAYMENT_AFTER_CANCELLATION" :
+        return recordException(tx, eventId, intent, attempt.status !== "OPEN" ? "PAYMENT_AFTER_CANCELLATION" :
           intent.currency !== attempt.currency ? "CURRENCY_MISMATCH" : "AMOUNT_MISMATCH", attempt);
-        return;
       }
 
       const email = intent.receipt_email;
       const shipping = intent.shipping;
       if (!email || !shipping?.name || !shipping.address?.line1 || shipping.address.country !== "US") {
-        await recordException(tx, eventId, intent, "MISSING_FULFILLMENT_DETAILS", attempt);
-        return;
+        return recordException(tx, eventId, intent, "MISSING_FULFILLMENT_DETAILS", attempt);
       }
       const snapshot = JSON.parse(attempt.snapshot) as CheckoutSnapshot;
       const claimed = await tx.checkoutAttempt.updateMany({
@@ -118,16 +118,19 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
     });
   } catch (error) {
     if (!(error instanceof StockUnavailable)) throw error;
-    await stockTransaction(async (tx) => {
+    exceptionReason = await stockTransaction(async (tx) => {
       const attempt = await tx.checkoutAttempt.findUnique({ where: { paymentIntentId: intent.id } });
       if (!attempt || !["OPEN", "CANCELLED"].includes(attempt.status)) return;
       const guarded = await tx.checkoutAttempt.updateMany({
         where: { id: attempt.id, status: attempt.status }, data: { status: "RECONCILE" },
       });
       if (guarded.count) {
-        await recordException(tx, eventId, intent,
+        return recordException(tx, eventId, intent,
           attempt.status === "CANCELLED" ? "PAYMENT_AFTER_CANCELLATION" : "INSUFFICIENT_STOCK", attempt);
       }
     });
+  }
+  if (exceptionReason) {
+    logger.warn("payment_reconciliation_required", { eventId, paymentIntentId: intent.id, reason: exceptionReason });
   }
 }
