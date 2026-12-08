@@ -18,10 +18,10 @@ SHOP deploys as one Next.js **15.5.29** App Router application with React **19.2
 | `GET /api/products/[id]` | Resolves an active product by ID or slug. |
 | `POST /api/cart/verify` | Validates requested items and calculates current totals and stock from the database. |
 | `POST /api/coupons/verify` | Checks eligibility and calculates the cart preview discount. |
-| `POST /api/checkout` | Reprices active items, checks stock, and creates a USD Stripe PaymentIntent. |
+| `POST /api/checkout` | Reprices the reviewed cart, reserves an eligible coupon, saves the checkout snapshot, and associates a USD Stripe PaymentIntent. |
 | `POST /api/webhooks/stripe` | Verifies the Stripe signature. A successful event persists an order and line items and decrements stock within a transaction. |
 
-The browser confirms payment through Stripe Elements and returns to `/checkout/success`. The return page currently uses redirect parameters and clears the cart on mount. The webhook creates the order independently of that page. See [bugs](BUGS.md) for the gaps in this contract.
+The browser confirms payment through Stripe Elements and returns to `/checkout/success`. The return page requests private, webhook-verified status and clears the matching cart only after order creation.
 
 ## Data and identity
 
@@ -65,3 +65,13 @@ Account summaries and order history use the authenticated user ID. Checkout reco
 Guests use their original checkout browser. Checkout issues a seven-day HTTP-only signed cookie scoped to one payment reference and one tracking path. Only an unowned order with that exact reference is eligible. The tracking query selects purchased items and fulfillment details without name, email, or shipping address. Unauthorized and missing references receive the same 404. Account, tracking, and admin responses use private, no-store caching. Older guest orders and expired or lost browser cookies have no automated recovery path. Staff can review them through existing administrator controls.
 
 Fulfillment is staff-only. A paid order advances through processing, shipping, and delivery. An unshipped order can be cancelled after payment is failed or refunded. This phase adds no cancellation endpoint for shoppers and performs no refunds.
+
+## Authoritative checkout and reconciliation
+
+Cart, coupon preview, and payment setup share one pricing service. The service bounds cart size, consolidates quantities before stock checks, loads active product prices, and calculates USD amounts in integer cents. The existing rules provide free standard US shipping and no configured tax calculation. Variants, coupon stacking, customer-specific discounts, coupon start dates, and product/category promotion scopes have no data model. Checkout supports one global coupon with availability, expiry, minimum subtotal, and usage limits. Fixed discounts are capped at the subtotal. Payments below $0.50 are rejected. Percentage discounts round half up once, on the subtotal.
+
+The browser reviews a server quote fingerprint before starting payment. The server reprices new attempts and returns a revised quote for another review when the financial snapshot changes. A transaction stores line IDs, quantities, prices, discount, shipping, tax, currency, and total together with the current customer ID, or a guest association. The browser attempt UUID is a resume credential. Only its server-derived ID reaches Stripe metadata, and it is also the Stripe idempotency key input. A linked retry retrieves the existing PaymentIntent. An unlinked attempt older than 23 hours requires staff review.
+
+A coupon slot is reserved atomically with the snapshot. Verified fulfillment retains that slot as used. Failed payment attempts retain the reservation for retry. Verified Stripe cancellation releases it once. Coupon expiry prevents new reservations and leaves previously quoted attempts intact. Staff must review abandoned or ambiguous intents in Stripe and confirm cancellation before releasing capacity. No automated expiry sweep exists.
+
+Signed success events must match the stored intent, internal reference, amount received, intended amount, currency, and succeeded status. The database transaction claims the attempt, conditionally decrements stock, and creates one paid order from snapshot prices. Failed or canceled events cannot regress a completed order. Mismatches, unknown captured payments, missing fulfillment details, and captured payments with insufficient stock create a durable reconciliation record visible to staff. Recovery, refunds, and stock reservations require separate workflows. The customer status endpoint exposes only payment state and preserves the Phase 5A customer and guest authorization boundaries.

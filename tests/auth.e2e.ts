@@ -124,3 +124,19 @@ test("only the owning customer can read order details and logout revokes a copie
   await context.addCookies([session]);
   expect((await page.goto(path))?.status()).toBe(404);
 });
+
+test("shows the server coupon total before payment and keeps the cart on an unverified return", async ({ page }) => {
+  await page.goto("/products/fixture-cart");
+  await page.getByRole("button", { name: "Add to Cart", exact: true }).click();
+  await page.getByRole("button", { name: "Close shopping cart" }).click();
+  await page.goto("/checkout");
+  await expect(page.getByRole("button", { name: "Continue to payment" })).toBeEnabled();
+  await page.getByRole("textbox", { name: "Coupon code", exact: true }).fill("BROWSER5");
+  await page.getByRole("form", { name: "Checkout coupon" }).getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText("−$5.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("$7.00", { exact: true })).toBeVisible();
+  await page.goto("/checkout/success?payment_intent=pi_unverified&redirect_status=succeeded");
+  await expect(page.getByRole("heading", { name: "Payment status unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Payment confirmed" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /shopping cart with 1 items/i })).toBeVisible();
+});

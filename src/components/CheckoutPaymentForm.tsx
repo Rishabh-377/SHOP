@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   PaymentElement,
   useStripe,
@@ -23,6 +23,7 @@ export function CheckoutPaymentForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Shipping Form State
+  const submission = useRef(false);
   const [shippingData, setShippingData] = useState({
     name: "",
     email: "",
@@ -40,11 +41,12 @@ export function CheckoutPaymentForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!stripe || !elements) {
+    if (!stripe || !elements || submission.current) {
       // Stripe.js has not loaded yet
       return;
     }
 
+    submission.current = true;
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -65,7 +67,7 @@ export function CheckoutPaymentForm({
           },
         },
       },
-    });
+    }).catch(() => ({ error: { type: "request_failure", message: "" } }));
 
     // This code will only execute if an immediate error occurs (e.g. card declined)
     if (error) {
@@ -74,6 +76,7 @@ export function CheckoutPaymentForm({
       } else {
         setErrorMessage("An unexpected payment error occurred. Please try again.");
       }
+      submission.current = false;
       setIsLoading(false);
     }
   };

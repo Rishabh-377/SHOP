@@ -184,12 +184,13 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
               <div className="space-y-2.5 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
-                  <span className="font-semibold text-slate-900">{formatPrice(order.totalAmount)}</span>
+                  <span className="font-semibold text-slate-900">{formatPrice(order.subtotalAmount || order.totalAmount)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Standard Shipping</span>
-                  <span className="font-semibold text-emerald-600">FREE</span>
+                  <span className="font-semibold">{formatPrice(order.shippingAmount)}</span>
                 </div>
+                {order.discountAmount > 0 && <div className="flex justify-between"><span>Discount</span><span>−{formatPrice(order.discountAmount)}</span></div>}
                 <div className="pt-3 border-t border-slate-100 flex justify-between text-sm font-extrabold text-slate-900">
                   <span>Total Paid</span>
                   <span className="text-base text-indigo-600">{formatPrice(order.totalAmount)}</span>

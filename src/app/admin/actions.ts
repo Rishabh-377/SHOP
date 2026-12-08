@@ -170,7 +170,7 @@ export async function createProduct(prevState: any, formData: FormData) {
       counter++;
     }
 
-    const priceInCents = Math.round(price * 100);
+    const priceInCents = price;
 
     const product = await prisma.product.create({
       data: {
@@ -229,7 +229,7 @@ export async function updateProductDetails(prevState: any, formData: FormData) {
 
   try {
     const { title, description, price, inventoryCount, imageUrl, isActive } = parsed.data;
-    const priceInCents = Math.round(price * 100);
+    const priceInCents = price;
 
     const updated = await prisma.product.update({
       where: { id: productId },

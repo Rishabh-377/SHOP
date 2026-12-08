@@ -18,3 +18,7 @@ Phase 5B focuses on purchase pricing and stock integrity. Production remains on 
 ### Phase 5A handoff
 
 Order privacy is enforced through database ownership and scoped guest tracking. Phase 5B owns authoritative coupon pricing, stock contention, paid-order reconciliation, and the broader payment confirmation flow. Build a verified legacy-order recovery workflow before offering self-service recovery.
+
+### Phase 5B handoff
+
+Authoritative quote review, coupon reservation, immutable payment snapshots, and reconciliation are implemented and covered locally. Phase 5C covers expiring inventory reservations during checkout, contention and release rules, paid-stock exceptions and recovery, and concurrent PostgreSQL verification. A coupon expiry sweep requires verified cancellation before returning capacity. Real Stripe test-mode verification remains open.

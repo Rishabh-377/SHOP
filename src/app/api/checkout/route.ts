@@ -1,163 +1,91 @@
-import { getCurrentCustomer } from "@/lib/auth";
-import { grantGuestOrderAccess } from "@/lib/order-access";
+import { createHmac } from "node:crypto";
+import { sessionSecret } from "@/lib/session-secret";
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getCurrentCustomer } from "@/lib/auth";
+import { checkoutCart, priceCheckout, PricingError, publicCheckoutQuote } from "@/lib/checkout-pricing";
+import { grantGuestOrderAccess } from "@/lib/order-access";
 import { prisma } from "@/lib/prisma";
 import { stripe } from "@/lib/stripe";
-import { CheckoutRequestSchema } from "@/lib/validation";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { logger } from "@/lib/logger";
+
+const inputSchema = checkoutCart.extend({
+  attemptId: z.uuid(),
+  quoteHash: z.string().regex(/^[a-f0-9]{64}$/),
+});
 
 export async function POST(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return NextResponse.json({ error: "Expected a JSON request" }, { status: 415 });
   }
-
-  // 1. Rate Limiting Check (10 checkout creations per minute per IP)
-  const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0] || "unknown_client";
-  const rateLimitResult = checkRateLimit(`checkout_${clientIp}`, { limit: 10, windowMs: 60 * 1000 });
-
-  if (!rateLimitResult.success) {
-    logger.warn("Checkout rate limit exceeded");
-    return NextResponse.json(
-      { error: "Too many checkout requests. Please wait a moment and try again." },
-      { status: 429, headers: { "Retry-After": rateLimitResult.reset.toString() } }
-    );
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
+  if (!checkRateLimit(`checkout_${ip}`, { limit: 10 }).success) {
+    return NextResponse.json({ error: "Too many checkout requests." }, { status: 429 });
   }
+  const input = inputSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "Invalid checkout or missing reviewed quote." }, { status: 400 });
 
   try {
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Malformed JSON in request payload" },
-        { status: 400 }
-      );
-    }
-
-    // 2. Strict Input Validation via Zod
-    const parseResult = CheckoutRequestSchema.safeParse(body);
-    if (!parseResult.success) {
-      return NextResponse.json(
-        { error: parseResult.error.issues[0].message },
-        { status: 400 }
-      );
-    }
-
-    const { items, customerEmail, shippingInfo } = parseResult.data;
-
-    // Consolidate duplicate product entries
-    const requestedQuantities = new Map<string, number>();
-    for (const item of items) {
-      const current = requestedQuantities.get(item.productId) ?? 0;
-      requestedQuantities.set(item.productId, current + item.quantity);
-    }
-
-    const productIds = Array.from(requestedQuantities.keys());
-
-    // 3. Query Database for Authoritative Product Prices & Real-Time Stock
-    const dbProducts = await prisma.product.findMany({
-      where: {
-        id: { in: productIds },
-        isActive: true,
-      },
-    });
-
-    const dbProductsMap = new Map(dbProducts.map((p) => [p.id, p]));
-
-    // 4. Verify Product Existence & Stock Availability
-    const validationErrors: string[] = [];
-    let calculatedTotal = 0;
-    const itemsSummary: Array<{ id: string; title: string; qty: number; price: number }> = [];
-
-    for (const [productId, quantity] of requestedQuantities.entries()) {
-      const product = dbProductsMap.get(productId);
-
-      if (!product) {
-        validationErrors.push(`Product with ID '${productId}' is no longer available.`);
-        continue;
+    const userId = (await getCurrentCustomer())?.userId ?? null;
+    const { quoteHash } = input.data;
+    const attemptId = createHmac("sha256", sessionSecret).update("shop-checkout:").update(input.data.attemptId).digest("hex");
+    const prepared = await prisma.$transaction(async (tx) => {
+      const existing = await tx.checkoutAttempt.findUnique({ where: { id: attemptId } });
+      if (existing) {
+        if (existing.userId !== userId || existing.quoteHash !== quoteHash || existing.status !== "OPEN") {
+          throw new PricingError("Checkout attempt is unavailable.", 409);
+        }
+        return { attempt: existing };
       }
 
-      if (product.inventoryCount < quantity) {
-        validationErrors.push(
-          `Insufficient stock for '${product.title}'. Only ${product.inventoryCount} unit(s) left.`
-        );
-        continue;
+      const quote = await priceCheckout(tx, input.data);
+      if (quote.quoteHash !== quoteHash) return { revised: publicCheckoutQuote(quote) };
+
+      const { coupon, snapshot } = quote;
+      if (coupon) {
+        const reserved = await tx.coupon.updateMany({
+          where: { id: coupon.id, currentUses: coupon.currentUses, isActive: true,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+          data: { currentUses: { increment: 1 } },
+        });
+        if (reserved.count !== 1) throw new PricingError("Coupon availability changed. Review your cart.", 409);
       }
+      return { attempt: await tx.checkoutAttempt.create({ data: {
+        id: attemptId, userId, couponId: snapshot.couponId, quoteHash,
+        snapshot: JSON.stringify(snapshot), currency: snapshot.currency, totalAmount: snapshot.total,
+      } }) };
+    }, { isolationLevel: "Serializable" });
 
-      const lineTotal = product.priceInCents * quantity;
-      calculatedTotal += lineTotal;
-
-      itemsSummary.push({
-        id: product.id,
-        title: product.title,
-        qty: quantity,
-        price: product.priceInCents,
-      });
+    if (!prepared.attempt) {
+      return NextResponse.json({ error: "Prices changed. Review the new total.", quote: prepared.revised }, { status: 409 });
     }
-
-    if (validationErrors.length > 0) {
-      return NextResponse.json(
-        { error: validationErrors.join(" ") },
-        { status: 400 }
-      );
+    const { attempt } = prepared;
+    // Stripe retains idempotency keys for at least 24 hours. Never create a replacement after that window.
+    if (!attempt.paymentIntentId && Date.now() - attempt.createdAt.getTime() > 23 * 60 * 60 * 1000) {
+      throw new PricingError("This checkout requires support review.", 409);
     }
-
-    if (calculatedTotal <= 0) {
-      return NextResponse.json(
-        { error: "Calculated order total must be greater than zero" },
-        { status: 400 }
-      );
-    }
-
-    // 5. Create Stripe PaymentIntent with Authoritative Total & Rich Metadata
-    const customer = await getCurrentCustomer();
-    const paymentIntent = await stripe.paymentIntents.create({
-      amount: calculatedTotal,
-      currency: "usd",
-      automatic_payment_methods: {
-        enabled: true,
-      },
-      metadata: {
-        shopCustomerId: customer?.userId ?? "",
-        customerEmail: customerEmail || "",
-        shippingName: shippingInfo?.name || "",
-        shippingCity: shippingInfo?.city || "",
-        shippingPostalCode: shippingInfo?.postalCode || "",
-        cartItems: JSON.stringify(
-          Array.from(requestedQuantities.entries()).map(([productId, quantity]) => ({
-            productId,
-            quantity,
-          }))
-        ),
-      },
+    const intent = attempt.paymentIntentId
+      ? await stripe.paymentIntents.retrieve(attempt.paymentIntentId)
+      : await stripe.paymentIntents.create({
+        amount: attempt.totalAmount, currency: attempt.currency,
+        automatic_payment_methods: { enabled: true },
+        metadata: { checkoutAttemptId: attempt.id },
+      }, { idempotencyKey: `shop-checkout-${attempt.id}` });
+    const linked = await prisma.checkoutAttempt.updateMany({
+      where: { id: attempt.id, status: "OPEN", OR: [{ paymentIntentId: null }, { paymentIntentId: intent.id }] },
+      data: { paymentIntentId: intent.id },
     });
-
-    if (!paymentIntent.client_secret) {
-      throw new Error("Stripe failed to return a client secret");
+    if (linked.count !== 1) throw new PricingError("Checkout state changed. Check order status.", 409);
+    if (!intent.client_secret || intent.amount !== attempt.totalAmount || intent.currency !== attempt.currency ||
+        intent.metadata.checkoutAttemptId !== attempt.id) {
+      throw new PricingError("Payment setup requires support review.", 409);
     }
+    if (!userId) await grantGuestOrderAccess(intent.id);
 
-    if (!customer) await grantGuestOrderAccess(paymentIntent.id);
-
-    logger.info("Created Stripe PaymentIntent", {
-      paymentIntentId: paymentIntent.id,
-      amountInCents: calculatedTotal,
-      itemCount: items.length,
-    });
-
-    return NextResponse.json(
-      {
-        clientSecret: paymentIntent.client_secret,
-        paymentIntentId: paymentIntent.id,
-        totalAmount: calculatedTotal,
-      },
-      { status: 200, headers: { "Cache-Control": "private, no-store" } }
-    );
-  } catch {
-    logger.error("Checkout creation error");
-    return NextResponse.json(
-      { error: "Failed to initialize payment session. Please try again." },
-      { status: 500 }
-    );
+    return NextResponse.json({ clientSecret: intent.client_secret, paymentIntentId: intent.id, totalAmount: attempt.totalAmount },
+      { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    if (error instanceof PricingError) return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: "Checkout could not be started. Retry this attempt." }, { status: 503 });
   }
 }

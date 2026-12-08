@@ -46,6 +46,7 @@ dumps/
 *.backup
 *.sql
 !/prisma/initial_postgresql_migration.sql
+!/prisma/checkout_financial_integrity_sqlite.sql
 !/prisma/migrations/**/migration.sql
 *.sql.gz
 *.sql.bz2

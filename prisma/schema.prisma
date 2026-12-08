@@ -211,3 +211,32 @@ model AuditLog {
   @@index([createdAt])
   @@map("audit_logs")
 }
+
+model CheckoutAttempt {
+  id                   String   @id
+  userId               String?  @map("user_id")
+  couponId             String?  @map("coupon_id")
+  quoteHash            String   @map("quote_hash")
+  snapshot             String
+  currency             String
+  totalAmount          Int      @map("total_amount")
+  paymentIntentId      String?  @unique @map("payment_intent_id")
+  status               String   @default("OPEN")
+  failedAt             DateTime? @map("failed_at")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  @@map("checkout_attempts")
+}
+
+model PaymentReconciliation {
+  paymentIntentId String   @id @map("payment_intent_id")
+  attemptId       String?  @map("attempt_id")
+  eventId         String   @map("event_id")
+  reason          String
+  receivedAmount  Int      @map("received_amount")
+  expectedAmount  Int?     @map("expected_amount")
+  currency        String
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("payment_reconciliations")
+}

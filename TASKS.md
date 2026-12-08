@@ -72,7 +72,7 @@ Phase 4 starts with the framework update and admin role enforcement. Historical 
 - [x] Replace the admin identity lookup and shared passphrase with exact email, bcrypt, and stored-role validation. Issue versioned admin sessions, guard protected reads and mutations against current database state, and add operator-only provisioning.
 - [x] Diagnose the protected-route login failure seen during Phase 4. Next.js middleware normalized a 127.0.0.1 redirect to localhost, changing the origin. The earlier direct-login failure was intermittent and did not recur when replayed against the saved build. Protected pages now redirect on the server, and the login form renders the validated return path on the server.
 - [ ] Resolve remaining production-scan findings and plan the next supported Next.js release before 15.x maintenance ends.
-- [ ] Keep order privacy, coupon pricing, and stock concurrency open as production release gates.
+- [ ] Complete production financial and stock verification after the Phase 5A and 5B local fixes.
 
 ### Dependency evidence
 
@@ -122,3 +122,11 @@ Readiness estimate **51/100**. The framework and administrator controls improved
 - Operational gaps include legacy guest recovery, distributed rate limiting, registration mailbox verification, and staged PostgreSQL/payment verification. Pricing, inventory, and the final payment state remain Phase 5B gates.
 
 Verification passed in an isolated workspace with Node v20.20.2 using `npm test` (67 tests across 10 suites), `npm run lint`, `npx --no-install tsc --noEmit --incremental false`, and `npm run test:e2e` (production build and four Chrome journeys). The native logout regression required an origin-only referrer policy to keep Next.js server-action origin checks working.
+
+## Phase 5B checkout checks
+
+- `npm test` passed 82 tests across 11 suites, including the actual quote and checkout routes, signed synthetic webhook processing, durable exceptions, and SQLite concurrency. Stripe PaymentIntent creation remained mocked.
+- ESLint, TypeScript, and SQLite and PostgreSQL schema validation passed. The additive migration was applied to a disposable Phase 5A SQLite schema containing a synthetic order. Integrity validation returned `ok`, the order remained, and both new tables were queryable.
+- Real Stripe test mode is blocked by placeholder-only credentials. PostgreSQL transaction verification is blocked by unavailable local PostgreSQL tooling and a stopped Docker daemon. Schema validation requires no PostgreSQL server.
+- Phase 5C should implement expiring stock holds, precise authoritative release and reallocation rules, and an operator recovery path for paid stock exceptions. Test races and retry behavior against PostgreSQL. Abandoned coupon holds currently require verified Stripe cancellation before returning capacity.
+- The configured production build generated all 17 static pages. The complete Chrome suite passed all five journeys. Standalone TypeScript validation passed after the build finished regenerating route types.

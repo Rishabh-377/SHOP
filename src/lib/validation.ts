@@ -29,10 +29,18 @@ export const CheckoutRequestSchema = z.object({
   shippingInfo: ShippingInfoSchema.optional(),
 });
 
+const productPrice = z.union([z.string().trim(), z.number().transform(String)])
+  .pipe(z.string().regex(/^\d{1,6}(?:\.\d{1,2})?$/, "Enter a price in dollars with at most two decimal places"))
+  .transform((value) => {
+    const [dollars, cents = ""] = value.split(".");
+    return Number(dollars) * 100 + Number(cents.padEnd(2, "0"));
+  })
+  .refine((cents) => cents > 0, "Price must be greater than 0");
+
 export const CreateProductSchema = z.object({
   title: z.string().min(2, "Title must be at least 2 characters").max(150),
   description: z.string().min(10, "Description must be at least 10 characters"),
-  price: z.coerce.number().positive("Price must be greater than 0"),
+  price: productPrice,
   inventoryCount: z.coerce.number().int().min(0, "Inventory cannot be negative"),
   imageUrl: z.string().url("Image URL must be a valid HTTPS web address"),
   slug: z.string().optional(),

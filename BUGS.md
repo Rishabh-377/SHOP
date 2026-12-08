@@ -63,3 +63,10 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 **Phase 4 follow-up.** A native Chromium registration and logout passed with JavaScript disabled. The earlier hand-constructed HTTP form error remains historical and separate from the admin authentication defect.
 
 **SHOP-004 Phase 5A resolution.** Tracking now denies unknown and unauthorized references at the query boundary. Account history requires the owner ID. New guest checkout uses a browser-only scoped credential. Older unowned orders are intentionally inaccessible through customer tracking. Applicable files are `src/lib/order-access.ts`, `src/app/orders/[id]/page.tsx`, both account pages, the checkout route, and the webhook.
+
+## Phase 5B verification
+
+- **SHOP-005** is resolved locally. Apply a synthetic coupon on checkout and verify the updated quote before payment. The checkout integration tests assert that a server snapshot precedes Stripe setup and that competing redemptions cannot reserve the same last slot in isolated SQLite.
+- **SHOP-007** is resolved locally. An informational return with a synthetic success parameter leaves the cart intact without an authorized paid database record.
+- **SHOP-012** is resolved locally. The reconciliation suite verifies paid line items use the saved price after a catalog price change.
+- **SHOP-006** has a defensive fulfillment guard. If payment succeeds after stock becomes unavailable, the transaction rolls back and records a reconciliation exception. Inventory reservation, competing payment recovery, and PostgreSQL concurrency remain open.

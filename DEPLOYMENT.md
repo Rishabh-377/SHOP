@@ -75,3 +75,11 @@ When switching from local SQLite to production PostgreSQL:
 - [ ] Administrator accounts use unique provisioned credentials, and any previously seeded administrator has been remediated.
 - [ ] HTTPS is enforced on custom domain with valid SSL certificate.
 - [ ] Stripe live keys are tested with a \$1 real transaction and refunded.
+
+## Phase 5B checkout schema and rollback
+
+Apply the additive [PostgreSQL migration](prisma/migrations/20261208000000_checkout_financial_integrity/migration.sql) on an isolated staging database first. Generate the Prisma client against the target provider. For local SQLite, back up the database and apply [the SQLite SQL](prisma/checkout_financial_integrity_sqlite.sql) once, or synchronize an isolated development fixture with the default Prisma schema. Existing orders retain their records and prior access rules.
+
+Drain or reconcile in-flight PaymentIntents before changing webhook consumers. Incoming paid events without a matching snapshot are held for staff review. Keep the new tables and their records for audit and recovery if the application is rolled back. Pause checkout and coordinate webhook replay and coupon reservations before rolling back to a build that does not read these tables. Do not drop the new tables or decrement reservation counters in bulk.
+
+Verify successful, delayed, declined, canceled, and duplicate events in Stripe test mode, and run the concurrent coupon and webhook checks against isolated PostgreSQL. Reconciliation entries include the payment reference, event, expected and received values, and reason. Staff investigate using Stripe and the order records. Automatic refunds are outside the application workflow.

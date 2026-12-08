@@ -1,90 +1,24 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { checkoutCart, priceCheckout, PricingError } from "@/lib/checkout-pricing";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { prisma } from "@/lib/prisma";
-import { z } from "zod";
 
-const CouponVerifySchema = z.object({
-  code: z.string().min(1, "Coupon code is required"),
-  subtotalInCents: z.number().int().positive("Subtotal must be positive"),
-});
-
+const inputSchema = checkoutCart.extend({ code: z.string().trim().min(1).max(64) });
 export async function POST(request: Request) {
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
+  if (!checkRateLimit(`coupon_${ip}`, { limit: 20 }).success) {
+    return NextResponse.json({ error: "Too many coupon requests." }, { status: 429 });
+  }
+  const input = inputSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "Invalid cart or coupon." }, { status: 400 });
   try {
-    // Rate limit: 20 coupon verifications per minute per IP
-    const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0] || "unknown";
-    const rateCheck = checkRateLimit(`coupon_verify_${clientIp}`, { limit: 20, windowMs: 60 * 1000 });
-    if (!rateCheck.success) {
-      return NextResponse.json(
-        { error: "Too many requests. Please wait and try again." },
-        { status: 429 }
-      );
-    }
-
-    const body = await request.json();
-    const parsed = CouponVerifySchema.safeParse(body);
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      );
-    }
-
-    const { code, subtotalInCents } = parsed.data;
-
-    const coupon = await prisma.coupon.findUnique({
-      where: { code: code.toUpperCase().trim() },
-    });
-
-    if (!coupon || !coupon.isActive) {
-      return NextResponse.json(
-        { error: "Invalid or inactive promotional code." },
-        { status: 404 }
-      );
-    }
-
-    if (coupon.expiresAt && new Date() > coupon.expiresAt) {
-      return NextResponse.json(
-        { error: "This promotional code has expired." },
-        { status: 400 }
-      );
-    }
-
-    if (coupon.maxUses && coupon.currentUses >= coupon.maxUses) {
-      return NextResponse.json(
-        { error: "This promotional code has reached its maximum usage limit." },
-        { status: 400 }
-      );
-    }
-
-    if (subtotalInCents < coupon.minOrderInCents) {
-      const minDollars = (coupon.minOrderInCents / 100).toFixed(2);
-      return NextResponse.json(
-        { error: `This coupon requires a minimum subtotal of $${minDollars}.` },
-        { status: 400 }
-      );
-    }
-
-    // Calculate authoritative discount amount in integer cents
-    let discountAmountInCents = 0;
-    if (coupon.discountType === "PERCENTAGE") {
-      discountAmountInCents = Math.round((subtotalInCents * coupon.discountValue) / 100);
-    } else {
-      discountAmountInCents = Math.min(coupon.discountValue, subtotalInCents);
-    }
-
+    const quote = await priceCheckout(prisma, { items: input.data.items, couponCode: input.data.code });
     return NextResponse.json({
-      valid: true,
-      couponId: coupon.id,
-      code: coupon.code,
-      discountType: coupon.discountType,
-      discountValue: coupon.discountValue,
-      discountAmountInCents,
+      valid: true, code: quote.coupon?.code, discountAmountInCents: quote.snapshot.discount,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: "Failed to verify coupon code." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof PricingError ? error.message : "Could not verify coupon." },
+      { status: error instanceof PricingError ? error.status : 500 });
   }
 }

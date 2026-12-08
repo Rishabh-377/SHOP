@@ -22,7 +22,7 @@ export async function grantGuestOrderAccess(reference: string) {
   });
 }
 
-async function hasGuestAccess(reference: string) {
+export async function hasGuestAccess(reference: string) {
   if (!paymentReference.test(reference)) return false;
   const token = (await cookies()).get(guestCookie)?.value;
   if (!token) return false;
@@ -55,7 +55,7 @@ export async function findAccessibleOrder(reference: string) {
     },
     select: {
       id: true, orderNumber: true, createdAt: true, fulfillmentStatus: true,
-      paymentStatus: true, trackingNumber: true, trackingCarrier: true, totalAmount: true,
+      paymentStatus: true, subtotalAmount: true, discountAmount: true, shippingAmount: true, trackingNumber: true, trackingCarrier: true, totalAmount: true,
       items: { select: {
         id: true, quantity: true, priceAtPurchase: true,
         product: { select: { title: true, imageUrl: true } },

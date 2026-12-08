@@ -52,6 +52,9 @@ async function main() {
         ...product, priceInCents: 1200, inventoryCount: 3, imageUrl: "https://example.invalid/item.jpg",
       })),
     });
+    await prisma.coupon.create({
+      data: { code: "BROWSER5", discountType: "FIXED", discountValue: 500 },
+    });
     const owner = await prisma.user.create({
       data: { email: "order-owner@example.test", role: "CUSTOMER", passwordHash: await bcrypt.hash("fixture-owner-browser-password", 12) },
     });

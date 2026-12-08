@@ -14,7 +14,6 @@ import {
   ShoppingBag,
   Tag,
   CheckCircle2,
-  Sparkles,
 } from "lucide-react";
 
 export function CartDrawer() {
@@ -24,6 +23,7 @@ export function CartDrawer() {
   const [appliedCoupon, setAppliedCoupon] = useState<{
     code: string;
     discountAmountInCents: number;
+    cartKey: string;
   } | null>(null);
   const [couponError, setCouponError] = useState("");
 
@@ -43,13 +43,10 @@ export function CartDrawer() {
   if (!isMounted) return null;
 
   const subtotalInCents = getSubtotalInCents();
-  const discountInCents = appliedCoupon ? appliedCoupon.discountAmountInCents : 0;
+  const cartLines = items.map(({ product, quantity }) => ({ productId: product.id, quantity }));
+  const cartKey = JSON.stringify(cartLines);
+  const discountInCents = appliedCoupon?.cartKey === cartKey ? appliedCoupon.discountAmountInCents : 0;
   const grandTotalInCents = Math.max(0, subtotalInCents - discountInCents);
-
-  // Free shipping progress calculation (Free shipping over $100 / 10000 cents)
-  const freeShippingThreshold = 10000;
-  const amountToFreeShipping = Math.max(0, freeShippingThreshold - subtotalInCents);
-  const freeShippingPercent = Math.min(100, Math.round((subtotalInCents / freeShippingThreshold) * 100));
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +61,7 @@ export function CartDrawer() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code: couponCode,
-          subtotalInCents,
+          items: cartLines,
         }),
       });
 
@@ -75,7 +72,9 @@ export function CartDrawer() {
         setAppliedCoupon({
           code: data.code,
           discountAmountInCents: data.discountAmountInCents,
+          cartKey,
         });
+        sessionStorage.setItem("shop-coupon", data.code);
         setCouponCode("");
       }
     } catch {
@@ -101,6 +100,7 @@ export function CartDrawer() {
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
         aria-label="Shopping Cart Drawer"
+        inert={!isOpen}
       >
         {/* Drawer Header */}
         <div className="flex items-center justify-between border-b border-slate-200/80 px-6 py-4">
@@ -114,29 +114,11 @@ export function CartDrawer() {
           <button
             type="button"
             onClick={closeCart}
+            aria-label="Close shopping cart"
             className="rounded-full p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
-
-        {/* Free Shipping Progress Bar */}
-        <div className="bg-indigo-50/50 border-b border-indigo-100 px-6 py-3 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-indigo-950 flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-              {amountToFreeShipping === 0
-                ? "You unlocked Free Express Shipping!"
-                : `Add ${formatPrice(amountToFreeShipping)} more for Free Shipping`}
-            </span>
-            <span className="font-bold text-indigo-600">{freeShippingPercent}%</span>
-          </div>
-          <div className="w-full bg-indigo-100 h-1.5 rounded-full overflow-hidden">
-            <div
-              className="bg-indigo-600 h-full rounded-full transition-all duration-500"
-              style={{ width: `${freeShippingPercent}%` }}
-            />
-          </div>
         </div>
 
         {/* Items List */}
@@ -254,7 +236,7 @@ export function CartDrawer() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setAppliedCoupon(null)}
+                    onClick={() => { setAppliedCoupon(null); sessionStorage.removeItem("shop-coupon"); }}
                     className="text-[11px] underline hover:text-emerald-950"
                   >
                     Remove
@@ -280,7 +262,7 @@ export function CartDrawer() {
               <div className="flex justify-between">
                 <span>Estimated Shipping</span>
                 <span className="font-semibold text-emerald-600">
-                  {amountToFreeShipping === 0 ? "FREE" : "Calculated at checkout"}
+                  FREE
                 </span>
               </div>
 

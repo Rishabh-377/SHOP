@@ -24,3 +24,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Scoped account and tracking reads to database ownership or a signed browser credential for a single guest order. Removed personal fields from tracking and bound new signed-in purchases to the server-verified customer identity.
 - Added database-backed customer session validation and logout revocation using existing fields. Added guarded administrator fulfillment transitions and security regressions for customer, guest, checkout, and administrator paths.
 - Preserved the Phase 4 checkpoint. No database schema changes or automatic legacy ownership assignments.
+
+### Phase 5B checkout financial integrity
+
+- Centralized USD price and coupon calculations. Added checkout review, durable price snapshots, and idempotent PaymentIntent association.
+- Added signed payment verification, reconciliation for payment and stock exceptions, and private checkout status. Removed redirect-driven cart clearing.
+- Added additive migrations, pricing and webhook regressions, a concurrent SQLite coupon test, and a browser checkout check. Production deployment remains on hold.

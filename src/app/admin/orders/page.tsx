@@ -9,6 +9,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminOrdersPage() {
   await requireAdminPage("/admin/orders");
+  const exceptions = await prisma.paymentReconciliation.findMany({
+    orderBy: { createdAt: "desc" }, take: 50,
+  });
   const orders = await prisma.order.findMany({
     orderBy: {
       createdAt: "desc",
@@ -24,6 +27,20 @@ export default async function AdminOrdersPage() {
 
   return (
     <div className="p-6 sm:p-10 space-y-8">
+      {exceptions.length > 0 && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <h2 className="font-bold">Payments requiring reconciliation</h2>
+          <ul className="mt-2 space-y-2 text-sm">
+            {exceptions.map((entry) => (
+              <li key={entry.paymentIntentId} className="break-all">
+                {entry.paymentIntentId} · {entry.reason} · {entry.receivedAmount} {entry.currency.toUpperCase()} minor units
+                {entry.expectedAmount !== null && ` · expected ${entry.expectedAmount}`}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Page Title Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
