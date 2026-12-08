@@ -135,3 +135,10 @@ Verification passed in an isolated workspace with Node v20.20.2 using `npm test`
 
 - Inventory semantics are available units in `products.inventory_count` and held units in `reserved_count`. Existing balances become available units. Historical Phase 5B attempts keep their guarded payment-time allocation path.
 - Implemented transactional holds, guarded capture and release, staff-run expiry reconciliation, and administrative stock protections. The original 82 tests, ESLint, and TypeScript passed after these changes. New concurrency tests, migration checks, browser coverage, and PostgreSQL verification are tracked in the next checkpoint.
+
+### Phase 5C verification
+
+- Reproduced the Phase 5B gap in an isolated copy of commit `793a7fb`. Two real checkout route calls using real SQLite and a mocked Stripe boundary each returned an intent for the same one-unit product.
+- The final SQLite full suite passed 93 tests across 11 suites. Six Chrome journeys passed against a configured production build. ESLint, TypeScript, both Prisma schema validations, and Git diff checks passed. The additive SQLite migration preserved a synthetic legacy order, its checkout attempt, and existing inventory. SQLite integrity and foreign keys checked clean, and a negative stock write was rejected.
+- Started a disposable PostgreSQL 17.12 instance on loopback and ran `npm run test:stock:postgres`. This applies the actual migrations, preserves synthetic Phase 5B records across the upgrade, and exercises the stock, coupon, webhook, and worker paths on PostgreSQL. All 23 PostgreSQL integration cases passed. The suite uses independent backend connections for last-unit contention, rejects out-of-range database writes, and forces a PostgreSQL deadlock to verify bounded retry with the correct final balances.
+- Real Stripe verification remains blocked by placeholder credentials. Stripe calls were mocked, and webhook signature checks used signed synthetic events. Deployment still needs an approved cleanup scheduler, staging validation, exception monitoring, and staff payment remediation.

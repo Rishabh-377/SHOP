@@ -62,6 +62,10 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
         return;
       }
       if (canceled) {
+        if (intent.amount_received > 0) {
+          await recordException(tx, eventId, intent, "CANCELLED_WITH_FUNDS", attempt);
+          return;
+        }
         const changed = await tx.checkoutAttempt.updateMany({
           where: { id: attempt.id, status: "OPEN" }, data: { status: "CANCELLED" },
         });

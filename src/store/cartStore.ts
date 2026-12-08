@@ -29,7 +29,7 @@ export const useCartStore = create<CartState>()(
       isOpen: false,
 
       addItem: (product: CartProduct, quantity = 1) => {
-        if (quantity <= 0) return;
+        if (!Number.isInteger(quantity) || quantity <= 0 || product.inventoryCount <= 0) return;
 
         const currentItems = get().items;
         const existingIndex = currentItems.findIndex(
@@ -39,11 +39,8 @@ export const useCartStore = create<CartState>()(
         if (existingIndex > -1) {
           const updatedItems = [...currentItems];
           const newQty = updatedItems[existingIndex].quantity + quantity;
-          
-          // Cap at inventoryCount if product has an inventory limit
-          const maxAllowed = product.inventoryCount > 0 
-            ? Math.min(newQty, product.inventoryCount) 
-            : newQty;
+
+          const maxAllowed = Math.min(newQty, product.inventoryCount, 99);
 
           updatedItems[existingIndex] = {
             ...updatedItems[existingIndex],
@@ -53,9 +50,7 @@ export const useCartStore = create<CartState>()(
 
           set({ items: updatedItems, isOpen: true });
         } else {
-          const initialQty = product.inventoryCount > 0
-            ? Math.min(quantity, product.inventoryCount)
-            : quantity;
+          const initialQty = Math.min(quantity, product.inventoryCount, 99);
 
           set({
             items: [...currentItems, { product, quantity: initialQty }],
@@ -71,6 +66,7 @@ export const useCartStore = create<CartState>()(
       },
 
       updateQuantity: (productId: string, quantity: number) => {
+        if (!Number.isInteger(quantity)) return;
         if (quantity <= 0) {
           get().removeItem(productId);
           return;
@@ -78,9 +74,8 @@ export const useCartStore = create<CartState>()(
 
         const updatedItems = get().items.map((item) => {
           if (item.product.id === productId) {
-            const cappedQty = item.product.inventoryCount > 0
-              ? Math.min(quantity, item.product.inventoryCount)
-              : quantity;
+            const cappedQty = Math.min(quantity, item.product.inventoryCount, 99);
+            if (cappedQty <= 0) return item;
             return { ...item, quantity: cappedQty };
           }
           return item;

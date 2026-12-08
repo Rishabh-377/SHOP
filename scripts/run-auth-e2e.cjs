@@ -48,9 +48,20 @@ async function main() {
       data: [
         { title: "Fixture Archive Item", slug: "fixture-archive", description: "A test archive item." },
         { title: "Fixture Cart Item", slug: "fixture-cart", description: "A test cart item." },
+        { title: "Fixture Reserved Item", slug: "fixture-reserved", description: "A reserved fixture." },
       ].map((product) => ({
-        ...product, priceInCents: 1200, inventoryCount: 3, imageUrl: "https://example.invalid/item.jpg",
+        ...product, priceInCents: 1200, inventoryCount: product.slug === "fixture-reserved" ? 0 : 3, imageUrl: "https://example.invalid/item.jpg",
       })),
+    });
+    const reservedProduct = await prisma.product.findUniqueOrThrow({ where: { slug: "fixture-reserved" } });
+    await prisma.$transaction(async (tx) => {
+      await tx.checkoutAttempt.create({
+        data: { id: "browser-stock-hold", quoteHash: "fixture", snapshot: "{}", totalAmount: 1200,
+          currency: "usd", reservationExpiresAt: new Date(Date.now() + 600_000) },
+      });
+      await tx.product.update({ where: { id: reservedProduct.id }, data: { reservedCount: 1 } });
+      await tx.stockReservation.create({ data: { attemptId: "browser-stock-hold", productId: reservedProduct.id,
+        quantity: 1, expiresAt: new Date(Date.now() + 600_000) } });
     });
     await prisma.coupon.create({
       data: { code: "BROWSER5", discountType: "FIXED", discountValue: 500 },

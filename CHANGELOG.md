@@ -30,3 +30,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Centralized USD price and coupon calculations. Added checkout review, durable price snapshots, and idempotent PaymentIntent association.
 - Added signed payment verification, reconciliation for payment and stock exceptions, and private checkout status. Removed redirect-driven cart clearing.
 - Added additive migrations, pricing and webhook regressions, a concurrent SQLite coupon test, and a browser checkout check. Production deployment remains on hold.
+
+### Phase 5C inventory reservations
+
+- Allocate available stock and coupon capacity in one checkout transaction. Capture or release stock after verified payment outcomes.
+- Add expired reservation cleanup with a durable lease, administrator recovery and stock controls, and an optional authenticated job endpoint.
+- Add additive migrations and isolated SQLite, PostgreSQL, and browser regression coverage.

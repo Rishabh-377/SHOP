@@ -70,3 +70,7 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 - **SHOP-007** is resolved locally. An informational return with a synthetic success parameter leaves the cart intact without an authorized paid database record.
 - **SHOP-012** is resolved locally. The reconciliation suite verifies paid line items use the saved price after a catalog price change.
 - **SHOP-006** has a defensive fulfillment guard. If payment succeeds after stock becomes unavailable, the transaction rolls back and records a reconciliation exception. Inventory reservation, competing payment recovery, and PostgreSQL concurrency remain open.
+
+## Phase 5C inventory verification
+
+**SHOP-006.** Phase 5B allowed two synthetic shoppers to receive payment intents while both observed one available unit. Its webhook guard protected the counter but could leave a captured payment requiring recovery. Phase 5C debits availability before Stripe can create an intent. The concurrency regression runs the checkout route and a PostgreSQL barrier test with independent connections. Released holds never re-enter fulfillment automatically. [Checkout](src/app/api/checkout/route.ts) · [Reservation writes](src/lib/stock-reservations.ts) · [Integration tests](src/lib/payment-reconciliation.test.ts)

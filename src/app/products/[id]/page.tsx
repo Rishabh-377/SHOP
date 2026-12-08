@@ -20,6 +20,7 @@ export async function generateMetadata({
 }: ProductDetailPageProps): Promise<Metadata> {
   const { id } = await params;
   const product = await prisma.product.findFirst({
+    omit: { reservedCount: true },
     where: {
       OR: [{ id }, { slug: id }],
       isActive: true,
@@ -62,6 +63,7 @@ export default async function ProductDetailPage({
   if (!id) notFound();
 
   const product = await prisma.product.findFirst({
+    omit: { reservedCount: true },
     where: {
       OR: [{ id }, { slug: id }],
       isActive: true,
@@ -78,6 +80,7 @@ export default async function ProductDetailPage({
   if (!product) notFound();
 
   const relatedProducts = await prisma.product.findMany({
+    omit: { reservedCount: true },
     where: {
       id: { not: product.id },
       isActive: true,

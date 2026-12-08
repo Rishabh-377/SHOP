@@ -140,3 +140,23 @@ test("shows the server coupon total before payment and keeps the cart on an unve
   await expect(page.getByRole("heading", { name: "Payment confirmed" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /shopping cart with 1 items/i })).toBeVisible();
 });
+
+test("shows held stock as unavailable publicly and permits a staff stock adjustment", async ({ page }) => {
+  await page.goto("/products/fixture-reserved");
+  await expect(page.getByRole("button", { name: "Sold Out" })).toBeDisabled();
+  const catalog = await page.request.get("/api/products/fixture-reserved");
+  expect(await catalog.json()).not.toHaveProperty("reservedCount");
+
+  await page.goto("/admin/products");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/products$/);
+  const row = page.getByRole("row").filter({ hasText: "Fixture Reserved Item" });
+  await expect(row.getByText("1 on hand · 1 reserved")).toBeVisible();
+  await row.getByRole("spinbutton").fill("2");
+  await row.getByRole("button", { name: "Update stock" }).click();
+  await expect(row.getByText("2 on hand · 1 reserved")).toBeVisible();
+  await page.goto("/products/fixture-reserved");
+  await expect(page.getByRole("button", { name: "Add to Cart", exact: true })).toBeEnabled();
+});

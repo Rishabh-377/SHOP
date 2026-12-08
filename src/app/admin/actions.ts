@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { setAdminSessionCookie, clearAdminSessionCookie, getCurrentAdmin } from "@/lib/auth";
+import { updateOnHandStock } from "@/lib/admin-stock";
 import { signAdminToken } from "@/lib/admin-session";
 import { getLoginRedirect } from "@/lib/login-redirect";
 import { logAuditEvent } from "@/lib/audit";
@@ -232,18 +233,10 @@ export async function updateProductDetails(prevState: any, formData: FormData) {
     const { title, description, price, inventoryCount, imageUrl, isActive } = parsed.data;
     const priceInCents = price;
 
-    const current = await prisma.product.findUnique({ where: { id: productId }, select: { reservedCount: true } });
-    if (!current || inventoryCount < current.reservedCount) {
-      return { error: "Stock on hand cannot be lower than reserved stock." };
+    if (!(await updateOnHandStock(productId, inventoryCount, { title, description, priceInCents, imageUrl, isActive }))) {
+      return { error: "Stock changed or the requested total is lower than reserved stock." };
     }
-    const updated = await prisma.product.updateMany({
-      where: { id: productId, reservedCount: current.reservedCount },
-      data: {
-        title, description, priceInCents, imageUrl, isActive,
-        inventoryCount: inventoryCount - current.reservedCount,
-      },
-    });
-    if (!updated.count) return { error: "Stock changed. Reload the product and retry." };
+    const updated = await prisma.product.findUnique({ where: { id: productId } });
 
     await logAuditEvent({
       userId: admin.userId,
@@ -256,7 +249,7 @@ export async function updateProductDetails(prevState: any, formData: FormData) {
     revalidatePath("/admin/products");
     revalidatePath(`/products/${productId}`);
     revalidatePath("/");
-    return { success: true };
+    return { success: true, product: updated };
   } catch (error: any) {
     logger.error("Failed to update product", { productId }, error);
     return { error: "Failed to update product" };
@@ -361,4 +354,19 @@ export async function recoverExpiredReservation(form: FormData) {
   await logAuditEvent({ userId: admin.userId, action: "STOCK_RESERVATION_INTENT_LINKED", targetId: attemptId });
   revalidatePath("/admin/orders");
   redirect("/admin/orders?recovery=verified");
+}
+
+export async function updateInventoryOnHand(form: FormData) {
+  const admin = await getCurrentAdmin();
+  if (!admin) throw new Error("Unauthorized");
+  const id = form.get("productId");
+  const raw = form.get("onHand");
+  if (typeof id !== "string" || typeof raw !== "string" || !/^\d{1,10}$/.test(raw) || Number(raw) > 2147483647) {
+    redirect("/admin/products?stock=invalid");
+  }
+  if (!(await updateOnHandStock(id, Number(raw)))) redirect("/admin/products?stock=conflict");
+  await logAuditEvent({ userId: admin.userId, action: "STOCK_ON_HAND_UPDATED", targetId: id, details: { onHand: Number(raw) } });
+  revalidatePath("/admin/products");
+  revalidatePath("/");
+  redirect("/admin/products?stock=updated");
 }

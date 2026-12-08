@@ -75,9 +75,15 @@ export async function cleanExpiredReservations() {
             outcome = "PAYMENT_PROCESSING";
           } else {
             if (intent.status !== "canceled" && intent.status !== "succeeded") {
-              intent = await stripe.paymentIntents.cancel(intent.id, {}, {
+              const expectedIntentId = intent.id;
+              intent = await stripe.paymentIntents.cancel(expectedIntentId, {}, {
                 ...requestOptions, idempotencyKey: `shop-cancel-${attempt.id}`,
               });
+              if (intent.id !== expectedIntentId) throw new Error("Unexpected cancellation result");
+            }
+            if (intent.metadata.checkoutAttemptId !== attempt.id ||
+                (attempt.paymentIntentId && attempt.paymentIntentId !== intent.id)) {
+              throw new Error("Unexpected cancellation result");
             }
             outcome = await reconcileTerminal(intent) ? "TERMINAL" : "AWAITING_TERMINAL_STATE";
           }

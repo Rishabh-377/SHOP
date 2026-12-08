@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "postinstall": "prisma generate",
     "seed": "tsx prisma/seed.ts",
-    "test:e2e": "node scripts/run-auth-e2e.cjs"
+    "test:e2e": "node scripts/run-auth-e2e.cjs",
+    "test:stock:postgres": "node scripts/run-stock-postgres.cjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

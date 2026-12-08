@@ -83,3 +83,29 @@ Apply the additive [PostgreSQL migration](prisma/migrations/20261208000000_check
 Drain or reconcile in-flight PaymentIntents before changing webhook consumers. Incoming paid events without a matching snapshot are held for staff review. Keep the new tables and their records for audit and recovery if the application is rolled back. Pause checkout and coordinate webhook replay and coupon reservations before rolling back to a build that does not read these tables. Do not drop the new tables or decrement reservation counters in bulk.
 
 Verify successful, delayed, declined, canceled, and duplicate events in Stripe test mode, and run the concurrent coupon and webhook checks against isolated PostgreSQL. Reconciliation entries include the payment reference, event, expected and received values, and reason. Staff investigate using Stripe and the order records. Automatic refunds are outside the application workflow.
+
+## Phase 5C stock migration and cleanup
+
+Apply the [PostgreSQL stock migration](prisma/migrations/20261208010000_stock_reservations/migration.sql) after Phase 5B. For a backed-up local SQLite fixture, apply the [additive SQLite SQL](prisma/stock_reservations_sqlite.sql) once. Regenerate Prisma for the target provider. The migration preserves orders, previous attempts, and inventory counts. Existing counts become availability. Resolve any pre-existing negative balances by inventory audit before applying constraints.
+
+Keep the reservations and counters through rollback. A pre-Phase 5C webhook would consume stock a second time for an already reserved checkout. Pause checkout and retire or reconcile all pending Phase 5C attempts before routing payment webhooks to a Phase 5B build.
+
+Staff can run a batch in **Admin → Orders → Check up to three expired checkouts**. To run the authenticated job endpoint manually, configure the same random `STOCK_CLEANUP_TOKEN` of at least 32 characters on the service and in your operator environment. Set `SHOP_OPERATIONS_URL` to the approved HTTPS staging URL and run:
+
+```sh
+printf 'header = "Authorization: Bearer %s"\n' "$STOCK_CLEANUP_TOKEN" |
+  curl --fail-with-body --silent --show-error --config - --request POST \
+  "$SHOP_OPERATIONS_URL/api/internal/reservations/cleanup"
+```
+
+For hands-off cleanup, approved infrastructure must call the endpoint at least once per minute and monitor aging holds, processing delays, and batch backlog. This change activates no scheduler. For attempts marked `ATTACH_VERIFIED_INTENT`, find the original Stripe intent and submit its reference through the authorized Orders panel. An unverified intent leaves stock held. Refunds and paid exception disposition require an approved staff procedure.
+
+### Disposable PostgreSQL verification
+
+Start a local PostgreSQL 17 instance and create a dedicated database whose name starts with `shop_phase5c_`. The fixture role needs permission to create schemas in that database. Supply the loopback connection string through `SHOP_STOCK_POSTGRES_URL` and run:
+
+```sh
+npm run test:stock:postgres
+```
+
+The command creates a fresh schema, applies the Phase 5B migrations, seeds synthetic legacy records, applies the Phase 5C migration, and runs the reconciliation integration tests. The last-unit case uses separate backend connections and a synchronization barrier. The disposable database retains the test schema for inspection.

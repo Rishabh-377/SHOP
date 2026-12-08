@@ -22,3 +22,7 @@ Order privacy is enforced through database ownership and scoped guest tracking. 
 ### Phase 5B handoff
 
 Authoritative quote review, coupon reservation, immutable payment snapshots, and reconciliation are implemented and covered locally. Phase 5C covers expiring inventory reservations during checkout, contention and release rules, paid-stock exceptions and recovery, and concurrent PostgreSQL verification. A coupon expiry sweep requires verified cancellation before returning capacity. Real Stripe test-mode verification remains open.
+
+### Phase 5C handoff
+
+Inventory allocation, capture, and payment-confirmed release are implemented. Production still requires Stripe test-mode evidence, an approved cleanup scheduler and monitoring, and a staff procedure for resolving paid exceptions and refunds.

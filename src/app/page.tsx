@@ -32,6 +32,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   // 3. Fetch Products
   const products = await prisma.product.findMany({
+    omit: { reservedCount: true },
     where: whereCondition,
     orderBy: orderByCondition,
     include: {

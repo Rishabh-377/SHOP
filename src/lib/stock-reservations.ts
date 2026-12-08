@@ -2,6 +2,9 @@ import type { CheckoutAttempt, Prisma } from "@prisma/client";
 import type { CheckoutSnapshot } from "./checkout-pricing";
 import { PricingError } from "./checkout-pricing";
 
+const byProductId = (a: { productId: string }, b: { productId: string }) =>
+  a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0;
+
 const holdStates = ["ACTIVE", "CANCELLATION_PENDING"];
 export class StockUnavailable extends Error {}
 
@@ -14,7 +17,7 @@ export function reservationExpiry(now = Date.now()) {
 }
 
 export async function reserveStock(tx: Prisma.TransactionClient, attemptId: string, expiresAt: Date, snapshot: CheckoutSnapshot) {
-  for (const line of snapshot.lines) {
+  for (const line of [...snapshot.lines].sort(byProductId)) {
     const result = await tx.product.updateMany({
       where: { id: line.productId, isActive: true, inventoryCount: { gte: line.quantity } },
       data: { inventoryCount: { decrement: line.quantity }, reservedCount: { increment: line.quantity } },
@@ -29,7 +32,7 @@ export async function reserveStock(tx: Prisma.TransactionClient, attemptId: stri
 export async function captureStock(tx: Prisma.TransactionClient, attempt: CheckoutAttempt, snapshot: CheckoutSnapshot) {
   if (!attempt.reservationExpiresAt) {
     // In-flight Phase 5B checkouts have no reservation.
-    for (const line of snapshot.lines) {
+    for (const line of [...snapshot.lines].sort(byProductId)) {
       const result = await tx.product.updateMany({
         where: { id: line.productId, isActive: true, inventoryCount: { gte: line.quantity } },
         data: { inventoryCount: { decrement: line.quantity } },
@@ -42,7 +45,7 @@ export async function captureStock(tx: Prisma.TransactionClient, attempt: Checko
   const holds = await tx.stockReservation.findMany({ where: { attemptId: attempt.id, status: { in: holdStates } } });
   const quantities = new Map(holds.map(({ productId, quantity }) => [productId, quantity]));
   if (holds.length !== snapshot.lines.length) throw new StockUnavailable();
-  for (const { productId, quantity } of snapshot.lines) {
+  for (const { productId, quantity } of [...snapshot.lines].sort(byProductId)) {
     if (quantities.get(productId) !== quantity) throw new StockUnavailable();
     const result = await tx.product.updateMany({
       where: { id: productId, reservedCount: { gte: quantity } },
@@ -58,9 +61,9 @@ export async function captureStock(tx: Prisma.TransactionClient, attempt: Checko
 
 export async function releaseStock(tx: Prisma.TransactionClient, attemptId: string) {
   const holds = await tx.stockReservation.findMany({
-    where: { attemptId, status: { in: holdStates } }, orderBy: { productId: "asc" },
+    where: { attemptId, status: { in: holdStates } },
   });
-  for (const { productId, quantity } of holds) {
+  for (const { productId, quantity } of holds.sort(byProductId)) {
     const result = await tx.product.updateMany({
       where: { id: productId, reservedCount: { gte: quantity } },
       data: { reservedCount: { decrement: quantity }, inventoryCount: { increment: quantity } },

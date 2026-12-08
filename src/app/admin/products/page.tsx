@@ -1,3 +1,4 @@
+import { updateInventoryOnHand } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/auth";
 import Image from "next/image";
 import { prisma } from "@/lib/prisma";
@@ -8,8 +9,9 @@ import { Package, AlertCircle, CheckCircle2, Archive } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminProductsPage() {
+export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ stock?: string }> }) {
   await requireAdminPage("/admin/products");
+  const { stock } = await searchParams;
   const products = await prisma.product.findMany({
     orderBy: {
       createdAt: "desc",
@@ -18,6 +20,8 @@ export default async function AdminProductsPage() {
 
   return (
     <div className="p-6 sm:p-10 space-y-8">
+      {stock && <p role="status">{stock === "updated" ? "Stock updated." : "Stock changed or the requested total is below the reserved quantity."}</p>}
+
       {/* Header with Title & Add Product Action */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -119,6 +123,13 @@ export default async function AdminProductsPage() {
                         <p className="mt-1 text-xs text-slate-600">
                           {product.inventoryCount + product.reservedCount} on hand · {product.reservedCount} reserved
                         </p>
+                        <form action={updateInventoryOnHand} className="mt-1 flex items-center gap-2 text-xs">
+                          <input type="hidden" name="productId" value={product.id} />
+                          <input className="w-20 rounded border px-1" name="onHand" type="number"
+                            min={product.reservedCount} max={2147483647} required aria-label={`On hand for ${product.title}`}
+                            defaultValue={product.inventoryCount + product.reservedCount} />
+                          <button type="submit" className="underline">Update stock</button>
+                        </form>
                       </td>
 
                       {/* Status */}
