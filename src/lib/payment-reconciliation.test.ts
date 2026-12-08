@@ -500,6 +500,55 @@ it("records reconciliation alerts with correlation fields and without customer o
   } finally { log.mockRestore(); }
 });
 
+it("attaches an expired unlinked attempt only after the provider confirms its identity", async () => {
+  const name = "staff_intent_recovery";
+  await seed(name);
+  const expiresAt = new Date(0);
+  await fixture.db.$transaction([
+    fixture.db.checkoutAttempt.update({ where: { id: name },
+      data: { paymentIntentId: null, reservationExpiresAt: expiresAt } }),
+    fixture.db.product.update({ where: { id: name }, data: { inventoryCount: 2, reservedCount: 1 } }),
+    fixture.db.stockReservation.create({ data: { productId: name, attemptId: name, quantity: 1, expiresAt } }),
+  ]);
+  const { stripe: provider } = await import("./stripe");
+  const { attachExpiredCheckoutIntent } = await import("./reservation-cleanup");
+  const verified = event(name, { status: "canceled" }, "payment_intent.canceled").data.object as Stripe.PaymentIntent;
+  const retrieve = vi.spyOn(provider.paymentIntents, "retrieve")
+    .mockResolvedValueOnce({ ...verified, metadata: { checkoutAttemptId: "unrelated" } } as never)
+    .mockResolvedValueOnce({ ...verified, amount: 1 } as never)
+    .mockResolvedValue(verified as never);
+  try {
+    await expect(attachExpiredCheckoutIntent(name, verified.id)).rejects.toThrow("association");
+    await expect(attachExpiredCheckoutIntent(name, verified.id)).rejects.toThrow("payment details");
+    expect(await fixture.db.checkoutAttempt.findUniqueOrThrow({ where: { id: name } }))
+      .toMatchObject({ paymentIntentId: null, status: "OPEN" });
+    await stock(name, 2, 1);
+    await attachExpiredCheckoutIntent(name, verified.id);
+    expect(await fixture.db.checkoutAttempt.findUniqueOrThrow({ where: { id: name } }))
+      .toMatchObject({ paymentIntentId: verified.id, status: "CANCELLED" });
+    await stock(name, 3, 0);
+  } finally { retrieve.mockRestore(); }
+});
+
+it("acknowledges a signed refund event without changing payment or restocking", async () => {
+  const name = "refund_observation";
+  await seed(name);
+  await processPaymentEvent(event(name));
+  const body = JSON.stringify({
+    ...event(name, {}, "refund.created"),
+    data: { object: { id: "re_fixture", payment_intent: `pi_${name}`, amount: 1200, currency: "usd" } },
+  });
+  const { env } = await import("./env");
+  const signature = stripe.webhooks.generateTestHeaderString({ payload: body, secret: env.STRIPE_WEBHOOK_SECRET });
+  const response = await POST(new Request("https://shop.example.test/webhook", {
+    method: "POST", headers: { "stripe-signature": signature }, body,
+  }));
+  expect(response.status).toBe(200);
+  expect(await fixture.db.order.findUniqueOrThrow({ where: { paymentIntentId: `pi_${name}` } }))
+    .toMatchObject({ paymentStatus: "PAID" });
+  await stock(name, 2, 0);
+});
+
 it("captures multiple customer checkouts for the exact remaining quantities", async () => {
   await seed("last_quantities", 3);
   const { POST: begin } = await import("@/app/api/checkout/route");
