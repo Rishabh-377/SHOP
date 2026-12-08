@@ -209,3 +209,49 @@ All three hosted jobs passed on implementation checkpoint `26f27a1548ffdb97e50db
 The private repository has Actions enabled. The vulnerability-alert status endpoint reported alerts disabled. The default branch is the recovery `main`. A repository administrator can enable alerts in **Settings → Advanced Security → Dependency graph → Enable**, then **Dependabot alerts → Enable** and **Dependabot security updates → Enable** after reviewing the update targets. Version updates need the configuration on the default branch. This feature-branch configuration targets Phase 5D. When it is approved for promotion, update or remove `target-branch` to match the intended maintenance branch. GitHub's dependency review feature for private repositories requires GitHub Code Security. Keep the npm audit gates and review lockfile diffs manually on plans without it. [Dependabot configuration](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-version-updates) · [Dependency review availability](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-dependency-review)
 
 Real Stripe test-mode verification requires matching test credentials and reachable test webhook delivery. Release still requires a cleanup scheduler, delivery and alert checks, a paid-exception and refund runbook, registration mailbox verification, distributed rate limiting, and legacy guest-order recovery. No production service or customer data was used.
+
+## Phase 5E payment staging
+
+Base `99c665508ac02da9292b68a1371e80b7cb81e62e` was verified against the private origin before creating `feature/phase5e-staging-payments`. At intake, the working tree was clean. Local configuration had Stripe placeholders, no monitoring DSN, and no installed or authenticated Stripe CLI. No live or public resource was used.
+
+### Integration assessment
+
+SHOP creates PaymentIntents idempotently from immutable integer-cent snapshots. Stripe Elements confirms the payment and returns the browser to a status page. Only the verified server-side payment path can create the paid order. The endpoint accepts signed, mode-matching `payment_intent.succeeded`, `payment_intent.payment_failed`, and `payment_intent.canceled` events. The checkout attempt governs ownership, pricing, stock and coupon reservations. The protected cleanup POST and staff action use the same lease-based service. A staff recovery action can link a verified intent to an expired attempt. Refund state transitions, a durable disposition workflow, and an approved scheduler and alert route are absent.
+
+The [staging runbook](STAGING_PAYMENTS.md) covers setup, account isolation, Stripe forwarding, both storefront purchase paths, scenario labels, scheduler supply and metrics, staff cases and the sandbox refund rehearsal. The fixture harness generates database, session, webhook, cleanup, and test-login configuration in a fresh temporary directory and uses the same Prisma migrations as PostgreSQL staging. Each run is independent. Stop closes the app and cluster and removes the session file.
+
+### Verification
+
+| Command | Result |
+| --- | --- |
+| `npm run security:lockfile`, `npm ci --ignore-scripts --no-audit --no-fund`, `npm run prisma:generate` | Passed with Node 24.23.0 and npm 11.21.3 in an isolated copy. |
+| `npm run lint`, `npx --no-install tsc --noEmit --incremental false` | Passed. Corrected an initial Sentry type import before the successful rerun. |
+| `npm test` | 105 tests passed in 13 files. Phase 5D had 93 in 11. |
+| `npm run test:e2e` | Six Chrome journeys passed against a production-mode build and isolated SQLite. |
+| `npm run test:stock:postgres` | 27 tests passed on real disposable PostgreSQL 17.12 against the actual migration chain. Test Stripe responses were simulated. This includes concurrent capture and cancellation, deadlock retry, staff recovery identity validation, and a signed synthetic refund event with no payment state or stock change. |
+| `npx --no-install prisma validate --schema prisma/schema.prisma` and the equivalent command for `prisma/schema.postgresql.prisma` | Both passed with fixture URLs. |
+| `npm run staging -- start --fixture` | Clean PostgreSQL setup, explicit client generation, migrations, synthetic seed, production build, loopback startup, shutdown and session-file removal passed. |
+| `npm run staging -- smoke "$SHOP_STAGE_SESSION"` | Real HTTP and database smoke passed. Unauthorized cleanup returned 404, concurrent authorized calls claimed once, provider failure retained a hold, and a locally signed duplicate cancellation released stock and coupon capacity once. |
+| `npm run staging -- cleanup "$SHOP_STAGE_SESSION"` and `npm run staging -- status "$SHOP_STAGE_SESSION"` | Two local cleanup ticks 60 seconds apart returned success. Status showed zero open or expired holds after the fixture ended. One failed provider lookup generated a safe correlated warning. No persistent scheduler was installed. |
+| SQLite additive migration against Phase 5B fixture | After creating an empty temp file, Prisma prepared the older schema. Applying the stock SQL retained one legacy order and attempt and two available units, with zero reserved. SQLite returned `ok`, no foreign-key rows, and a constraint failure for a negative update. |
+| `npm audit --json`, `npm audit --omit=dev --json` | Both exit zero with no advisories. The dependency graph is unchanged. |
+| `git diff --check` and changed-file credential scan | Passed. Commits contain placeholders or generated synthetic fixture values only. |
+| Hosted GitHub Actions | All three jobs passed on implementation checkpoint `365a0541b065d0ead823c7ba9467dd5b257dd6ae` on Ubuntu 24.04. The following commit only records documentation and evidence. [Hosted CI run](https://github.com/Rishabh-377/SHOP/actions/runs/48124084191) |
+
+Known tool warnings remain from Next's lint command, inactive ESLint line, Prisma's package-based configuration, Vite's future config loader, Sentry client convention, and browser terminal-color configuration. They did not fail verification.
+
+### Critical release gates
+
+| Gate | Status | Evidence or missing prerequisite |
+| --- | --- | --- |
+| Local isolation, migration and fixture smoke | VERIFIED | Clean run, verified against the production-mode app with PostgreSQL 17.12. |
+| Real authenticated and guest purchases, decline and retry, 3DS, closed-browser success and Stripe cancellation | BLOCKED | Requires dedicated sandbox keys, Stripe CLI authentication and signed delivery. Local simulated cases do not qualify. |
+| Real provider duplicate, delayed and retry delivery | BLOCKED | Requires sandbox access and authorized registered endpoint evidence for provider-managed retries. Local tests verified signed synthetic 503, retry, same-intent order deduplication, and concurrency. |
+| Staff PaymentIntent recovery and exception procedures | IMPLEMENTED BUT UNVERIFIED | Recovery service passed synthetic Stripe and PostgreSQL validation. Real staff recovery and case disposition rehearsal remain open. |
+| Stripe sandbox refund | BLOCKED | Requires a completed synthetic Stripe purchase. Signed synthetic refund forwarding was acknowledged without app changes. |
+| In-app refund handling and reconciliation acknowledgment | NOT IMPLEMENTED | Phase 6 scope or an approved separate operational feature. SHOP does not issue refunds automatically. |
+| Production cleanup scheduling | NOT IMPLEMENTED | Local ticks passed. Hosting capacity, authenticated scheduler, deadline, and rollout approval remain open. |
+| Operational alerts | BLOCKED | Local structured signals and telemetry filtering verified. No approved external alert destination. |
+| Mailbox verification, password reset, distributed rate limiting, customer profile/address editing, legacy guest recovery | NOT IMPLEMENTED | See [Phase 5E handoff](ROADMAP.md#phase-5e-handoff) for precise requirements. |
+
+Resume by configuring the isolated Stripe sandbox from the runbook, then record redacted evidence for both checkout paths, retries, an expired intent and a sandbox refund. Rehearse alerts using a separate approved test project. Local privacy evidence covers the new operational signals and the private-route Sentry filter. A whole-app log review remains open for older generic error loggers. Production remains on hold.

@@ -31,3 +31,9 @@ Inventory allocation, capture, and payment-confirmed release are implemented. Pr
 ### Phase 5D handoff
 
 Phase 5E should focus on disposable staging, Stripe test-mode purchase and provider retries, reservation expiry scheduling and exception alert delivery, and operator rehearsal of paid exceptions and refunds. Keep registration mailbox verification, distributed rate limiting, and legacy guest-order recovery as release gates. Review Next.js 15 maintenance, ESLint support, and each scoped dependency override by 2027-01-15.
+
+### Phase 5E handoff
+
+Local PostgreSQL staging and cleanup verification are available through the [payment runbook](STAGING_PAYMENTS.md). Stripe sandbox purchases and refunds, registered-endpoint retries, monitored cleanup scheduling, and external alert delivery require configured test accounts and approved destinations.
+
+The subsequent customer account security phase should add mailbox verification and password recovery with hashed, expiring, single-use purpose-bound tokens, neutral responses and throttled delivery. Password resets must revoke existing sessions. Add shared atomic rate limiting with deployment-trusted client identity for authentication, recovery, checkout, coupon validation, and guest checks. Ship customer-scoped profile and address mutations with reauthentication for sensitive identity changes. Preserve account and guest ownership checks. For legacy guest orders require verified possession of a strong order-linked credential or audited staff review using independent proof. Email equality or a predictable order number must never confer ownership.

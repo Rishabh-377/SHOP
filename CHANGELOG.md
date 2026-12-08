@@ -42,3 +42,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Pin Node 24 LTS for development and CI, remediate npm advisories, remove unused direct dependencies, and require explicit Prisma client generation after a lifecycle-disabled install.
 - Verify npm registry provenance and SHA-512 package integrity. Run full and production npm advisory gates in Actions alongside lint, type checks, schema validation, build, Chrome, and disposable PostgreSQL. Add conservative Dependabot version-update configuration.
 - Verify 93 automated, six browser, and 23 real PostgreSQL tests locally. Both npm audit scopes reported zero findings. See the [advisory and verification ledger](TASKS.md#phase-5d-dependency-security). Production release remains on hold.
+
+### Phase 5E payment staging
+
+- Add isolated loopback PostgreSQL staging with a private sandbox configuration, synthetic data, offline cleanup smoke tests, local diagnostics, and a read-only Stripe payment verification command.
+- Add structured payment and cleanup signals and withhold private checkout requests and Stripe return references from Sentry. Cover signed synthetic retry, deduplication, and log privacy on the existing database suites.
+- Add the [reproducible staging and staff runbook](STAGING_PAYMENTS.md). Real Stripe and alert delivery evidence remains blocked pending test credentials and an approved destination.

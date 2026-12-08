@@ -1,5 +1,7 @@
 # PRODUCTION INFRASTRUCTURE GUIDE
 
+Production release is on hold. The current verified operational workflow uses [loopback staging](STAGING_PAYMENTS.md) with disposable PostgreSQL. A hosted scheduler, Stripe delivery and refunds, and approved alert routing remain release gates.
+
 Complete infrastructure setup guide for deploying SHOP e-commerce to production.
 
 ---
@@ -139,6 +141,8 @@ Or via Vercel Dashboard: Project → Settings → Environment Variables
 ## 3. Stripe Configuration
 
 ### Development / Staging (Test Mode)
+
+Use the [Stripe sandbox setup and return-path checklist](STAGING_PAYMENTS.md#stripe-sandbox-setup) for the local rehearsal. The loopback Stripe CLI listener has its own webhook signing secret. Configure production event destinations only after release approval.
 
 1. Go to [Stripe Dashboard](https://dashboard.stripe.com/test/apikeys)
 2. Ensure "Test mode" toggle is ON

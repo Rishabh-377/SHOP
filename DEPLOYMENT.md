@@ -2,7 +2,7 @@
 
 This guide details the exact steps for deploying the SHOP e-commerce platform to a production environment (such as Vercel, AWS ECS, Railway, or Render) with managed PostgreSQL and Stripe live keys.
 
-Production release is on hold. Use disposable staging for Phase 5D verification and keep deployment triggers disabled.
+Production release is on hold. Run [the local Phase 5E staging procedure](STAGING_PAYMENTS.md) and keep deployment triggers disabled.
 
 ---
 
