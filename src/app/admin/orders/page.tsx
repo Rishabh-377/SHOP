@@ -1,0 +1,164 @@
+import { prisma } from "@/lib/prisma";
+import { formatPrice } from "@/lib/utils";
+import { FulfillmentStatus } from "@/types/enums";
+import { OrderFulfillmentButton } from "@/components/admin/OrderFulfillmentButton";
+import { ShoppingBag, CreditCard, Clock, User, MapPin } from "lucide-react";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminOrdersPage() {
+  const orders = await prisma.order.findMany({
+    orderBy: {
+      createdAt: "desc",
+    },
+    include: {
+      items: {
+        include: {
+          product: true,
+        },
+      },
+    },
+  });
+
+  return (
+    <div className="p-6 sm:p-10 space-y-8">
+      {/* Page Title Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+            Order Operations & Fulfillment
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Monitor incoming customer purchases, inspect line items, and manage lifecycle fulfillment.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
+            {orders.length} Total Orders
+          </span>
+        </div>
+      </div>
+
+      {/* Orders Table Container */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+        {orders.length === 0 ? (
+          <div className="p-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400 mb-3">
+              <ShoppingBag className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-semibold text-slate-900">No customer orders yet</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Customer orders processed via Stripe checkout will appear here in real-time.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-slate-600">
+              <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200/80">
+                <tr>
+                  <th scope="col" className="px-6 py-4">Order ID & Date</th>
+                  <th scope="col" className="px-6 py-4">Customer Details</th>
+                  <th scope="col" className="px-6 py-4">Purchased Items</th>
+                  <th scope="col" className="px-6 py-4">Total Amount</th>
+                  <th scope="col" className="px-6 py-4">Payment</th>
+                  <th scope="col" className="px-6 py-4 text-right">Fulfillment Lifecycle</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {orders.map((order) => {
+                  const isPaid = order.paymentStatus === "PAID";
+
+                  return (
+                    <tr key={order.id} className="hover:bg-slate-50/60 transition-colors">
+                      {/* Order ID & Date */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="font-mono text-xs font-bold text-slate-900">
+                          #{order.id.slice(-8).toUpperCase()}
+                        </div>
+                        <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-1">
+                          <Clock className="w-3 h-3" />
+                          <span>
+                            {new Date(order.createdAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Customer Info & Shipping */}
+                      <td className="px-6 py-4">
+                        <div className="font-medium text-slate-900">
+                          {order.customerName || "Customer"}
+                        </div>
+                        <div className="text-xs text-slate-500">{order.customerEmail}</div>
+                        {order.shippingCity && (
+                          <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5">
+                            <MapPin className="w-3 h-3 text-slate-400" />
+                            <span>
+                              {order.shippingCity}
+                              {order.shippingState ? `, ${order.shippingState}` : ""}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Purchased Items */}
+                      <td className="px-6 py-4">
+                        <div className="space-y-1">
+                          {order.items.map((item) => (
+                            <div key={item.id} className="text-xs text-slate-700">
+                              <span className="font-semibold text-slate-900">
+                                {item.quantity}&times;
+                              </span>{" "}
+                              {item.product?.title || "Item"}
+                              <span className="text-slate-400 ml-1">
+                                ({formatPrice(item.priceAtPurchase)})
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+
+                      {/* Total Amount */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className="font-bold text-slate-900">
+                          {formatPrice(order.totalAmount)}
+                        </span>
+                      </td>
+
+                      {/* Payment Status */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                            isPaid
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border border-amber-200"
+                          }`}
+                        >
+                          <CreditCard className="w-3 h-3" />
+                          <span>{order.paymentStatus}</span>
+                        </span>
+                      </td>
+
+                      {/* Fulfillment Status & Action */}
+                      <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <OrderFulfillmentButton
+                          orderId={order.id}
+                          currentStatus={order.fulfillmentStatus as FulfillmentStatus}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

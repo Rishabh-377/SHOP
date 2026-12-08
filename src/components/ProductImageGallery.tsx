@@ -1,0 +1,68 @@
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+
+export function ProductImageGallery({
+  mainImage,
+  galleryUrls,
+  title,
+}: {
+  mainImage: string;
+  galleryUrls?: string | null;
+  title: string;
+}) {
+  let images: string[] = [mainImage];
+  try {
+    if (galleryUrls) {
+      const parsed = JSON.parse(galleryUrls);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        images = parsed;
+      }
+    }
+  } catch {}
+
+  const [activeImage, setActiveImage] = useState(images[0]);
+
+  return (
+    <div className="space-y-4">
+      {/* Primary Display View */}
+      <div className="relative aspect-square w-full rounded-3xl bg-white border border-slate-200/80 overflow-hidden shadow-sm">
+        <Image
+          src={activeImage}
+          alt={title}
+          fill
+          priority
+          sizes="(max-width: 768px) 100vw, 50vw"
+          className="object-cover object-center transition-all duration-300"
+        />
+      </div>
+
+      {/* Thumbnails */}
+      {images.length > 1 && (
+        <div className="flex items-center gap-3">
+          {images.map((img, idx) => (
+            <button
+              key={img}
+              type="button"
+              onClick={() => setActiveImage(img)}
+              className={`relative h-20 w-20 rounded-2xl overflow-hidden border-2 transition-all ${
+                activeImage === img
+                  ? "border-indigo-600 shadow-md scale-105"
+                  : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"
+              }`}
+            >
+              <Image
+                src={img}
+                alt={`${title} thumbnail ${idx + 1}`}
+                fill
+                sizes="80px"
+                className="object-cover object-center"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

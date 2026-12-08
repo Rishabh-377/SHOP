@@ -1,0 +1,161 @@
+import Image from "next/image";
+import { prisma } from "@/lib/prisma";
+import { formatPrice } from "@/lib/utils";
+import { CreateProductModal } from "@/components/admin/CreateProductModal";
+import { ProductRowActions } from "@/components/admin/ProductRowActions";
+import { Package, AlertCircle, CheckCircle2, Archive } from "lucide-react";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminProductsPage() {
+  const products = await prisma.product.findMany({
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  return (
+    <div className="p-6 sm:p-10 space-y-8">
+      {/* Header with Title & Add Product Action */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+            Catalog & Inventory Management
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Manage live listings, adjust pricing, update inventory, and control archive visibility.
+          </p>
+        </div>
+        <CreateProductModal />
+      </div>
+
+      {/* Products Table Container */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+        {products.length === 0 ? (
+          <div className="p-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400 mb-3">
+              <Package className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-semibold text-slate-900">No products in catalog</h3>
+            <p className="text-xs text-slate-500 mt-1 mb-4">
+              Add your first product to populate your storefront.
+            </p>
+            <CreateProductModal />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-slate-600">
+              <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200/80">
+                <tr>
+                  <th scope="col" className="px-6 py-4">Product</th>
+                  <th scope="col" className="px-6 py-4">Price</th>
+                  <th scope="col" className="px-6 py-4">Inventory Level</th>
+                  <th scope="col" className="px-6 py-4">Status</th>
+                  <th scope="col" className="px-6 py-4">Created</th>
+                  <th scope="col" className="px-6 py-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {products.map((product) => {
+                  const isOutOfStock = product.inventoryCount <= 0;
+                  const isLowStock = product.inventoryCount > 0 && product.inventoryCount <= 5;
+
+                  return (
+                    <tr
+                      key={product.id}
+                      className={`hover:bg-slate-50/60 transition-colors ${
+                        !product.isActive ? "bg-slate-50/40 opacity-70" : ""
+                      }`}
+                    >
+                      {/* Product Thumbnail & Title */}
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3.5">
+                          <div className="relative h-12 w-12 rounded-xl bg-slate-100 overflow-hidden border border-slate-200/60 flex-shrink-0">
+                            <Image
+                              src={product.imageUrl}
+                              alt={product.title}
+                              fill
+                              sizes="48px"
+                              className="object-cover object-center"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate max-w-xs">
+                              {product.title}
+                            </div>
+                            <div className="text-xs text-slate-400 font-mono">
+                              /{product.slug}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Price */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className="font-bold text-slate-900">
+                          {formatPrice(product.priceInCents)}
+                        </span>
+                      </td>
+
+                      {/* Stock Level */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        {isOutOfStock ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+                            <AlertCircle className="w-3.5 h-3.5" />
+                            <span>Out of Stock (0)</span>
+                          </span>
+                        ) : isLowStock ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                            <AlertCircle className="w-3.5 h-3.5" />
+                            <span>Low Stock ({product.inventoryCount})</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {product.inventoryCount} in stock
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Status */}
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        {product.isActive ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Active</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
+                            <Archive className="w-3.5 h-3.5" />
+                            <span>Archived</span>
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Created Date */}
+                      <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-400">
+                        {new Date(product.createdAt).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <ProductRowActions
+                          productId={product.id}
+                          productTitle={product.title}
+                          isActive={product.isActive}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

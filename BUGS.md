@@ -1,0 +1,55 @@
+# SHOP bug register
+
+Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA run. All items are open. **Observed** means the result occurred during local QA. **Source-confirmed** means the defect is visible in the implementation and its end-to-end behavior has yet to be exercised. Use synthetic data and disposable environments for checks.
+
+### SHOP-001 — Fresh setup cannot run the seed command
+
+**P1 · Observed.** On the isolated checkout, run `npm run seed`. It exits with `tsx: command not found`. The package script invokes a tool missing from the manifest. A fresh environment should be able to run the seed command using installed dependencies. Do not retry a working seed against a database containing user data. [Package scripts](package.json) · [Seed](prisma/seed.ts)
+
+### SHOP-002 — Admin sign-in does not reach the merchant workspace
+
+**P0 · Observed.** In a local production build with a copied seeded database and an explicit test admin passphrase, submit the admin login form as the intended staff identity. The observed browser session stayed on the login route. Expected behavior is a redirect into the authenticated workspace. Root cause remains open. [Login form](src/app/admin/login/page.tsx) · [Admin actions](src/app/admin/actions.ts)
+
+### SHOP-003 — Admin session issuance does not enforce the stored role
+
+**P0 · Source-confirmed.** Inspect the admin identity lookup, checks before session issuance, and signing helper. Role enforcement belongs before token creation. A regression check for the fix should verify that staff receive an admin session and ordinary customer identities are denied. [Admin actions](src/app/admin/actions.ts) · [Auth helpers](src/lib/auth.ts)
+
+### SHOP-004 — Tracking and account history lack reliable ownership checks
+
+**P0 · Observed for tracking, source-confirmed for history.** The prior local run opened the tracking page for its synthetic order without a session. The handler renders private details and lacks an ownership check. Account history also accepts email equality while registration does not verify mailbox ownership. Verify the fix with synthetic orders and separate test identities. An authorized owner or verified guest should see the order, and unrelated visitors should receive no private details. Affected files include `src/app/orders/[id]/page.tsx`, the [account page](src/app/account/page.tsx), [account history](src/app/account/orders/page.tsx), and [registration action](src/app/actions/customer.ts).
+
+### SHOP-005 — A cart coupon does not reach the PaymentIntent
+
+**P0 · Source-confirmed.** In isolated test mode, apply an eligible test coupon and compare the cart display with the checkout request and its authoritative total before confirming payment. Checkout does not receive the coupon and calculates the full merchandise price. A valid discount should appear consistently in the quote, payment, and order. [Cart drawer](src/components/CartDrawer.tsx) · [Checkout UI](src/app/checkout/page.tsx) · [Checkout API](src/app/api/checkout/route.ts)
+
+### SHOP-006 — Stock can fall below zero during paid fulfillment
+
+**P0 · Source-confirmed.** Review the webhook stock path for two legitimate orders competing for one unit. The low-stock branch logs a warning and proceeds with an unconditional decrement. Cover the last-unit case with an isolated concurrency regression test when implementing the fix. The test should assert that stock remains nonnegative and that every payment has a defined outcome. [Stripe webhook](src/app/api/webhooks/stripe/route.ts)
+
+### SHOP-007 — Checkout return shows confirmation before verifying payment
+
+**P1 · Source-confirmed.** Using a disposable browser profile, add a test product and open `/checkout/success` directly with no payment. Check whether the page shows confirmation and empties the cart. The current page clears the cart on mount and treats the absence of a redirect status as success. Preserve the cart and show the real payment/order state until success is confirmed. [Checkout return page](src/app/checkout/success/page.tsx)
+
+### SHOP-008 — Search returns the first products rather than matches
+
+**P2 · Source-confirmed.** Search for a string absent from all demo product titles. The modal sends the query, the handler returns the unfiltered active list, and the modal displays up to five items. An unmatched query should show the empty-results state. [Search modal](src/components/SearchModal.tsx) · [Catalog API](src/app/api/products/route.ts)
+
+### SHOP-009 — Manage addresses points to a missing page
+
+**P2 · Source-confirmed.** Sign in as a synthetic customer and follow **Manage addresses**. The link targets `/account/addresses`, which is absent from the route tree. Address mutations already exist. [Account page](src/app/account/page.tsx) · [Customer actions](src/app/actions/customer.ts)
+
+### SHOP-010 — Contact form acknowledges a message without dispatching it
+
+**P2 · Source-confirmed.** Submit synthetic details on the local contact page and inspect network activity. The handler updates local state without calling a service. Confirmation should depend on an accepted support request. [Contact page](src/app/contact/page.tsx)
+
+### SHOP-011 — Installed Next.js release is affected by security advisories
+
+**P0 · Version verified.** Compare the installed and locked Next.js version, 15.1.7 at handoff, against the vendor's affected versions for App Router deployments. Version comparison is sufficient for this check. Verify the selected replacement against current advisories and use penetration testing only under its own authorized scope. [Manifest](package.json) · [Lockfile](package-lock.json) · [Vendor advisory](https://nextjs.org/blog/CVE-2025-66478)
+
+### SHOP-012 — Fulfillment uses current product prices for paid line items
+
+**P1 · Source-confirmed.** Compare the checkout quote with the webhook's line-price lookup. If a catalog price changes before fulfillment, the webhook combines current-price lines with the original PaymentIntent total. Verify the fix against a synthetic purchase with an intervening catalog price edit. [Checkout pricing](src/app/api/checkout/route.ts) · [Order creation](src/app/api/webhooks/stripe/route.ts)
+
+### SHOP-013 — Direct customer form submission hit a cookie-context error
+
+**P1 · Observed under direct HTTP testing.** In the prior run, a direct form post using rendered server-action form fields hit a cookie request-context error. The normal Chrome registration and login journey passed. Recheck the supported no-JavaScript form path in a disposable environment before attributing the failure to a browser-facing defect. [Customer actions](src/app/actions/customer.ts) · [Cookie helpers](src/lib/auth.ts)
