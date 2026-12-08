@@ -29,7 +29,7 @@ export default async function CustomerAccountPage() {
     }),
     prisma.order.findMany({
       where: {
-        OR: [{ userId: customer.userId }, { customerEmail: customer.email }],
+        userId: customer.userId,
       },
       orderBy: { createdAt: "desc" },
       include: {

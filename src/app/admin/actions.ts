@@ -94,12 +94,26 @@ export async function updateOrderFulfillmentStatus(
       return { error: "Order not found" };
     }
 
-    const updated = await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        fulfillmentStatus: newStatus,
-      },
+    if (newStatus === order.fulfillmentStatus && Object.values(FulfillmentStatus).includes(newStatus)) {
+      return { success: true, status: newStatus };
+    }
+
+    const canCancel = (order.fulfillmentStatus === "UNFULFILLED" || order.fulfillmentStatus === "PROCESSING") &&
+      (order.paymentStatus === "FAILED" || order.paymentStatus === "REFUNDED");
+    const canAdvance = order.paymentStatus === "PAID" && (
+      (order.fulfillmentStatus === "UNFULFILLED" && newStatus === "PROCESSING") ||
+      (order.fulfillmentStatus === "PROCESSING" && newStatus === "SHIPPED") ||
+      (order.fulfillmentStatus === "SHIPPED" && newStatus === "DELIVERED")
+    );
+    if (!(canAdvance || (canCancel && newStatus === "CANCELLED"))) {
+      return { error: "This fulfillment transition is not allowed." };
+    }
+
+    const updated = await prisma.order.updateMany({
+      where: { id: orderId, fulfillmentStatus: order.fulfillmentStatus, paymentStatus: order.paymentStatus },
+      data: { fulfillmentStatus: newStatus },
     });
+    if (!updated.count) return { error: "The order changed. Reload and try again." };
 
     await logAuditEvent({
       userId: admin.userId,
@@ -111,7 +125,7 @@ export async function updateOrderFulfillmentStatus(
 
     revalidatePath("/admin/orders");
     revalidatePath("/admin");
-    return { success: true, status: updated.fulfillmentStatus };
+    return { success: true, status: newStatus };
   } catch (error: any) {
     logger.error("Failed to update order fulfillment", { orderId }, error);
     return { error: "Failed to update order fulfillment status" };

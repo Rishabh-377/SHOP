@@ -38,12 +38,14 @@ function CheckoutSuccessContent() {
           </p>
         </div>
 
-        {paymentIntentId && (
+        {redirectStatus === "succeeded" && paymentIntentId && /^pi_[A-Za-z0-9_]{1,120}$/.test(paymentIntentId) && (
           <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4 text-xs text-slate-500 font-mono break-all text-left">
             <span className="font-semibold text-slate-700 block mb-1">
-              Payment Reference:
+              Order tracking
             </span>
-            {paymentIntentId}
+            <Link className="mt-1 block text-indigo-700 underline" href={`/orders/${paymentIntentId}`}>
+              View order status
+            </Link>
           </div>
         )}
 

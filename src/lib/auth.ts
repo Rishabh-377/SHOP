@@ -15,7 +15,7 @@ export interface UserSessionPayload {
 
 const CUSTOMER_COOKIE_NAME = "shop_customer_jwt";
 
-type CustomerSession = UserSessionPayload & { role: "CUSTOMER" };
+type CustomerSession = UserSessionPayload & { role: "CUSTOMER"; version?: number };
 
 export async function signUserToken(payload: CustomerSession): Promise<string> {
   if (payload.role !== "CUSTOMER") throw new Error("Customer role is required");
@@ -30,6 +30,7 @@ export async function verifyUserToken(token: string): Promise<CustomerSession | 
   try {
     const { payload } = await jwtVerify(token, sessionSecret, {
       algorithms: ["HS256"],
+      maxTokenAge: "14d",
       requiredClaims: ["iat", "exp", "userId", "email", "role"],
     });
     if (payload.aud !== undefined || typeof payload.userId !== "string" || !payload.userId ||
@@ -41,6 +42,7 @@ export async function verifyUserToken(token: string): Promise<CustomerSession | 
       userId: payload.userId,
       email: payload.email,
       role: payload.role,
+      version: typeof payload.version === "number" ? payload.version : undefined,
       name: typeof payload.name === "string" ? payload.name : null,
     };
   } catch {
@@ -67,11 +69,19 @@ export async function requireAdminPage(path: string) {
   }
 }
 
-export async function getCurrentCustomer(): Promise<UserSessionPayload | null> {
+export async function getCurrentCustomer(): Promise<CustomerSession | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(CUSTOMER_COOKIE_NAME)?.value;
   if (!token) return null;
-  return verifyUserToken(token);
+  const session = await verifyUserToken(token);
+  if (!session || session.version === undefined) return null;
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { email: true, role: true, name: true, updatedAt: true },
+  });
+  if (!user || user.email !== session.email || user.role !== "CUSTOMER" ||
+      user.updatedAt.getTime() !== session.version) return null;
+  return { ...session, name: user.name };
 }
 
 export async function setAdminSessionCookie(token: string) {

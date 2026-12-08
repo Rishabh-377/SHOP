@@ -55,3 +55,13 @@ The script normalizes email and requires a unique password of at least 16 charac
 The admin cookie is `shop_admin_session_v2`. Its JWT uses HS256, an explicit issuer and admin audience, the user ID as subject, and required time, identity, and role claims. It expires after eight hours. Production cookies use Secure, HTTP-only, and SameSite=Lax. Old admin tokens and customer tokens cannot authorize admin requests. Logout clears both admin cookie names and preserves the customer session. Protected pages and mutations re-read the user row, so deletion, role revocation, and email changes deny further access.
 
 Switch all runtime instances to the patched build together. Remove the unused `ADMIN_SECRET` setting. Require admins to sign in again using provisioned credentials. Use a strong managed `AUTH_SECRET` shared by the patched instances. Rotate it if previously exposed or as part of a controlled cutover. Rotation also invalidates active customer sessions. Serve production over HTTPS.
+
+## Customer sessions and private order tracking
+
+The customer cookie remains separate from the administrator cookie. Customer JWTs require a current database identity, role, and version. The version is the user's existing `updatedAt` timestamp. Customer logout advances it with a conditional write, invalidating the customer's existing sessions across devices. Pre-Phase 5A customer tokens lack this version and require sign-in again.
+
+Account summaries and order history use the authenticated user ID. Checkout records the server-verified customer ID in Stripe intent metadata. The signed webhook associates that ID with the paid order if the customer still exists. Receipt email is contact data. Existing orders without an owner are kept out of account views until ownership is independently verified. No email-based backfill runs.
+
+Guests use their original checkout browser. Checkout issues a seven-day HTTP-only signed cookie scoped to one payment reference and one tracking path. Only an unowned order with that exact reference is eligible. The tracking query selects purchased items and fulfillment details without name, email, or shipping address. Unauthorized and missing references receive the same 404. Account, tracking, and admin responses use private, no-store caching. Older guest orders and expired or lost browser cookies have no automated recovery path. Staff can review them through existing administrator controls.
+
+Fulfillment is staff-only. A paid order advances through processing, shipping, and delivery. An unshipped order can be cancelled after payment is failed or refunded. This phase adds no cancellation endpoint for shoppers and performs no refunds.

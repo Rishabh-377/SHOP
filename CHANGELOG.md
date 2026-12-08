@@ -18,3 +18,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Patched Next.js, React, React DOM, Sentry, Zod, and affected PostCSS packages. Moved bcrypt and Zod into the runtime dependency set.
 - Replaced shared admin authentication with exact identity and role validation, versioned administrator sessions, database-backed protected routes and actions, safe redirects, and an operator-only administrator provisioner.
 - Added admin action and session regression tests plus production-mode browser coverage of administrator, customer, and native form journeys. Recorded results, dependency advisories, and remaining release work in [TASKS.md](TASKS.md#phase-4-framework-and-authentication).
+
+### Phase 5A authentication and order privacy
+
+- Scoped account and tracking reads to database ownership or a signed browser credential for a single guest order. Removed personal fields from tracking and bound new signed-in purchases to the server-verified customer identity.
+- Added database-backed customer session validation and logout revocation using existing fields. Added guarded administrator fulfillment transitions and security regressions for customer, guest, checkout, and administrator paths.
+- Preserved the Phase 4 checkpoint. No database schema changes or automatic legacy ownership assignments.

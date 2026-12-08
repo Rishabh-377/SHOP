@@ -63,6 +63,12 @@ test("customer registration, login, account, logout and cart persist", async ({ 
   await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/account$/);
 
+  const foreignOrder = await page.goto("/orders/private-owner-order");
+  expect(foreignOrder?.status()).toBe(404);
+  await expect(page.getByText("Private Fixture Address")).toHaveCount(0);
+  await page.goto("/account/orders");
+  await expect(page.getByText(/OWNER-ONLY/)).toHaveCount(0);
+
   await page.goto("/admin/login");
   await page.getByLabel("Administrator Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -90,4 +96,31 @@ test.describe("native customer form submission", () => {
     await page.getByRole("button", { name: "Sign Out" }).click();
     await expect(page).toHaveURL(/\/login$/);
   });
+});
+
+test("only the owning customer can read order details and logout revokes a copied session", async ({ page, context }) => {
+  const path = "/orders/private-owner-order";
+  const denied = await page.goto(path);
+  expect(denied?.status()).toBe(404);
+  expect(denied?.headers()["cache-control"]).toContain("no-store");
+
+  await page.goto("/login");
+  await page.locator('[name="email"]').fill("order-owner@example.test");
+  await page.locator('[name="password"]').fill("fixture-owner-browser-password");
+  await page.locator('button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.goto("/account/orders");
+  await expect(page.locator('a[href="/orders/unclaimed-legacy-order"]')).toHaveCount(0);
+  const allowed = await page.goto(path);
+  expect(allowed?.status()).toBe(200);
+  await expect(page.getByText("Order #OWNER-ONLY")).toBeVisible();
+  await expect(page.getByText("Private Fixture Address")).toHaveCount(0);
+  const session = (await context.cookies()).find((cookie) => cookie.name === "shop_customer_jwt");
+  if (!session) throw new Error("Fixture customer session missing");
+
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await context.addCookies([session]);
+  expect((await page.goto(path))?.status()).toBe(404);
 });

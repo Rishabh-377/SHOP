@@ -15,16 +15,22 @@ import {
 import { checkRateLimit } from "@/lib/rateLimit";
 import { logger } from "@/lib/logger";
 
+const emailField = z.string().trim().max(254).pipe(z.email());
+const bcryptInput = (password: string) => !bcrypt.truncates(password);
+const unknownCustomerHash = bcrypt.hash("unused customer timing fixture", 12);
+const invalidLogin = { error: "Invalid email or password." };
+const invalidRegistration = { error: "Failed to create account. Please try again." };
+
 const RegisterSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100),
-  email: z.string().email("Please enter a valid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-  phone: z.string().optional(),
+  email: emailField,
+  password: z.string().min(8, "Password must be at least 8 characters").refine(bcryptInput, "Password must be at most 72 bytes"),
+  phone: z.string().trim().max(40).optional(),
 });
 
 const LoginSchema = z.object({
-  email: z.string().email("Please enter a valid email address"),
-  password: z.string().min(1, "Password is required"),
+  email: emailField,
+  password: z.string().min(1).refine(bcryptInput),
   from: z.string().optional(),
 });
 
@@ -54,15 +60,15 @@ export async function registerCustomer(prevState: any, formData: FormData) {
   const { name, email, password, phone } = parsed.data;
 
   // Rate limit registration attempts
-  const rate = checkRateLimit(`register_${email}`, { limit: 5, windowMs: 60 * 1000 });
+  const rate = checkRateLimit(`register_${email.toLowerCase()}`, { limit: 5, windowMs: 60 * 1000 });
   if (!rate.success) {
-    return { error: `Too many attempts. Please wait ${rate.reset} seconds.` };
+    return invalidRegistration;
   }
 
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
-      return { error: "An account with this email already exists." };
+      return invalidRegistration;
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -81,13 +87,12 @@ export async function registerCustomer(prevState: any, formData: FormData) {
       email: user.email,
       role: "CUSTOMER",
       name: user.name,
+      version: user.updatedAt.getTime(),
     });
 
     await setCustomerSessionCookie(token);
-    logger.info("Customer registered", { email: user.email });
-  } catch (error: any) {
-    logger.error("Registration error", {}, error);
-    return { error: "Failed to create account. Please try again." };
+  } catch {
+    return invalidRegistration;
   }
 
   redirect("/account");
@@ -102,41 +107,51 @@ export async function loginCustomer(prevState: any, formData: FormData) {
 
   const parsed = LoginSchema.safeParse(rawData);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0].message };
+    return invalidLogin;
   }
 
   const { email, password, from } = parsed.data;
 
-  const rate = checkRateLimit(`customer_login_${email}`, { limit: 5, windowMs: 60 * 1000 });
+  const rate = checkRateLimit(`customer_login_${email.toLowerCase()}`, { limit: 5, windowMs: 60 * 1000 });
   if (!rate.success) {
-    return { error: `Too many login attempts. Please wait ${rate.reset} seconds.` };
+    return invalidLogin;
   }
 
   try {
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || user.role !== "CUSTOMER" || !(await bcrypt.compare(password, user.passwordHash))) {
-      return { error: "Invalid email or password." };
-    }
+    const passwordMatches = await bcrypt.compare(password, user?.passwordHash ?? await unknownCustomerHash);
+    if (!user || user.role !== "CUSTOMER" || !passwordMatches) return invalidLogin;
 
     const token = await signUserToken({
       userId: user.id,
       email: user.email,
       role: user.role,
       name: user.name,
+      version: user.updatedAt.getTime(),
     });
 
     await setCustomerSessionCookie(token);
-    logger.info("Customer logged in", { email: user.email });
-  } catch (error: any) {
-    logger.error("Login error", {}, error);
-    return { error: "An unexpected error occurred during login." };
+  } catch {
+    return invalidLogin;
   }
 
   redirect(getLoginRedirect(from, "customer"));
 }
 
 export async function logoutCustomer() {
-  await clearCustomerSessionCookie();
+  try {
+    const customer = await getCurrentCustomer();
+    if (customer?.version !== undefined) {
+      await prisma.user.updateMany({
+        where: { id: customer.userId, role: "CUSTOMER", updatedAt: new Date(customer.version) },
+        data: { updatedAt: new Date(Math.max(Date.now(), customer.version + 1)) },
+      });
+    }
+  } catch {
+    logger.error("Customer session revocation failed");
+  } finally {
+    await clearCustomerSessionCookie();
+  }
   redirect("/login");
 }
 
@@ -177,8 +192,8 @@ export async function addCustomerAddress(prevState: any, formData: FormData) {
     revalidatePath("/account/addresses");
     revalidatePath("/account");
     return { success: true };
-  } catch (error: any) {
-    logger.error("Failed to add address", {}, error);
+  } catch {
+    logger.error("Failed to add address");
     return { error: "Failed to save address." };
   }
 }

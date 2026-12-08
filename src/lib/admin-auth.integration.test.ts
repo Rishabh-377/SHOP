@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { SignJWT } from "jose/jwt/sign";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { loginAdmin, logoutAdmin, toggleProductActive } from "@/app/admin/actions";
+import { loginAdmin, logoutAdmin, toggleProductActive, updateOrderFulfillmentStatus } from "@/app/admin/actions";
 import { ADMIN_COOKIE_NAME, LEGACY_ADMIN_COOKIE_NAME, signAdminToken } from "./admin-session";
 import { getCurrentAdmin, requireAdminPage, signUserToken } from "./auth";
 import { getLoginRedirect } from "./login-redirect";
@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => {
     findUser: vi.fn(),
     findProduct: vi.fn(),
     updateProduct: vi.fn(),
+    findOrder: vi.fn(),
+    updateOrder: vi.fn(),
     redirect: vi.fn((path: string) => { throw new Error(`redirect:${path}`); }),
   };
 });
@@ -34,6 +36,7 @@ vi.mock("./prisma", () => ({
   prisma: {
     user: { findUnique: mocks.findUser },
     product: { findUnique: mocks.findProduct, update: mocks.updateProduct },
+    order: { findUnique: mocks.findOrder, updateMany: mocks.updateOrder },
   },
 }));
 
@@ -174,5 +177,36 @@ describe("login redirects", () => {
   it("permits a local customer account path and rejects an external destination", () => {
     expect(getLoginRedirect("/account/orders", "customer")).toBe("/account/orders");
     expect(getLoginRedirect("//outside.example", "customer")).toBe("/account");
+  });
+});
+
+describe("fulfillment action authorization", () => {
+  it("rejects customers before reading or updating orders", async () => {
+    mocks.cookies.set("shop_customer_jwt", await signUserToken({
+      userId: customer.id, email: customer.email, role: customer.role,
+    }));
+    await expect(updateOrderFulfillmentStatus("fixture-order", "PROCESSING"))
+      .resolves.toHaveProperty("error");
+    expect(mocks.findOrder).not.toHaveBeenCalled();
+  });
+
+  it("rejects skipping a step and cancellation of a paid order", async () => {
+    await activateAdminSession();
+    mocks.findOrder.mockResolvedValue({ paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
+    await expect(updateOrderFulfillmentStatus("fixture-order", "SHIPPED")).resolves.toHaveProperty("error");
+    await expect(updateOrderFulfillmentStatus("fixture-order", "CANCELLED")).resolves.toHaveProperty("error");
+    expect(mocks.updateOrder).not.toHaveBeenCalled();
+  });
+
+  it("lets staff advance paid fulfillment with a guarded write", async () => {
+    await activateAdminSession();
+    mocks.findOrder.mockResolvedValue({ paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
+    mocks.updateOrder.mockResolvedValue({ count: 1 });
+    await expect(updateOrderFulfillmentStatus("fixture-order", "PROCESSING"))
+      .resolves.toEqual({ success: true, status: "PROCESSING" });
+    expect(mocks.updateOrder).toHaveBeenCalledWith({
+      where: { id: "fixture-order", paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" },
+      data: { fulfillmentStatus: "PROCESSING" },
+    });
   });
 });

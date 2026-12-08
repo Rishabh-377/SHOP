@@ -61,3 +61,5 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 **P1 · Observed under direct HTTP testing.** In the prior run, a direct form post using rendered server-action form fields hit a cookie request-context error. The normal Chrome registration and login journey passed. Recheck the supported no-JavaScript form path in a disposable environment before attributing the failure to a browser-facing defect. [Customer actions](src/app/actions/customer.ts) · [Cookie helpers](src/lib/auth.ts)
 
 **Phase 4 follow-up.** A native Chromium registration and logout passed with JavaScript disabled. The earlier hand-constructed HTTP form error remains historical and separate from the admin authentication defect.
+
+**SHOP-004 Phase 5A resolution.** Tracking now denies unknown and unauthorized references at the query boundary. Account history requires the owner ID. New guest checkout uses a browser-only scoped credential. Older unowned orders are intentionally inaccessible through customer tracking. Applicable files are `src/lib/order-access.ts`, `src/app/orders/[id]/page.tsx`, both account pages, the checkout route, and the webhook.

@@ -1,12 +1,22 @@
-import { NextResponse } from "next/server";
-export function middleware() {
+import { NextRequest, NextResponse } from "next/server";
+export function middleware(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
   const response = NextResponse.next();
+
+  const path = request.nextUrl.pathname;
+  if (["/account", "/orders", "/admin", "/checkout/success"].some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  )) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Referrer-Policy", "strict-origin");
+  } else {
+    response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  }
 
   // Existing security headers
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set(
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=(), browsing-topics=()"

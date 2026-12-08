@@ -1,19 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Image from "next/image";
-import { prisma } from "@/lib/prisma";
+import { findAccessibleOrder } from "@/lib/order-access";
 import { formatPrice } from "@/lib/utils";
 import {
   CheckCircle2,
   Clock,
   Truck,
   Package,
-  MapPin,
   CreditCard,
   ArrowLeft,
   ShoppingBag,
   RotateCcw,
 } from "lucide-react";
+
+export const dynamic = "force-dynamic";
 
 interface OrderTrackingPageProps {
   params: Promise<{ id: string }>;
@@ -22,16 +23,7 @@ interface OrderTrackingPageProps {
 export default async function OrderTrackingPage({ params }: OrderTrackingPageProps) {
   const { id } = await params;
 
-  const order = await prisma.order.findFirst({
-    where: {
-      OR: [{ id }, { orderNumber: id }, { paymentIntentId: id }],
-    },
-    include: {
-      items: {
-        include: { product: true },
-      },
-    },
-  });
+  const order = await findAccessibleOrder(id);
 
   if (!order) {
     notFound();
@@ -184,7 +176,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
             </ul>
           </div>
 
-          {/* Shipping & Payment Receipt (Span 5) */}
+          {/* Payment Receipt (Span 5) */}
           <div className="md:col-span-5 space-y-6">
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-sm space-y-6">
               <h2 className="text-base font-bold text-slate-900">Payment Breakdown</h2>
@@ -201,20 +193,6 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
                 <div className="pt-3 border-t border-slate-100 flex justify-between text-sm font-extrabold text-slate-900">
                   <span>Total Paid</span>
                   <span className="text-base text-indigo-600">{formatPrice(order.totalAmount)}</span>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Delivery Address</h3>
-                <div className="text-xs text-slate-600 leading-relaxed">
-                  <p className="font-semibold text-slate-900">{order.customerName || "Customer"}</p>
-                  <p>{order.shippingAddress || "Standard Ground Dispatch"}</p>
-                  {order.shippingCity && (
-                    <p>
-                      {order.shippingCity}, {order.shippingState} {order.shippingPostal}
-                    </p>
-                  )}
-                  <p className="text-slate-400 mt-1">{order.customerEmail}</p>
                 </div>
               </div>
             </div>

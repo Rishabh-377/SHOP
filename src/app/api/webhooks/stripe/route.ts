@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   try {
     event = stripe.webhooks.constructEvent(body, signature, env.STRIPE_WEBHOOK_SECRET);
   } catch (err: any) {
-    logger.error("Stripe webhook signature verification failed", {}, err);
+    logger.error("Stripe webhook signature verification failed");
     return NextResponse.json(
       { error: `Webhook signature verification failed: ${err.message}` },
       { status: 400 }
@@ -110,9 +110,15 @@ export async function POST(request: Request) {
             });
           }
 
+          const customerId = paymentIntent.metadata?.shopCustomerId;
+          const owner = customerId ? await tx.user.findFirst({
+            where: { id: customerId, role: "CUSTOMER" }, select: { id: true },
+          }) : null;
+
           // B. Create Order record with nested snapshot OrderItems
           const order = await tx.order.create({
             data: {
+              userId: owner?.id,
               customerEmail,
               customerName,
               shippingAddress,
@@ -146,7 +152,7 @@ export async function POST(request: Request) {
         });
 
         await logAuditEvent({
-          userEmail: customerEmail,
+          userId: createdOrder.userId ?? undefined,
           action: "ORDER_CREATED_STRIPE_WEBHOOK",
           targetId: createdOrder.id,
           details: { amount: paymentIntent.amount, paymentIntentId: paymentIntent.id },
@@ -157,10 +163,7 @@ export async function POST(request: Request) {
 
       case "payment_intent.payment_failed": {
         const paymentIntent = event.data.object as Stripe.PaymentIntent;
-        logger.warn("Stripe PaymentIntent failed", {
-          paymentIntentId: paymentIntent.id,
-          errorMessage: paymentIntent.last_payment_error?.message,
-        });
+        logger.warn("Stripe PaymentIntent failed", { paymentIntentId: paymentIntent.id });
         break;
       }
 

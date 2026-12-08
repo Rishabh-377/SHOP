@@ -1,3 +1,5 @@
+import { getCurrentCustomer } from "@/lib/auth";
+import { grantGuestOrderAccess } from "@/lib/order-access";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { stripe } from "@/lib/stripe";
@@ -6,12 +8,16 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { logger } from "@/lib/logger";
 
 export async function POST(request: Request) {
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return NextResponse.json({ error: "Expected a JSON request" }, { status: 415 });
+  }
+
   // 1. Rate Limiting Check (10 checkout creations per minute per IP)
   const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0] || "unknown_client";
   const rateLimitResult = checkRateLimit(`checkout_${clientIp}`, { limit: 10, windowMs: 60 * 1000 });
 
   if (!rateLimitResult.success) {
-    logger.warn("Checkout rate limit exceeded", { clientIp });
+    logger.warn("Checkout rate limit exceeded");
     return NextResponse.json(
       { error: "Too many checkout requests. Please wait a moment and try again." },
       { status: 429, headers: { "Retry-After": rateLimitResult.reset.toString() } }
@@ -105,6 +111,7 @@ export async function POST(request: Request) {
     }
 
     // 5. Create Stripe PaymentIntent with Authoritative Total & Rich Metadata
+    const customer = await getCurrentCustomer();
     const paymentIntent = await stripe.paymentIntents.create({
       amount: calculatedTotal,
       currency: "usd",
@@ -112,6 +119,7 @@ export async function POST(request: Request) {
         enabled: true,
       },
       metadata: {
+        shopCustomerId: customer?.userId ?? "",
         customerEmail: customerEmail || "",
         shippingName: shippingInfo?.name || "",
         shippingCity: shippingInfo?.city || "",
@@ -129,6 +137,8 @@ export async function POST(request: Request) {
       throw new Error("Stripe failed to return a client secret");
     }
 
+    if (!customer) await grantGuestOrderAccess(paymentIntent.id);
+
     logger.info("Created Stripe PaymentIntent", {
       paymentIntentId: paymentIntent.id,
       amountInCents: calculatedTotal,
@@ -141,10 +151,10 @@ export async function POST(request: Request) {
         paymentIntentId: paymentIntent.id,
         totalAmount: calculatedTotal,
       },
-      { status: 200 }
+      { status: 200, headers: { "Cache-Control": "private, no-store" } }
     );
-  } catch (error: any) {
-    logger.error("Checkout creation error", {}, error);
+  } catch {
+    logger.error("Checkout creation error");
     return NextResponse.json(
       { error: "Failed to initialize payment session. Please try again." },
       { status: 500 }

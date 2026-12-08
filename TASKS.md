@@ -19,7 +19,7 @@ No application implementation was active at the close of Phase 3.
 ## Pending
 
 - [x] P0 framework and admin hardening implemented in Phase 4. Verification and residual dependency findings are recorded below.
-- [ ] P0 enforce order ownership and verified guest access.
+- [x] P0 enforce order ownership and scoped guest access in Phase 5A.
 - [ ] P0 make quoted discounts, stock commitments, payments, and paid-order records consistent.
 - [ ] P1 fix seed setup, payment confirmation, retry handling, and paid-order snapshots.
 - [ ] P1 add integration coverage for admin, ownership, checkout, concurrent inventory, and PostgreSQL startup.
@@ -113,3 +113,12 @@ Readiness estimate **51/100**. The framework and administrator controls improved
 - **Low** (3) `GHSA-3h52-269p-cp9r`, `GHSA-3g8h-86w9-wvmq`, `GHSA-vfv6-92ff-j949`
 
 </details>
+
+## Phase 5A order privacy and verification
+
+- Enforced owner-only account and order reads, scoped guest cookie access, current customer identity checks, logout revocation, private responses, and minimized tracking data.
+- Checkout ownership derives from the server session. Webhook fulfillment accepts ownership from Stripe's signed event metadata. Customer emails cannot claim orders.
+- Local security tests exercise checkout binding, guest scope and expiry, authorized and unauthorized fulfillment transitions, account isolation, and copied-session revocation. Browser tests use a disposable database. Stripe gateway checkout remains unverified.
+- Operational gaps include legacy guest recovery, distributed rate limiting, registration mailbox verification, and staged PostgreSQL/payment verification. Pricing, inventory, and the final payment state remain Phase 5B gates.
+
+Verification passed in an isolated workspace with Node v20.20.2 using `npm test` (67 tests across 10 suites), `npm run lint`, `npx --no-install tsc --noEmit --incremental false`, and `npm run test:e2e` (production build and four Chrome journeys). The native logout regression required an origin-only referrer policy to keep Next.js server-action origin checks working.

@@ -3,6 +3,7 @@ const { randomBytes } = require("node:crypto");
 const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
+const bcrypt = require("bcryptjs");
 const { PrismaClient } = require("@prisma/client");
 
 const directory = mkdtempSync(join(tmpdir(), "shop-auth-e2e-"));
@@ -51,6 +52,21 @@ async function main() {
         ...product, priceInCents: 1200, inventoryCount: 3, imageUrl: "https://example.invalid/item.jpg",
       })),
     });
+    const owner = await prisma.user.create({
+      data: { email: "order-owner@example.test", role: "CUSTOMER", passwordHash: await bcrypt.hash("fixture-owner-browser-password", 12) },
+    });
+    await prisma.order.createMany({ data: [
+      {
+        id: "private-owner-order", orderNumber: "OWNER-ONLY", userId: owner.id,
+        customerEmail: "shop-customer@example.test", customerName: "Private Fixture Recipient",
+        shippingAddress: "Private Fixture Address", totalAmount: 1200, paymentStatus: "PAID",
+        paymentIntentId: "pi_private_owner_fixture",
+      },
+      {
+        id: "unclaimed-legacy-order", orderNumber: "UNCLAIMED-LEGACY",
+        customerEmail: owner.email, totalAmount: 1200, paymentStatus: "PAID",
+      },
+    ] });
   } finally {
     await prisma.$disconnect();
   }
