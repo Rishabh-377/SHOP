@@ -21,7 +21,6 @@ Set the following environment variables in your production hosting dashboard:
 | `NODE_ENV` | Environment mode | `production` |
 | `DATABASE_URL` | PostgreSQL connection pool URL | `postgresql://user:pass@ep-cool-db.neon.tech/shop?sslmode=require` |
 | `AUTH_SECRET` | 32+ char random string for JWT signing | `openssl rand -base64 32` |
-| `ADMIN_SECRET` | Emergency admin bootstrap passphrase | Secure 16+ char passphrase |
 | `STRIPE_SECRET_KEY` | Live Stripe Secret Key | `sk_live_...` |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Live Stripe Publishable Key | `pk_live_...` |
 | `STRIPE_WEBHOOK_SECRET` | Live Stripe Webhook Endpoint Secret | `whsec_...` |
@@ -50,10 +49,7 @@ When switching from local SQLite to production PostgreSQL:
    # npx prisma migrate deploy
    ```
 
-3. **Seed Initial Admin User & Catalog (Optional)**:
-   ```bash
-   npm run seed
-   ```
+3. **Provision administrators** using the [trusted operator procedure](ARCHITECTURE.md#administrator-provisioning-and-session-cutover). The demo seed is restricted to local SQLite development.
 
 ---
 
@@ -76,6 +72,6 @@ When switching from local SQLite to production PostgreSQL:
 - [ ] TypeScript validation passes (`npx tsc --noEmit`).
 - [ ] Production build compiles with zero errors (`npm run build`).
 - [ ] `AUTH_SECRET` is a cryptographically strong 32+ character random string.
-- [ ] Admin default password in production has been changed from initial seed.
+- [ ] Administrator accounts use unique provisioned credentials, and any previously seeded administrator has been remediated.
 - [ ] HTTPS is enforced on custom domain with valid SSL certificate.
 - [ ] Stripe live keys are tested with a \$1 real transaction and refunded.

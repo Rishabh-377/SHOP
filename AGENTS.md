@@ -11,9 +11,9 @@ SHOP is an existing full-stack store. Continue from the current application and 
 
 ## Development rules
 
-- Check Git status and local changes before editing when Git metadata is available. The handoff folder had no Git metadata. Preserve existing work and establish provenance before creating a new repository or importing a snapshot.
+- Check Git status and local changes before editing when Git metadata is available. Local `main` records the Phase 3 recovery baseline. Preserve existing work and established history.
 - Keep changes focused. Follow the existing Next.js App Router layout, TypeScript, `@/` imports, Tailwind, shared Prisma client, and existing server action and route handler conventions.
-- Keep interactive UI in client components. Perform authorization, validation, pricing, and writes on the server. Treat server actions and route handlers as public entry points. Middleware redirects support navigation. Resource ownership and staff permissions belong at the data access or mutation boundary.
+- Keep interactive UI in client components. Perform authorization, validation, pricing, and writes on the server. Treat server actions and route handlers as public entry points. Middleware provides security headers. Protected pages can redirect from the server. Resource ownership and staff permissions belong at the data access or mutation boundary.
 - Keep money in integer minor units. Maintain agreement between the displayed total, payment amount, and durable order snapshot. Account for retries, duplicate events, and concurrent inventory changes when editing checkout or fulfillment.
 - Keep credentials, raw payment data, and personal data out of fixtures, logs, docs, and commits. Use synthetic identities and isolated SQLite copies or disposable staging resources for verification. Obtain explicit authorization before touching live services, running destructive database commands, or publishing anything externally.
 - Add regression coverage when a defect escapes the existing suite. Exercise the affected feature through its normal entry point where possible. Record exact checks, outcomes, configuration assumptions, and outstanding verification.
@@ -22,3 +22,5 @@ SHOP is an existing full-stack store. Continue from the current application and 
 ## Local checks
 
 Use Node 20 as specified by CI. With dependencies installed, run `npm test`, `npm run lint`, `npx tsc --noEmit --incremental false`, and `npm run build` with the environment described in [Architecture](ARCHITECTURE.md). Use a temporary copy when build artifacts or test data would interfere with the user's work. The package seed command currently fails because `tsx` is absent. Seeding can overwrite some demo records. See [SHOP-001](BUGS.md#shop-001--fresh-setup-cannot-run-the-seed-command).
+
+Run `npm run test:e2e` for the production-mode authentication journeys after installing Chromium with `npx playwright install chromium`. Set `SHOP_E2E_CHROME` to an installed Chrome executable when using system Chrome. The runner creates an isolated SQLite database and fixture identities, builds the app, and starts a loopback server. Admin pages must call `requireAdminPage` before querying protected data. Admin actions must verify the current database role through `getCurrentAdmin`. Keep staff provisioning operator-only.

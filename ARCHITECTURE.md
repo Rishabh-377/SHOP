@@ -1,13 +1,13 @@
 # SHOP architecture
 
-SHOP deploys as one Next.js **15.1.7** App Router application with React **19.0.0**, TypeScript, Tailwind CSS, and Lucide icons. Server components query Prisma **6.19.3** directly. Client components handle interactions, Zustand browser persistence, and Stripe Elements. Shared libraries cover authentication, validation, pricing helpers, logging, and monitoring.
+SHOP deploys as one Next.js **15.5.29** App Router application with React **19.2.9**, TypeScript, Tailwind CSS, and Lucide icons. Server components query Prisma **6.19.3** directly. Client components handle interactions, Zustand browser persistence, and Stripe Elements. Shared libraries cover authentication, validation, pricing helpers, logging, and monitoring.
 
 | Location | Responsibility |
 | --- | --- |
 | `src/app` | Storefront, product details, checkout, wishlist, public tracking, accounts, and admin pages. |
 | `src/app/actions/customer.ts`, `src/app/admin/actions.ts` | Form submissions, customer identity and addresses, catalog changes, fulfillment, and audit events. |
 | `src/components`, `src/store`, `src/types` | Reusable UI, cart and wishlist state, and shared types. |
-| `src/lib`, `src/middleware.ts` | Prisma, Stripe, Zod, bcrypt, signed JWT cookies, logging, rate limiting, SEO, and admin routing. |
+| `src/lib`, `src/middleware.ts` | Prisma, Stripe, Zod, bcrypt, signed JWT cookies, logging, rate limiting, SEO, and security headers. |
 | `prisma`, `scripts`, `.github/workflows` | Schemas and migrations, database operation scripts, and CI checks. |
 
 ## HTTP endpoints
@@ -28,16 +28,30 @@ The browser confirms payment through Stripe Elements and returns to `/checkout/s
 - Prisma models cover users, addresses, categories, products, coupons, orders, order items, reviews, wishlist items, and audit logs. Unique order numbers and Stripe references identify orders. Cart and wishlist browser state uses local storage.
 - `prisma/schema.prisma` defaults to SQLite. `prisma/schema.postgresql.prisma` and the initial PostgreSQL migration target production. The deployment script selects the PostgreSQL schema, while package client generation and CI migration status use the default schema. No PostgreSQL deployment was verified.
 - The local SQLite database passed integrity and foreign-key checks. The audit counted 7 products, 2 users, 12 reviews, 3 coupons, and 0 orders.
-- Identity uses bcrypt password hashes and separate HTTP-only signed cookies for customers and admins. Admin middleware checks the signed role. Order visibility and admin session issuance have open authorization defects.
+- Identity uses bcrypt password hashes and separate HTTP-only signed cookies for customers and admins. Middleware sets response security headers. Every protected admin page and mutation verifies the admin token and checks the current database role and identity. Protected pages issue a relative server-side login redirect when authorization fails. Order visibility still has open ownership defects.
 
 ## Configuration and operations
 
 | Variables | Role |
 | --- | --- |
-| `DATABASE_URL`, `AUTH_SECRET`, `ADMIN_SECRET` | Database connection, JWT signing, configured admin fallback passphrase. |
+| `DATABASE_URL`, `AUTH_SECRET` | Database connection and JWT signing. |
 | `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Matching Stripe environment, client integration, and signature verification. |
 | `NEXT_PUBLIC_APP_URL`, `NODE_ENV`, `VERCEL_ENV`, `LOG_LEVEL` | Site URLs, runtime environment, strict validation switch, and log level. |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional server and browser monitoring configuration. |
 | `BACKUP_DIR`, `BACKUP_RETAIN_DAYS` | Optional backup script destination and retention. |
 
 Use names from [.env.example](.env.example) and configuration from the target environment. A configured local build needs explicit auth and Stripe values. Test fixtures suffice for compilation. An actual gateway test needs valid test-mode credentials and a reachable webhook. PostgreSQL tooling is required for backup and restore. See [deployment guidance](DEPLOYMENT.md) and [operations notes](PRODUCTION_INFRASTRUCTURE.md) for historical deployment plans.
+
+## Administrator provisioning and session cutover
+
+Run the provisioner from a trusted operator environment with the generated Prisma client for the target provider. Supply the authorized database connection and a password-manager-generated password through standard input. The command takes only the administrator email as an argument. This example uses a placeholder for the operator's secret manager command.
+
+```sh
+your-secret-manager-command | node scripts/provision-admin.cjs admin@example.com
+```
+
+The script normalizes email and requires a unique password of at least 16 characters and at most 72 UTF-8 bytes. It creates a new administrator with a bcrypt hash and refuses an existing identity. Use a reviewed database account-management operation for credential resets or role changes. Never run the demo seed as a production provisioning step. Inventory existing staff rows and replace, reset, or revoke previously seeded administrators before enabling access.
+
+The admin cookie is `shop_admin_session_v2`. Its JWT uses HS256, an explicit issuer and admin audience, the user ID as subject, and required time, identity, and role claims. It expires after eight hours. Production cookies use Secure, HTTP-only, and SameSite=Lax. Old admin tokens and customer tokens cannot authorize admin requests. Logout clears both admin cookie names and preserves the customer session. Protected pages and mutations re-read the user row, so deletion, role revocation, and email changes deny further access.
+
+Switch all runtime instances to the patched build together. Remove the unused `ADMIN_SECRET` setting. Require admins to sign in again using provisioned credentials. Use a strong managed `AUTH_SECRET` shared by the patched instances. Rotate it if previously exposed or as part of a controlled cutover. Rotation also invalidates active customer sessions. Serve production over HTTPS.

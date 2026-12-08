@@ -1,0 +1,178 @@
+import bcrypt from "bcryptjs";
+import { SignJWT } from "jose/jwt/sign";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loginAdmin, logoutAdmin, toggleProductActive } from "@/app/admin/actions";
+import { ADMIN_COOKIE_NAME, LEGACY_ADMIN_COOKIE_NAME, signAdminToken } from "./admin-session";
+import { getCurrentAdmin, requireAdminPage, signUserToken } from "./auth";
+import { getLoginRedirect } from "./login-redirect";
+import { sessionSecret } from "./session-secret";
+
+const mocks = vi.hoisted(() => {
+  const cookies = new Map<string, string>();
+  return {
+    cookies,
+    findUser: vi.fn(),
+    findProduct: vi.fn(),
+    updateProduct: vi.fn(),
+    redirect: vi.fn((path: string) => { throw new Error(`redirect:${path}`); }),
+  };
+});
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => mocks.cookies.has(name) ? { value: mocks.cookies.get(name) } : undefined,
+    set: (name: string, value: string) => mocks.cookies.set(name, value),
+    delete: (name: string) => mocks.cookies.delete(name),
+  }),
+}));
+
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("./rateLimit", () => ({ checkRateLimit: () => ({ success: true }) }));
+vi.mock("./audit", () => ({ logAuditEvent: vi.fn() }));
+vi.mock("./prisma", () => ({
+  prisma: {
+    user: { findUnique: mocks.findUser },
+    product: { findUnique: mocks.findProduct, update: mocks.updateProduct },
+  },
+}));
+
+const admin = { id: "admin-test", email: "admin@example.test", role: "ADMIN" as const, name: "Admin" };
+const customer = { id: "customer-test", email: "customer@example.test", role: "CUSTOMER" as const };
+const adminPassword = "fixture-admin-password";
+const customerPassword = "fixture-customer-password";
+const invalid = { error: "Invalid email or administrative password." };
+let adminHash: string;
+let customerHash: string;
+
+beforeAll(async () => {
+  [adminHash, customerHash] = await Promise.all([
+    bcrypt.hash(adminPassword, 4),
+    bcrypt.hash(customerPassword, 4),
+  ]);
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+  mocks.cookies.clear();
+  mocks.findUser.mockImplementation(async ({ where }) => {
+    if (where.email === admin.email || where.id === admin.id) return { ...admin, passwordHash: adminHash };
+    if (where.email === customer.email || where.id === customer.id) {
+      return { ...customer, passwordHash: customerHash };
+    }
+    return null;
+  });
+  mocks.findProduct.mockResolvedValue({ id: "test-product", title: "Fixture", isActive: true });
+  mocks.updateProduct.mockResolvedValue({ id: "test-product", title: "Fixture", isActive: false });
+});
+
+function credentials(email?: string, password?: string, from?: string) {
+  const data = new FormData();
+  if (email !== undefined) data.set("email", email);
+  if (password !== undefined) data.set("passcode", password);
+  if (from !== undefined) data.set("from", from);
+  return data;
+}
+
+async function activateAdminSession() {
+  const token = await signAdminToken({ userId: admin.id, email: admin.email, role: admin.role });
+  mocks.cookies.set(ADMIN_COOKIE_NAME, token);
+  return token;
+}
+
+describe("admin server action authentication", () => {
+  it("normalizes the email and signs in the exact administrator", async () => {
+    await expect(loginAdmin(null, credentials(" ADMIN@EXAMPLE.TEST ", adminPassword, "/admin/orders")))
+      .rejects.toThrow("redirect:/admin/orders");
+    expect(mocks.findUser).toHaveBeenCalledWith(expect.objectContaining({ where: { email: admin.email } }));
+    expect(await getCurrentAdmin()).toMatchObject({ userId: admin.id, role: "ADMIN" });
+  });
+
+  it.each([
+    [admin.email, "incorrect"],
+    ["unknown@example.test", adminPassword],
+    [customer.email, customerPassword],
+    [admin.email, customerPassword],
+    [undefined, adminPassword],
+    ["invalid-email", adminPassword],
+    [admin.email, undefined],
+    [admin.email, "🙂".repeat(19)],
+  ])("rejects invalid or unauthorized credentials (%s)", async (email, password) => {
+    await expect(loginAdmin(null, credentials(email, password))).resolves.toEqual(invalid);
+    expect(mocks.cookies.has(ADMIN_COOKIE_NAME)).toBe(false);
+  });
+
+  it("disregards the former shared passphrase", async () => {
+    vi.stubEnv("ADMIN_SECRET", "fixture-shared-fallback");
+    await expect(loginAdmin(null, credentials(admin.email, "fixture-shared-fallback"))).resolves.toEqual(invalid);
+  });
+
+  it("redirects a successful sign-in to the dashboard when the return URL is unsafe", async () => {
+    await expect(loginAdmin(null, credentials(admin.email, adminPassword, "https://outside.example")))
+      .rejects.toThrow("redirect:/admin");
+  });
+});
+
+describe("admin authorization", () => {
+  it("denies anonymous page and mutation access", async () => {
+    await expect(requireAdminPage("/admin/orders")).rejects.toThrow("redirect:/admin/login?");
+    await expect(toggleProductActive("test-product")).resolves.toHaveProperty("error");
+    expect(mocks.updateProduct).not.toHaveBeenCalled();
+  });
+
+  it.each(["missing", "revoked"] as const)("denies access when the administrator is %s", async (state) => {
+    await activateAdminSession();
+    mocks.findUser.mockResolvedValue(state === "missing" ? null : { ...admin, role: "CUSTOMER" });
+    expect(await getCurrentAdmin()).toBeNull();
+    await expect(toggleProductActive("test-product")).resolves.toHaveProperty("error");
+    expect(mocks.updateProduct).not.toHaveBeenCalled();
+  });
+
+  it.each(["legacy", "customer", "expired", "wrong-signature"] as const)("rejects a %s token", async (kind) => {
+    const now = Math.floor(Date.now() / 1000);
+    let token;
+    if (kind === "legacy") {
+      token = await new SignJWT({ userId: admin.id, email: admin.email, role: admin.role })
+        .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("14d").sign(sessionSecret);
+    } else if (kind === "customer") {
+      token = await signUserToken({ userId: customer.id, email: customer.email, role: customer.role });
+    } else {
+      token = await new SignJWT({ email: admin.email, role: admin.role })
+        .setProtectedHeader({ alg: "HS256" }).setIssuer("shop").setAudience("shop-admin-v2")
+        .setSubject(admin.id).setIssuedAt(now - 120).setExpirationTime(now + (kind === "expired" ? -60 : 60))
+        .sign(kind === "expired" ? sessionSecret : new TextEncoder().encode("fixture-different-signing-secret"));
+    }
+    mocks.cookies.set(LEGACY_ADMIN_COOKIE_NAME, token);
+    mocks.cookies.set(ADMIN_COOKIE_NAME, token);
+    await expect(toggleProductActive("test-product")).resolves.toHaveProperty("error");
+    expect(mocks.updateProduct).not.toHaveBeenCalled();
+  });
+
+  it("permits an administrator mutation and removes only administrator sessions on logout", async () => {
+    await activateAdminSession();
+    mocks.cookies.set("shop_customer_jwt", await signUserToken({
+      userId: customer.id, email: customer.email, role: customer.role,
+    }));
+    await requireAdminPage("/admin/products");
+    await expect(toggleProductActive("test-product")).resolves.toHaveProperty("success", true);
+    expect(mocks.updateProduct).toHaveBeenCalledTimes(1);
+    await expect(logoutAdmin()).rejects.toThrow("redirect:/admin/login");
+    expect(mocks.cookies.has(ADMIN_COOKIE_NAME)).toBe(false);
+    expect(mocks.cookies.has("shop_customer_jwt")).toBe(true);
+    await expect(toggleProductActive("test-product")).resolves.toHaveProperty("error");
+  });
+});
+
+describe("login redirects", () => {
+  it.each(["//outside.example", "/\\outside.example", "//[", "/admin/login", "/admin/../account"])(
+    "rejects unsafe or inappropriate admin return path %s", (value) => {
+      expect(getLoginRedirect(value, "admin")).toBe("/admin");
+    },
+  );
+
+  it("permits a local customer account path and rejects an external destination", () => {
+    expect(getLoginRedirect("/account/orders", "customer")).toBe("/account/orders");
+    expect(getLoginRedirect("//outside.example", "customer")).toBe("/account");
+  });
+});

@@ -18,7 +18,7 @@ No application implementation was active at the close of Phase 3.
 
 ## Pending
 
-- [ ] P0 patch Next.js and secure admin session issuance. Diagnose the observed admin login failure in the same workstream.
+- [x] P0 framework and admin hardening implemented in Phase 4. Verification and residual dependency findings are recorded below.
 - [ ] P0 enforce order ownership and verified guest access.
 - [ ] P0 make quoted discounts, stock commitments, payments, and paid-order records consistent.
 - [ ] P1 fix seed setup, payment confirmation, retry handling, and paid-order snapshots.
@@ -65,3 +65,51 @@ Both Prisma checks warned that `package.json#prisma` is deprecated. The initial 
 The [root ignore rules](.gitignore) exclude environment overrides, runtime SQLite and journal files, dumps, dependency and build output, logs, coverage, temp files, macOS metadata, and credential files. The template, schemas, migrations, tests, and documentation are tracked. The scan used local patterns for common provider tokens, private-key headers, credentialed URLs, and hardcoded secrets, plus exact comparisons against credential-like values in the excluded local environment. Findings were reviewed by location. No unresolved suspected real credential was found in the reviewed files. Stripe placeholder matches and fixed demo credentials were retained. Seeding fixed demo accounts into a deployed database would create a known-credential risk.
 
 Phase 4 starts with the framework update and admin role enforcement. Historical Git provenance, staging PostgreSQL and restore, real Stripe test-mode checkout, and monitoring delivery remain unverified.
+
+## Phase 4 framework and authentication
+
+- [x] Apply the Next.js 15 maintenance backport and matching React updates. Upgrade Sentry and Zod to their published fixes, and override Next.js's nested PostCSS to a patched 8.x release.
+- [x] Replace the admin identity lookup and shared passphrase with exact email, bcrypt, and stored-role validation. Issue versioned admin sessions, guard protected reads and mutations against current database state, and add operator-only provisioning.
+- [x] Diagnose the protected-route login failure seen during Phase 4. Next.js middleware normalized a 127.0.0.1 redirect to localhost, changing the origin. The earlier direct-login failure was intermittent and did not recur when replayed against the saved build. Protected pages now redirect on the server, and the login form renders the validated return path on the server.
+- [ ] Resolve remaining production-scan findings and plan the next supported Next.js release before 15.x maintenance ends.
+- [ ] Keep order privacy, coupon pricing, and stock concurrency open as production release gates.
+
+### Dependency evidence
+
+| Package | Phase 3 lock | Phase 4 lock |
+| --- | --- | --- |
+| Next.js / ESLint Next config | 15.1.7 / 15.1.7 | 15.5.29 / 15.5.29 |
+| React / React DOM | 19.0.0 / 19.0.0 | 19.2.9 / 19.2.9 |
+| Sentry Next.js | 10.73.0 | 10.75.2 |
+| Next.js nested PostCSS | 8.4.31 | 8.5.26 override |
+| Root PostCSS | 8.5.26 | 8.5.34 |
+| Zod | 4.4.3, dev | 4.6.6, runtime |
+| bcryptjs | 3.0.3, dev | 3.0.3, runtime |
+| Playwright | Absent | 1.62.1, dev |
+| Prisma / jose / TypeScript | 6.19.3 / 6.2.10 / 5.9.3 | Same |
+
+The original lock produced 15 package findings, including two critical, and 40 direct Next.js advisory matches. These were version-range matches, with app applicability depending on each advisory's conditions. They included React Flight RCE, middleware authorization bypass, RSC denial of service and source disclosure, image optimizer issues, and cache, rewrite, redirect, and Server Action issues. The final lock produced no direct Next.js or React findings and no critical findings. Consult the [Next.js security advisories](https://github.com/vercel/next.js/security/advisories), [15.5.29 release](https://github.com/vercel/next.js/releases/tag/v15.5.29), [Next.js maintenance policy](https://nextjs.org/support-policy), [React RSC bulletin](https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components), [React October 2026 advisory](https://github.com/advisories/GHSA-xqc2-xf4c-x3h3), [Sentry tunnel advisory](https://github.com/advisories/GHSA-mchm-gjx6-7h55), [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5), and [PostCSS advisory](https://github.com/advisories/GHSA-r28c-9q8g-f849).
+
+`npm audit --omit=dev --json` ran successfully as a scan and exited 1 due to **4 high and 6 moderate package findings**. The high findings are Prisma CLI and config dependencies on deepmerge-ts and effect. The registry proposes a Prisma major migration. The moderate findings are Sentry bundler dependencies on glob and minimatch and their parent packages. These package chains are used for schema tooling or bundling. Their presence in the production install graph remains an open release item. The Sentry tunnel was unconfigured and the direct advisory is patched. See [deepmerge-ts](https://github.com/advisories/GHSA-ggr8-5vv4-36mx), [effect](https://github.com/advisories/GHSA-7589-6fvf-x4pw), [glob](https://github.com/advisories/GHSA-qxr8-q827-836c), and [minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249).
+
+### Quality verification
+
+- `npm ci --no-audit --no-fund` performed clean lockfile installs on Node 20.20.2 and 24.15.0.
+- `npm test` passed **57 tests across eight suites**, including **25 new admin action, session, authorization, and redirect regression cases**. The real action, cookie handling, bcrypt, and JWT code run against mocked framework and Prisma boundaries. One older simulated fallback test was replaced with coverage of the actual action.
+- `npm run lint`, `npx --no-install tsc --noEmit --incremental false`, and both `prisma validate --schema ...` commands from Phase 3 passed.
+- Configured `npm run build` passed against fixture settings and generated 17 static pages. The browser runner also performs this production build.
+- `npm run test:e2e` passed three Chrome journeys against a disposable SQLite database and a production-mode server. They cover staff login from a guarded URL, product archive surviving reload, dashboard and order access, secure cookie flags, logout and denial after logout, customer registration and login, customer-to-admin denial, account/logout, cart reload persistence, and native customer registration/logout without JavaScript.
+- `git diff --check` and a changed-line scan for provider tokens, private keys, credentialed URLs, hardcoded secrets, and exact matches against excluded local environment values passed review. Matches were dummy hashes and locally scoped test fixtures.
+- Remaining warnings include `next lint` and ESLint 8 deprecation, Vite config loading, Prisma config location, Sentry client config location, and Webpack cache serialization. Stripe, PostgreSQL deployment, disaster recovery, and real Sentry delivery remain unverified.
+
+Readiness estimate **51/100**. The framework and administrator controls improved the audit's security dimension from 3/25 to 13/25 and QA from 9/15 to 11/15. Storefront, payments, and operations retain their earlier scores. Production remains on hold.
+
+<details>
+<summary>Original lockfile Next.js advisory IDs from npm audit</summary>
+
+- **Critical** (5) `GHSA-9qr9-h5gf-34mp`, `GHSA-f82v-jwr5-mffw`, `GHSA-p293-qw3h-jr36`, `GHSA-2xp9-vwfh-vxw4`, `GHSA-2464-fhr4-w9xw`
+- **High** (12) `GHSA-67rr-84xm-4c7r`, `GHSA-mwv6-3258-q52c`, `GHSA-h25m-26qc-wcjf`, `GHSA-q4gf-8mx6-v5v3`, `GHSA-8h8q-6873-q5fj`, `GHSA-mg66-mrh9-m8jx`, `GHSA-c4j6-fc7j-m34r`, `GHSA-36qx-fr4f-26g5`, `GHSA-m99w-x7hq-7vfj`, `GHSA-89xv-2m56-2m9x`, `GHSA-p9j2-gv94-2wf4`, `GHSA-p3m5-59mp-jv5r`
+- **Moderate** (20) `GHSA-g5qg-72qw-gw5v`, `GHSA-xv57-4mr9-wg8v`, `GHSA-4342-x723-ch2f`, `GHSA-w37m-7fhw-fmv9`, `GHSA-9g9p-9gw9-jx7f`, `GHSA-ggv3-7p47-pfv8`, `GHSA-3x4c-7xq6-9pq8`, `GHSA-ffhc-5mcf-pf4q`, `GHSA-gx5p-jg67-6x7h`, `GHSA-h64f-5h5j-jqjh`, `GHSA-wfc6-r584-vfw7`, `GHSA-68g3-v927-f742`, `GHSA-4633-3j49-mh5q`, `GHSA-4c39-4ccg-62r3`, `GHSA-955p-x3mx-jcvp`, `GHSA-4jqv-mc3x-m676`, `GHSA-mcj8-r9mp-w47p`, `GHSA-7qx7-33qx-rqx2`, `GHSA-f3mh-rxg3-f5g2`, `GHSA-pc58-hwjq-p385`
+- **Low** (3) `GHSA-3h52-269p-cp9r`, `GHSA-3g8h-86w9-wvmq`, `GHSA-vfv6-92ff-j949`
+
+</details>

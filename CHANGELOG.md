@@ -12,3 +12,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Initialized local `main` from the supplied workspace and committed the reviewed snapshot at `c946d0241105f9057070ec9941d57d7e4c8f0368`. Created `fix/p0-security-hardening` for the next phase.
 - Added [.gitignore](.gitignore) and reviewed 112 candidate files for secret or generated content before making the baseline commit.
 - Verified tests, lint, TypeScript, both Prisma schemas, and a configured production build on Node 20 and Node 24. Recorded commands, warnings, and open verification in [TASKS.md](TASKS.md#phase-3-verification). No application behavior or dependency versions changed.
+
+### Phase 4 framework and administrator security
+
+- Patched Next.js, React, React DOM, Sentry, Zod, and affected PostCSS packages. Moved bcrypt and Zod into the runtime dependency set.
+- Replaced shared admin authentication with exact identity and role validation, versioned administrator sessions, database-backed protected routes and actions, safe redirects, and an operator-only administrator provisioner.
+- Added admin action and session regression tests plus production-mode browser coverage of administrator, customer, and native form journeys. Recorded results, dependency advisories, and remaining release work in [TASKS.md](TASKS.md#phase-4-framework-and-authentication).

@@ -63,3 +63,7 @@ temp/
 .DS_Store
 .AppleDouble
 ._*
+
+# Browser test output
+/test-results/
+/playwright-report/

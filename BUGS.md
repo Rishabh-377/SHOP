@@ -1,6 +1,6 @@
 # SHOP bug register
 
-Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA run. All items are open. **Observed** means the result occurred during local QA. **Source-confirmed** means the defect is visible in the implementation and its end-to-end behavior has yet to be exercised. Use synthetic data and disposable environments for checks.
+Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA run. Entries without a resolution note remain open. **Observed** means the result occurred during local QA. **Source-confirmed** means the defect is visible in the implementation and its end-to-end behavior has yet to be exercised. Use synthetic data and disposable environments for checks.
 
 ### SHOP-001 — Fresh setup cannot run the seed command
 
@@ -10,9 +10,13 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 
 **P0 · Observed.** In a local production build with a copied seeded database and an explicit test admin passphrase, submit the admin login form as the intended staff identity. The observed browser session stayed on the login route. Expected behavior is a redirect into the authenticated workspace. Root cause remains open. [Login form](src/app/admin/login/page.tsx) · [Admin actions](src/app/admin/actions.ts)
 
+**Phase 4 verified.** The production Chrome test passed login from a protected URL, dashboard and order access, product archive, logout, and denial after logout. Phase 4 reproduced an origin change on the protected-route middleware redirect and moved the redirect to server page guards. The older direct-login failure did not reproduce on a replay of the saved build.
+
 ### SHOP-003 — Admin session issuance does not enforce the stored role
 
 **P0 · Source-confirmed.** Inspect the admin identity lookup, checks before session issuance, and signing helper. Role enforcement belongs before token creation. A regression check for the fix should verify that staff receive an admin session and ordinary customer identities are denied. [Admin actions](src/app/admin/actions.ts) · [Auth helpers](src/lib/auth.ts)
+
+**Fixed in Phase 4.** Admin login verifies the exact normalized identity and stored role. The dedicated versioned session and server-side authorization checks reject customer, legacy, expired, invalid, deleted-user, and revoked-role access.
 
 ### SHOP-004 — Tracking and account history lack reliable ownership checks
 
@@ -46,6 +50,8 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 
 **P0 · Version verified.** Compare the installed and locked Next.js version, 15.1.7 at handoff, against the vendor's affected versions for App Router deployments. Version comparison is sufficient for this check. Verify the selected replacement against current advisories and use penetration testing only under its own authorized scope. [Manifest](package.json) · [Lockfile](package-lock.json) · [Vendor advisory](https://nextjs.org/blog/CVE-2025-66478)
 
+**Fixed for the framework in Phase 4.** Installed Next.js 15.5.29 and React/React DOM 19.2.9. The final scan found no Next.js or React findings. See [remaining toolchain advisories](TASKS.md#dependency-evidence).
+
 ### SHOP-012 — Fulfillment uses current product prices for paid line items
 
 **P1 · Source-confirmed.** Compare the checkout quote with the webhook's line-price lookup. If a catalog price changes before fulfillment, the webhook combines current-price lines with the original PaymentIntent total. Verify the fix against a synthetic purchase with an intervening catalog price edit. [Checkout pricing](src/app/api/checkout/route.ts) · [Order creation](src/app/api/webhooks/stripe/route.ts)
@@ -53,3 +59,5 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 ### SHOP-013 — Direct customer form submission hit a cookie-context error
 
 **P1 · Observed under direct HTTP testing.** In the prior run, a direct form post using rendered server-action form fields hit a cookie request-context error. The normal Chrome registration and login journey passed. Recheck the supported no-JavaScript form path in a disposable environment before attributing the failure to a browser-facing defect. [Customer actions](src/app/actions/customer.ts) · [Cookie helpers](src/lib/auth.ts)
+
+**Phase 4 follow-up.** A native Chromium registration and logout passed with JavaScript disabled. The earlier hand-constructed HTTP form error remains historical and separate from the admin authentication defect.

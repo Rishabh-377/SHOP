@@ -36,7 +36,7 @@ cp .env.example .env
 npx prisma db push
 npm run seed
 ```
-*This populates the catalog with 6 sample products and creates the default administrator (`admin@shop.internal` / `AdminPassword2026!Secure`).*
+The seed populates a local demo catalog and customer profile. Create staff accounts separately using the provisioning command below.
 
 ### 4. Start Development Server
 ```bash
@@ -62,12 +62,9 @@ npm run build
 
 ---
 
-## 🔒 Admin Access Credentials (Local Dev Seed)
+## Administrator access
 
-- **URL**: `http://localhost:3000/admin`
-- **Email**: `admin@shop.internal`
-- **Password**: `AdminPassword2026!Secure`
-- **Emergency Passphrase**: `admin123`
+Use the [administrator provisioning instructions](ARCHITECTURE.md#administrator-provisioning-and-session-cutover) before signing in at `/admin/login`.
 
 ---
 
