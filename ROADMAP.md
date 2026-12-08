@@ -7,13 +7,14 @@ Production release is on hold. Account and payment safety take precedence over V
 | P0 · Complete | Establish the versioned baseline | The supplied folder is recorded on local `main` at `c946d0241105f9057070ec9941d57d7e4c8f0368`. Phase 4 is preserved on `fix/p0-security-hardening`. See [Phase 3 evidence](TASKS.md#phase-3-verification). |
 | P0 · Complete | Patch the framework and restore trusted admin access | Next.js maintenance backport, exact admin identity checks, versioned admin sessions, and protected reads and mutations. See [Phase 4 evidence](TASKS.md#phase-4-framework-and-authentication). |
 | P0 · Complete | Protect order data | Account access uses stored owner IDs. Guest access uses a scoped checkout-browser credential. |
-| P0 | Enforce purchase totals and stock commitments | Carry an authoritative quote through checkout and order creation. Exercise competing orders for the last unit and define the outcome for any successful payment that cannot be fulfilled. |
+| P0 · Complete | Enforce purchase totals and stock commitments | The checkout snapshot and stock reservation paths passed isolated SQLite, browser, and PostgreSQL verification. Stripe test-mode evidence remains a release gate. |
+| P0 · Complete | Patch dependency advisories and move to supported Node | Phase 5D produced clean production and full npm audits, verified regression suites on Node 24 LTS, and configured fixture-only CI. See the [audit ledger](TASKS.md#phase-5d-dependency-security). |
 | P1 | Prove payment and deployment readiness | Cover success, failure, pending state, retries, catalog price changes, and reconciliation with Stripe test mode. Align the PostgreSQL client, schema, migrations, and CI. Fix local seeding and prove staging restore and monitoring delivery. |
 | P1 | Harden application boundaries | Validate return destinations and fulfillment transitions, serialize JSON-LD safely, and align rate limiting and secret validation with the deployment. Add critical-journey tests to CI. |
 | P2 | Deliver customer operations and accessible discovery | Fix search and address management. Connect contact and transactional messages. Complete or revise promotion, review, wishlist, and tracking promises. Verify keyboard and mobile navigation. Paginate growing lists. |
 | P3 | Improve operations and maintainability | Consolidate contradictory runbooks. Address build warnings, image host restrictions, loose types, and excessive list payloads. Establish performance baselines with representative data. |
 
-Phase 5B focuses on purchase pricing and stock integrity. Production remains on hold. See [task status](TASKS.md) and [known defects](BUGS.md).
+Phase 5D clears the dependency audit blocker for the reviewed lockfile. Production remains on hold. See [task status](TASKS.md) and [known defects](BUGS.md).
 
 ### Phase 5A handoff
 
@@ -26,3 +27,7 @@ Authoritative quote review, coupon reservation, immutable payment snapshots, and
 ### Phase 5C handoff
 
 Inventory allocation, capture, and payment-confirmed release are implemented. Production still requires Stripe test-mode evidence, an approved cleanup scheduler and monitoring, and a staff procedure for resolving paid exceptions and refunds.
+
+### Phase 5D handoff
+
+Phase 5E should focus on disposable staging, Stripe test-mode purchase and provider retries, reservation expiry scheduling and exception alert delivery, and operator rehearsal of paid exceptions and refunds. Keep registration mailbox verification, distributed rate limiting, and legacy guest-order recovery as release gates. Review Next.js 15 maintenance, ESLint support, and each scoped dependency override by 2027-01-15.

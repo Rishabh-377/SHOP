@@ -36,3 +36,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Allocate available stock and coupon capacity in one checkout transaction. Capture or release stock after verified payment outcomes.
 - Add expired reservation cleanup with a durable lease, administrator recovery and stock controls, and an optional authenticated job endpoint.
 - Add additive migrations and isolated SQLite, PostgreSQL, and browser regression coverage.
+
+### Phase 5D dependency security
+
+- Pin Node 24 LTS for development and CI, remediate npm advisories, remove unused direct dependencies, and require explicit Prisma client generation after a lifecycle-disabled install.
+- Verify npm registry provenance and SHA-512 package integrity. Run full and production npm advisory gates in Actions alongside lint, type checks, schema validation, build, Chrome, and disposable PostgreSQL. Add conservative Dependabot version-update configuration.
+- Verify 93 automated, six browser, and 23 real PostgreSQL tests locally. Both npm audit scopes reported zero findings. See the [advisory and verification ledger](TASKS.md#phase-5d-dependency-security). Production release remains on hold.

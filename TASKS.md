@@ -9,20 +9,20 @@ Last updated 2026-12-08. Status describes work in the supplied workspace.
 - [x] Verified SQLite integrity and foreign keys read-only. Earlier isolated QA covered customer signup/login, cart persistence, public route checks, and signed webhook creation and sequential replay.
 - [x] Created the seven root-level handoff documents recorded in [CHANGELOG.md](CHANGELOG.md).
 
-- [x] Initialized local `main` and committed the reviewed workspace as `c946d0241105f9057070ec9941d57d7e4c8f0368`. Created and checked out `fix/p0-security-hardening`. There are no remotes.
+- [x] Initialized local `main` and committed the reviewed workspace as `c946d0241105f9057070ec9941d57d7e4c8f0368`. Created and checked out `fix/p0-security-hardening` during Phase 3. The private SHOP origin was connected in a later checkpoint.
 - [x] Added repository exclusions and scanned the 112 candidate files before staging. Reran the requested checks on Node 20 and Node 24.
 
 ## In progress
 
-No application implementation was active at the close of Phase 3.
+No application implementation is active in Phase 5D. See the checkpoint and release gates below.
 
 ## Pending
 
 - [x] P0 framework and admin hardening implemented in Phase 4. Verification and residual dependency findings are recorded below.
 - [x] P0 enforce order ownership and scoped guest access in Phase 5A.
-- [ ] P0 make quoted discounts, stock commitments, payments, and paid-order records consistent.
-- [ ] P1 fix seed setup, payment confirmation, retry handling, and paid-order snapshots.
-- [ ] P1 add integration coverage for admin, ownership, checkout, concurrent inventory, and PostgreSQL startup.
+- [x] P0 implement authoritative quotes and inventory reservations in Phases 5B–5C. Real Stripe verification remains open.
+- [ ] P1 fix seed setup and verify end-to-end payment confirmation and retries with Stripe test mode.
+- [x] P1 cover admin, ownership, checkout, inventory concurrency, and PostgreSQL migration paths in regression suites.
 - [ ] P1 harden redirects, JSON-LD serialization, runtime validation, and rate limiting.
 - [ ] P2 finish search, addresses, operational notifications, and UI accessibility. See the remaining [roadmap](ROADMAP.md).
 
@@ -142,3 +142,68 @@ Verification passed in an isolated workspace with Node v20.20.2 using `npm test`
 - The final SQLite full suite passed 93 tests across 11 suites. Six Chrome journeys passed against a configured production build. ESLint, TypeScript, both Prisma schema validations, and Git diff checks passed. The additive SQLite migration preserved a synthetic legacy order, its checkout attempt, and existing inventory. SQLite integrity and foreign keys checked clean, and a negative stock write was rejected.
 - Started a disposable PostgreSQL 17.12 instance on loopback and ran `npm run test:stock:postgres`. This applies the actual migrations, preserves synthetic Phase 5B records across the upgrade, and exercises the stock, coupon, webhook, and worker paths on PostgreSQL. All 23 PostgreSQL integration cases passed. The suite uses independent backend connections for last-unit contention, rejects out-of-range database writes, and forces a PostgreSQL deadlock to verify bounded retry with the correct final balances.
 - Real Stripe verification remains blocked by placeholder credentials. Stripe calls were mocked, and webhook signature checks used signed synthetic events. Deployment still needs an approved cleanup scheduler, staging validation, exception monitoring, and staff payment remediation.
+
+## Phase 5D dependency security
+
+Base `e5358ba8971e2b9905f39882cb712da9e520be11` was verified against `origin/feature/phase5c-inventory-concurrency`. Work was performed on `feature/phase5d-dependency-security`. The dependency audit release blocker is resolved for the lockfile below. The overall production release remains blocked.
+
+### Advisory ledger
+
+Registry audit snapshot taken 2026-12-08 with npm 11.21.3. Counts are npm package nodes, including affected ancestors and the highest severity assigned to each node. The ledger lists direct advisory records separately, so its rows and severities do not sum to the npm node counts.
+
+| Scope | Critical | High | Moderate | Low | Info | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full before | 1 | 5 | 17 | 0 | 0 | 23 |
+| Production before | 0 | 4 | 6 | 0 | 0 | 10 |
+| Full after | 0 | 0 | 0 | 0 | 0 | 0 |
+| Production after | 0 | 0 | 0 | 0 | 0 | 0 |
+
+All advisory roots were transitive. Production package paths include Prisma CLI configuration and Sentry build tooling. The audit found no evidence that untrusted application requests reach the affected CLI or bundler code. The Vitest, Vite, ESLint, and cross-spawn findings concerned development/test tooling. The listed Windows cross-spawn behavior was outside the verified Linux CI and macOS local command paths. All affected versions were remediated regardless of reachability.
+
+| Package and installed version | Advisory | Severity | Vulnerable range | Resolution in lockfile |
+| --- | --- | --- | --- | --- |
+| `@vitest/mocker` 4.1.11 | [GHSA-qxg6-89mg-rqv8](https://github.com/advisories/GHSA-qxg6-89mg-rqv8) | moderate | `>=2.1.0-beta.7 <4.1.12` | 4.1.12 via Vitest |
+| `@vitest/mocker` 4.1.11 | [GHSA-xp26-3454-mjgp](https://github.com/advisories/GHSA-xp26-3454-mjgp) | moderate | `>=4.1.11 <4.1.12` | 4.1.12 via Vitest |
+| `cross-spawn` 7.0.6 | [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) | critical | `>=7.0.0 <7.1.0` | 7.1.2 via lint tooling |
+| `cross-spawn` 7.0.6 | [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) | high | `>=7.0.4 <7.1.0` | 7.1.2 via lint tooling |
+| `cross-spawn` 7.0.6 | [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f) | high | `>=7.0.0 <7.1.1` | 7.1.2 via lint tooling |
+| `deepmerge-ts` 7.1.5 | [GHSA-ggr8-5vv4-36mx](https://github.com/advisories/GHSA-ggr8-5vv4-36mx) | high | `<8.0.0` | 8.0.0 scoped to Prisma config |
+| `effect` 3.21.0 | [GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw) | high | `<=3.22.0` | 3.22.1 scoped to Prisma config |
+| `glob` 13.0.7 and 7.2.3 | [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) | moderate | `>=13.0.5 <=14.0.5` | 14.0.6 scoped to Sentry bundler. ESLint 9 removed the older glob chain. |
+| `glob` 13.0.7 and 7.2.3 | [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) | moderate | `<=14.0.5` | 14.0.6 scoped to Sentry bundler. ESLint 9 removed the older glob chain. |
+| `minimatch` 10.2.6 | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | moderate | `>=7.0.0 <11.0.1` | 11.0.11 via updated Sentry and lint paths |
+| `minimatch` 10.2.6 | [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | moderate | `>=7.4.0 <=11.0.7` | 11.0.11 via updated Sentry and lint paths |
+| `vite` 8.2.2 | [GHSA-698v-4r3x-3vcv](https://github.com/advisories/GHSA-698v-4r3x-3vcv) | moderate | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-r825-w8mm-5pxw](https://github.com/advisories/GHSA-r825-w8mm-5pxw) | moderate | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-587h-7wmj-h5pm](https://github.com/advisories/GHSA-587h-7wmj-h5pm) | high | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-9jrq-w75r-8gcw](https://github.com/advisories/GHSA-9jrq-w75r-8gcw) | low | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-rq7h-c2jc-7f22](https://github.com/advisories/GHSA-rq7h-c2jc-7f22) | moderate | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-vfpm-58rq-9qcg](https://github.com/advisories/GHSA-vfpm-58rq-9qcg) | moderate | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+
+Updates include Sentry and its bundler to 10.78.0, ESLint 8.57.1 to 9.39.5, TypeScript ESLint parser and plugin 8.69.0 to 8.75.0, Vitest and its mocker 4.1.11 to 4.1.12, and the transitive fixes above. Removed unused `jsonwebtoken`, `@types/jsonwebtoken`, `@eslint/compat`, and the `@types/bcryptjs` stub. Moved React and Node type packages to dev dependencies and aligned `@types/node` to 24.19.4. `npm ls --all` reported a healthy tree with one installed version each of React and React DOM. `npm outdated` was used to identify available updates and major upgrade boundaries. See [override compatibility and review](ARCHITECTURE.md#runtime-and-dependency-trust).
+
+### Verification
+
+| Command or check | Result |
+| --- | --- |
+| `node --version`, `npm --version` | 24.23.0 and 11.21.3. Node binary checksum matched the official distribution. |
+| `npm run security:lockfile` | 684 registry tarball entries checked. All had SHA-512 integrity. |
+| `npm ci --ignore-scripts --no-audit --no-fund`, `npm run prisma:generate` | Passed in an isolated checkout. |
+| `npm run lint`, `npx --no-install tsc --noEmit --incremental false` | Passed. |
+| `npm test` | 93 tests in 11 files passed. |
+| `npm run test:e2e` | Configured `npm run build` passed inside the runner, then six Chrome journeys passed. |
+| `npm run prisma:generate -- --schema prisma/schema.postgresql.prisma`, `npm run build` | Separate PostgreSQL-targeted build passed with a loopback-only placeholder connection and synthetic app configuration. |
+| `npx --no-install prisma validate --schema prisma/schema.prisma` and `npx --no-install prisma validate --schema prisma/schema.postgresql.prisma` | Both passed with fixture connection strings. |
+| `npm run test:stock:postgres` | 23 tests on real disposable PostgreSQL 17.12 passed, including migrations, legacy records, contention, and forced deadlock recovery. |
+| `sqlite3 <fixture-db> < prisma/stock_reservations_sqlite.sql` and SQLite integrity/foreign-key checks | Additive migration preserved one synthetic legacy order and product stock of two available and zero reserved. Integrity returned `ok`. No foreign-key violations. Negative stock was rejected. |
+| `npm audit --json`, `npm audit --omit=dev --json` | Both passed after remediation. Initial exit 1 reflected reported advisories. |
+| `npm sbom --package-lock-only --omit=dev --sbom-format=cyclonedx` | Generated a local CycloneDX 1.5 inventory of 279 production components. |
+| `git diff --check` and changed-file secret review | Passed. CI credentials are synthetic loopback fixtures. |
+
+Existing warnings are tracked for `next lint`, the unsupported ESLint 9 package, Sentry CLI deprecation, Prisma's package-based configuration, Vite's future config loader, and conflicting terminal color environment settings in the browser runner. Keep runtime and toolchain maintenance scheduled for 2027-01-15.
+
+### GitHub setup and remaining release gates
+
+The private repository has Actions enabled. The vulnerability-alert status endpoint reported alerts disabled. The default branch is the recovery `main`. A repository administrator can enable alerts in **Settings → Advanced Security → Dependency graph → Enable**, then **Dependabot alerts → Enable** and **Dependabot security updates → Enable** after reviewing the update targets. Version updates need the configuration on the default branch. This feature-branch configuration targets Phase 5D. When it is approved for promotion, update or remove `target-branch` to match the intended maintenance branch. GitHub's dependency review feature for private repositories requires GitHub Code Security. Keep the npm audit gates and review lockfile diffs manually on plans without it. [Dependabot configuration](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-version-updates) · [Dependency review availability](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-dependency-review)
+
+Real Stripe test-mode verification requires matching test credentials and reachable test webhook delivery. Release still requires a cleanup scheduler, delivery and alert checks, a paid-exception and refund runbook, registration mailbox verification, distributed rate limiting, and legacy guest-order recovery. No production service or customer data was used.

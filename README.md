@@ -9,14 +9,17 @@ SHOP is an e-commerce storefront and merchant workspace built with Next.js 15 Ap
 - Stripe PaymentIntent checkout and signed webhook handling for order creation.
 - Merchant dashboard, catalog updates, fulfillment controls, and customer and coupon directories. Server-side checks enforce staff identity and role.
 
-Phase 4 is complete. The framework and administrator authentication have been hardened, and local tests cover administrator and customer journeys. **Production release remains on hold** while order ownership, coupon pricing, inventory concurrency, and deployment verification are open. [Roadmap](ROADMAP.md) · [Known issues](BUGS.md)
+Phases 5A–5D added private order access, authoritative checkout pricing, transactional stock reservations, and dependency security checks. **Production release remains on hold** pending Stripe test-mode evidence and operational release gates. [Roadmap](ROADMAP.md) · [Known issues](BUGS.md)
 
 ## Local setup
 
-Use Node.js 20 as in CI. Node.js 24 was also verified during Phase 4.
+Use `nvm install` if needed, then select the Node 24 LTS patch pinned in `.nvmrc`. CI uses the same patch. Generate the SQLite Prisma client explicitly after installing dependencies.
 
 ```sh
-npm ci
+nvm use
+npm run security:lockfile
+npm ci --ignore-scripts
+npm run prisma:generate
 cp .env.example .env
 ```
 

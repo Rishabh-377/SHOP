@@ -2,6 +2,8 @@
 
 This guide details the exact steps for deploying the SHOP e-commerce platform to a production environment (such as Vercel, AWS ECS, Railway, or Render) with managed PostgreSQL and Stripe live keys.
 
+Production release is on hold. Use disposable staging for Phase 5D verification and keep deployment triggers disabled.
+
 ---
 
 ## 1. Prerequisites & Provisioning
@@ -109,3 +111,18 @@ npm run test:stock:postgres
 ```
 
 The command creates a fresh schema, applies the Phase 5B migrations, seeds synthetic legacy records, applies the Phase 5C migration, and runs the reconciliation integration tests. The last-unit case uses separate backend connections and a synchronization barrier. The disposable database retains the test schema for inspection.
+
+## Phase 5D runtime, reproducible build, and rollback
+
+Use the Node 24 LTS patch from `.nvmrc` on CI and self-managed hosts. Vercel provides Node 24.x for builds and functions and manages patches. On the eventual staging host, record `node --version` and `npm --version` and confirm they satisfy `package.json`. [Vercel runtime support](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)
+
+For a configured PostgreSQL staging build, run the following with disposable database and test-mode configuration. Schema generation prepares a client and does not migrate the database.
+
+```sh
+npm run security:lockfile
+npm ci --ignore-scripts --no-audit --no-fund
+npm run prisma:generate -- --schema prisma/schema.postgresql.prisma
+npm run build
+```
+
+Rollback by reverting the relevant checkpoint commit in a review branch. Treat the runtime pin, manifest, lockfile, client generation behavior, and CI commands as one compatibility set. Reinstall cleanly, regenerate for the target database, and repeat both audits and the regression checks. Leave application data and schema in place and follow the earlier checkout and webhook safeguards if rolling back across Phase 5B or 5C. The historical Phase 5C package graph contains known vulnerabilities and its CI used unsupported Node 20. Keep any rollback to that checkpoint isolated.

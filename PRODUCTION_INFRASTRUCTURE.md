@@ -215,20 +215,19 @@ vercel --prod
 In Vercel Dashboard → Project → Settings:
 
 - **Framework Preset**: Next.js
-- **Build Command**: `npm run build` (default)
+- **Build Command**: `npm run prisma:generate -- --schema prisma/schema.postgresql.prisma && npm run build`
 - **Output Directory**: `.next` (default)
-- **Install Command**: `npm ci` (default)
-- **Node.js Version**: 20.x
+- **Install Command**: `npm run security:lockfile && npm ci --ignore-scripts --no-audit --no-fund`
+- **Node.js Version**: 24.x. Check the effective patch against `package.json`.
 - **Root Directory**: `.` (default)
 
 ### Build Configuration
 
-The `postinstall` script in `package.json` runs `prisma generate` automatically during `npm ci`.
+Installation disables lifecycle scripts. Generate Prisma explicitly for the target schema before building.
 
 ### Automatic Deployments
 
-- Push to `main` → Production deployment
-- Push to any other branch or open a PR → Preview deployment (staging)
+Keep deployment triggers disabled while production is on hold. Review hosting integration settings before enabling a preview or production deployment.
 
 ---
 
@@ -361,34 +360,7 @@ DATABASE_URL="postgresql://..." ./scripts/restore-db.sh backups/shop_backup_2026
 
 ## 8. CI/CD Pipeline
 
-The GitHub Actions workflow (`.github/workflows/ci.yml`) runs:
-
-1. **Lint** — `npm run lint`
-2. **Type Check** — `npx tsc --noEmit`
-3. **Unit Tests** — `npm test`
-4. **Production Build** — `npm run build`
-5. **Migration Check** — `npx prisma migrate status` (on main branch)
-
-### Required GitHub Secrets
-
-| Secret | Description |
-|--------|-------------|
-| `DATABASE_URL` | Production PostgreSQL URL (for migration check) |
-
-Configure at: Repository → Settings → Secrets and variables → Actions
-
-### Deployment Flow
-
-```
-Developer pushes to feature branch
-    → CI runs lint, typecheck, test
-    → Vercel creates preview deployment
-
-PR merged to main
-    → CI runs full pipeline including build
-    → Migration check verifies DB schema
-    → Vercel deploys to production automatically
-```
+The Phase 5D GitHub Actions workflow runs lint, type checking, both Prisma schema validations, unit tests, the configured production build and Chrome journeys, a disposable PostgreSQL migration and concurrency suite, and two dependency audits. It uses synthetic fixtures and requires no deployment secrets. Keep production database and Stripe credentials out of GitHub Actions. See [Phase 5D verification](TASKS.md#phase-5d-dependency-security).
 
 ---
 

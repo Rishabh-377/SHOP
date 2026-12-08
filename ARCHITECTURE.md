@@ -26,7 +26,7 @@ The browser confirms payment through Stripe Elements and returns to `/checkout/s
 ## Data and identity
 
 - Prisma models cover users, addresses, categories, products, coupons, orders, order items, reviews, wishlist items, and audit logs. Unique order numbers and Stripe references identify orders. Cart and wishlist browser state uses local storage.
-- `prisma/schema.prisma` defaults to SQLite. `prisma/schema.postgresql.prisma` and the initial PostgreSQL migration target production. The deployment script selects the PostgreSQL schema, while package client generation and CI migration status use the default schema. No PostgreSQL deployment was verified.
+- `prisma/schema.prisma` defaults to SQLite. `prisma/schema.postgresql.prisma` and the PostgreSQL migration chain target staging and production. After a clean install, generate the client explicitly for the active provider. CI validates both schemas and tests the migration chain against disposable PostgreSQL. Hosting and deployment remain unverified.
 - The local SQLite database passed integrity and foreign-key checks. The audit counted 7 products, 2 users, 12 reviews, 3 coupons, and 0 orders.
 - Identity uses bcrypt password hashes and separate HTTP-only signed cookies for customers and admins. Middleware sets response security headers. Every protected admin page and mutation verifies the admin token and checks the current database role and identity. Protected pages issue a relative server-side login redirect when authorization fails. Order visibility still has open ownership defects.
 
@@ -85,3 +85,17 @@ New checkout allocates all lines in product ID order in a serializable transacti
 A reservation starts `ACTIVE` for 15 minutes by default. `STOCK_RESERVATION_MINUTES` accepts whole minutes from 1 to 60. After expiry, cleanup leases an attempt and moves its reservations to `CANCELLATION_PENDING`. The worker checks authoritative Stripe state. Processing and uncertain payments retain stock and coupon capacity. Verified success can capture active or cancellation-pending stock. Verified cancellation with no captured funds releases stock and coupon capacity once. Amount, identity, or stock conflicts create a staff-visible exception. Late success after release is held for review without automatic reallocation or refund.
 
 A worker processes up to three attempts per invocation. The durable one-minute lease supports retry after interruption. Workers replay the original creation key for unlinked attempts within 23 hours. Older unlinked attempts require staff to verify the original Stripe intent in the Orders panel. This action checks checkout reference, currency, and amount against Stripe before linking it. If staff cannot establish the authoritative state, the hold remains pending. Reconciliation exceptions involving received funds require staff review. The system issues no refunds.
+
+## Runtime and dependency trust
+
+Node 24 LTS is pinned in `.nvmrc` for development and CI. Node 20 stopped receiving updates. Next.js 15.5.29, React 19.2.9, Prisma 6.19.3, Stripe 22.5.0, jose 6.2.10, and Zod 4.6.6 were retained across Phase 5D. [Node release schedule](https://github.com/nodejs/Release) · [Node 24.23.0](https://nodejs.org/en/blog/release/v24.23.0)
+
+CI checks locked tarball origin and SHA-512 integrity and installs with lifecycle scripts disabled. Prisma client generation and Chromium installation are explicit. The app and browser job uses a temporary SQLite fixture. A separate job uses a digest-pinned PostgreSQL 17.12 container. GitHub Actions run with read-only repository contents and checkout leaves no credentials. CI consumes no database or Stripe secrets. Both production and full npm audits fail on advisories at low severity or higher. Any future policy exception requires an exact advisory ID, exposure assessment, mitigation, owner, and review date. There are zero exceptions at this checkpoint.
+
+Three scoped override decisions remain in the lockfile:
+
+- `next → postcss 8.5.26` preserves the Phase 4 patch for Next's nested version. Review the existing audit rationale before removal.
+- `@prisma/config → deepmerge-ts 8.0.0, effect 3.22.1` patches the Prisma CLI/config graph while keeping Prisma and its generated client on 6.19.3. Prisma config loading, schema validation, client generation, and PostgreSQL migrations passed. A Prisma major upgrade must be planned separately because its configuration and database adapter contract change. [Prisma upgrade guide](https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7)
+- `@sentry/bundler-plugins → glob 14.0.6` patches the Sentry build tooling because the updated parent still requests glob 13. The bundler's named glob API and production build passed. Sentry event delivery remains a staging check.
+
+Review each override by 2027-01-15. Refresh the parent package and remove the override once its native graph clears the audit and the relevant regression passes. The same review should schedule a supported ESLint and Next.js migration. ESLint 9 is out of support and is the newest major supported by the retained Next.js 15 lint configuration. [ESLint support](https://eslint.org/version-support/) · [Next.js support policy](https://nextjs.org/support-policy)

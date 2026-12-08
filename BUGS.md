@@ -74,3 +74,9 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 ## Phase 5C inventory verification
 
 **SHOP-006.** Phase 5B allowed two synthetic shoppers to receive payment intents while both observed one available unit. Its webhook guard protected the counter but could leave a captured payment requiring recovery. Phase 5C debits availability before Stripe can create an intent. The concurrency regression runs the checkout route and a PostgreSQL barrier test with independent connections. Released holds never re-enter fulfillment automatically. [Checkout](src/app/api/checkout/route.ts) · [Reservation writes](src/lib/stock-reservations.ts) · [Integration tests](src/lib/payment-reconciliation.test.ts)
+
+## Phase 5D dependency verification
+
+- **Resolved for the reviewed lockfile · High and critical npm transitive findings.** Phase 5C's graph had 23 affected package nodes including five high and one critical. Four high nodes were production-classified. Phase 5D resolved all npm findings. [Advisory ledger and reachability](TASKS.md#phase-5d-dependency-security)
+- **Resolved · Unsupported CI runtime.** `.github/workflows/ci.yml`, `.nvmrc`, and `package.json` now use supported Node 24 LTS. The same pinned patch passed local regression.
+- **Open · Lint lifecycle.** A clean install warns that `eslint@9.39.5` is unsupported, and `npm run lint` warns that `next lint` will be removed in Next.js 16. Current lint passes and npm finds no advisory in the installed lint graph. Review a supported Next.js and ESLint migration by 2027-01-15. [ESLint support](https://eslint.org/version-support/)
