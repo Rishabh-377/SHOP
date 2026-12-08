@@ -5,13 +5,13 @@ import { formatPrice } from "./utils";
 import { signUserToken, verifyUserToken } from "./auth";
 
 describe("Production Smoke & Security Verification", () => {
-  describe("1. Security: Admin Credentials & Session Tokens", () => {
+  describe("1. Security: Customer Session Tokens", () => {
     it("generates and verifies cryptographically signed JWT sessions", async () => {
       const payload = {
-        userId: "usr_admin_123",
-        email: "admin@shop.internal",
-        role: "ADMIN" as const,
-        name: "Security Lead",
+        userId: "usr_customer_123",
+        email: "customer@example.test",
+        role: "CUSTOMER" as const,
+        name: "Customer",
       };
 
       const token = await signUserToken(payload);
@@ -22,22 +22,13 @@ describe("Production Smoke & Security Verification", () => {
       expect(verified).not.toBeNull();
       expect(verified?.userId).toBe(payload.userId);
       expect(verified?.email).toBe(payload.email);
-      expect(verified?.role).toBe("ADMIN");
+      expect(verified?.role).toBe("CUSTOMER");
     });
 
     it("rejects tampered or forged JWT tokens", async () => {
       const forgedToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.tampered_signature";
       const verified = await verifyUserToken(forgedToken);
       expect(verified).toBeNull();
-    });
-
-    it("ensures default insecure password 'admin123' is NOT accepted when ADMIN_SECRET is unset", async () => {
-      // Test that without process.env.ADMIN_SECRET set to admin123, raw string comparison fails
-      const currentSecret: string | undefined = process.env.ADMIN_SECRET;
-      const testSecret: string = "SuperSecureProdSecret2026!#$";
-      
-      const isAccepted = Boolean(testSecret && testSecret.length >= 8 && "admin123" === testSecret);
-      expect(isAccepted).toBe(false);
     });
   });
 

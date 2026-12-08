@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
 import { Tag, Plus, CheckCircle2, XCircle } from "lucide-react";
@@ -5,6 +6,7 @@ import { Tag, Plus, CheckCircle2, XCircle } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function AdminCouponsPage() {
+  await requireAdminPage("/admin/coupons");
   const coupons = await prisma.coupon.findMany({
     orderBy: { createdAt: "desc" },
   });

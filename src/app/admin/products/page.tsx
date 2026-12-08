@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/auth";
 import Image from "next/image";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
@@ -8,6 +9,7 @@ import { Package, AlertCircle, CheckCircle2, Archive } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function AdminProductsPage() {
+  await requireAdminPage("/admin/products");
   const products = await prisma.product.findMany({
     orderBy: {
       createdAt: "desc",

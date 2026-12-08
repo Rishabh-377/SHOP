@@ -44,7 +44,6 @@ export const UpdateProductSchema = CreateProductSchema.extend({
 });
 
 export const AdminLoginSchema = z.object({
-  email: z.string().email("Please enter a valid email address").optional(),
-  password: z.string().min(6, "Password or passphrase required"),
-  from: z.string().optional(),
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  password: z.string().min(1).refine((value) => new TextEncoder().encode(value).length <= 72),
 });

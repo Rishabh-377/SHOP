@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
 import { FulfillmentStatus } from "@/types/enums";
@@ -7,6 +8,7 @@ import { ShoppingBag, CreditCard, Clock, User, MapPin } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function AdminOrdersPage() {
+  await requireAdminPage("/admin/orders");
   const orders = await prisma.order.findMany({
     orderBy: {
       createdAt: "desc",

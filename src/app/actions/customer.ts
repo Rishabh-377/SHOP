@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { getLoginRedirect } from "@/lib/login-redirect";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -113,14 +114,14 @@ export async function loginCustomer(prevState: any, formData: FormData) {
 
   try {
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    if (!user || user.role !== "CUSTOMER" || !(await bcrypt.compare(password, user.passwordHash))) {
       return { error: "Invalid email or password." };
     }
 
     const token = await signUserToken({
       userId: user.id,
       email: user.email,
-      role: (user.role as "ADMIN" | "CUSTOMER") || "CUSTOMER",
+      role: user.role,
       name: user.name,
     });
 
@@ -131,7 +132,7 @@ export async function loginCustomer(prevState: any, formData: FormData) {
     return { error: "An unexpected error occurred during login." };
   }
 
-  redirect(from || "/account");
+  redirect(getLoginRedirect(from, "customer"));
 }
 
 export async function logoutCustomer() {

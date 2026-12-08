@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/auth";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
@@ -16,6 +17,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
+  await requireAdminPage("/admin");
   const [orders, products, recentAuditLogs] = await Promise.all([
     prisma.order.findMany({
       orderBy: { createdAt: "desc" },

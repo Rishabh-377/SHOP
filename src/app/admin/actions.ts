@@ -5,107 +5,71 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { setAdminSessionCookie, clearAdminSessionCookie, getCurrentAdmin } from "@/lib/auth";
+import { signAdminToken } from "@/lib/admin-session";
+import { getLoginRedirect } from "@/lib/login-redirect";
 import { logAuditEvent } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { CreateProductSchema, UpdateProductSchema } from "@/lib/validation";
+import { AdminLoginSchema, CreateProductSchema, UpdateProductSchema } from "@/lib/validation";
 import { FulfillmentStatus, PaymentStatus } from "@/types/enums";
 
-/**
- * Enterprise Admin Login Server Action
- * Supports email + password verification with bcrypt, fallback secret passphrase, and rate limiting
- */
-export async function loginAdmin(prevState: any, formData: FormData) {
-  const email = (formData.get("email") as string)?.trim() || "admin@shop.internal";
-  const password = formData.get("passcode") as string;
-  const redirectTarget = (formData.get("from") as string) || "/admin";
+const invalidAdminCredentials = { error: "Invalid email or administrative password." };
+// Give unknown identities the same bcrypt work factor as provisioned administrators.
+const unknownAdminPasswordHash = "$2b$12$xZloSGqIERrFTF/7ljKAQuIbT4zAnyIXE6UmtpnbwQrhbFJtqhmIW";
 
-  // 1. Rate Limit Login Attempts
-  const rateCheck = checkRateLimit(`login_${email}`, { limit: 5, windowMs: 60 * 1000 });
-  if (!rateCheck.success) {
-    logger.warn("Admin login rate limit exceeded", { email });
-    return { error: `Too many login attempts. Please wait ${rateCheck.reset} seconds.` };
-  }
+export async function loginAdmin(_previousState: unknown, formData: FormData) {
+  const credentials = AdminLoginSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("passcode"),
+  });
+  if (!credentials.success) return invalidAdminCredentials;
 
-  if (!password) {
-    return { error: "Password is required" };
+  const { email, password } = credentials.data;
+  if (!checkRateLimit(`admin_login_${email}`, { limit: 5, windowMs: 60_000 }).success) {
+    return invalidAdminCredentials;
   }
 
   try {
-    // 2. Query admin user from database
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [{ email }, { role: "ADMIN" }],
-      },
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, role: true, passwordHash: true },
     });
-
-    let isValid = false;
-    let authenticatedUser = user;
-
-    if (user && (await bcrypt.compare(password, user.passwordHash))) {
-      isValid = true;
-    } else if (
-      process.env.ADMIN_SECRET &&
-      process.env.ADMIN_SECRET.length >= 8 &&
-      password === process.env.ADMIN_SECRET
-    ) {
-      // Fallback emergency passphrase for initial bootstrapping (only if explicitly configured with >= 8 chars)
-      isValid = true;
-      if (!authenticatedUser) {
-        authenticatedUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
-      }
+    const passwordMatches = await bcrypt.compare(password, user?.passwordHash ?? unknownAdminPasswordHash);
+    if (!user || user.role !== "ADMIN" || !passwordMatches) {
+      await logAuditEvent({ userEmail: email, action: "ADMIN_LOGIN_FAILED" });
+      return invalidAdminCredentials;
     }
 
-    if (!isValid || !authenticatedUser) {
-      logger.warn("Failed admin login attempt", { email });
-      await logAuditEvent({
-        userEmail: email,
-        action: "ADMIN_LOGIN_FAILED",
-        details: { reason: "Invalid credentials" },
-      });
-      return { error: "Invalid email or administrative password." };
-    }
-
-    // 3. Issue cryptographically signed JWT session cookie
-    const { signAdminToken } = await import("@/lib/auth");
-    const token = await signAdminToken({
-      userId: authenticatedUser.id,
-      email: authenticatedUser.email,
-      role: authenticatedUser.role,
-      name: authenticatedUser.name,
-    });
-
+    const token = await signAdminToken({ userId: user.id, email: user.email, role: user.role });
     await setAdminSessionCookie(token);
-
-    logger.info("Admin successfully logged in", { email: authenticatedUser.email });
-    await logAuditEvent({
-      userId: authenticatedUser.id,
-      userEmail: authenticatedUser.email,
-      action: "ADMIN_LOGIN_SUCCESS",
-    });
-  } catch (error: any) {
-    logger.error("Admin login system error", {}, error);
-    return { error: "An unexpected error occurred during login." };
+    await logAuditEvent({ userId: user.id, userEmail: user.email, action: "ADMIN_LOGIN_SUCCESS" });
+  } catch (error) {
+    logger.error("Admin login system error", {}, error instanceof Error ? error : undefined);
+    return invalidAdminCredentials;
   }
 
-  redirect(redirectTarget);
+  redirect(getLoginRedirect(formData.get("from"), "admin"));
 }
 
 /**
  * Enterprise Admin Logout Action
  */
 export async function logoutAdmin() {
-  const currentAdmin = await getCurrentAdmin();
-  if (currentAdmin) {
-    await logAuditEvent({
-      userId: currentAdmin.userId,
-      userEmail: currentAdmin.email,
-      action: "ADMIN_LOGOUT",
-    });
-    logger.info("Admin logged out", { email: currentAdmin.email });
+  try {
+    const currentAdmin = await getCurrentAdmin();
+    if (currentAdmin) {
+      await logAuditEvent({
+        userId: currentAdmin.userId,
+        userEmail: currentAdmin.email,
+        action: "ADMIN_LOGOUT",
+      });
+    }
+  } catch (error) {
+    logger.error("Admin logout audit failed", {}, error instanceof Error ? error : undefined);
+  } finally {
+    await clearAdminSessionCookie();
   }
 
-  await clearAdminSessionCookie();
   redirect("/admin/login");
 }
 

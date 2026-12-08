@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { signAdminToken, verifyAdminToken } from "./auth";
+import { signAdminToken, verifyAdminToken } from "./admin-session";
 
 describe("JWT Admin Authentication (jose Web Crypto)", () => {
   const sampleAdmin = {
     userId: "user_admin_123",
     email: "admin@shop.internal",
-    role: "ADMIN",
+    role: "ADMIN" as const,
     name: "Lead Admin",
   };
 

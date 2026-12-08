@@ -1,5 +1,10 @@
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT } from "jose/jwt/sign";
+import { jwtVerify } from "jose/jwt/verify";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { prisma } from "./prisma";
+import { ADMIN_COOKIE_NAME, ADMIN_SESSION_SECONDS, LEGACY_ADMIN_COOKIE_NAME, verifyAdminToken } from "./admin-session";
+import { sessionSecret } from "./session-secret";
 
 export interface UserSessionPayload {
   userId: string;
@@ -8,56 +13,58 @@ export interface UserSessionPayload {
   name?: string | null;
 }
 
-const ADMIN_COOKIE_NAME = "shop_admin_jwt";
 const CUSTOMER_COOKIE_NAME = "shop_customer_jwt";
-const authSecret = process.env.AUTH_SECRET;
-if (!authSecret && process.env.NODE_ENV === "production") {
-  throw new Error("AUTH_SECRET must be set in production");
-}
-const JWT_SECRET = new TextEncoder().encode(
-  authSecret || "dev-only-jwt-signing-key-not-for-production"
-);
 
-/**
- * Sign a token for any user (Admin or Customer)
- */
-export async function signUserToken(payload: UserSessionPayload): Promise<string> {
+type CustomerSession = UserSessionPayload & { role: "CUSTOMER" };
+
+export async function signUserToken(payload: CustomerSession): Promise<string> {
+  if (payload.role !== "CUSTOMER") throw new Error("Customer role is required");
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("14d")
-    .sign(JWT_SECRET);
+    .sign(sessionSecret);
 }
 
-/**
- * Verify token
- */
-export async function verifyUserToken(token: string): Promise<UserSessionPayload | null> {
+export async function verifyUserToken(token: string): Promise<CustomerSession | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, sessionSecret, {
+      algorithms: ["HS256"],
+      requiredClaims: ["iat", "exp", "userId", "email", "role"],
+    });
+    if (payload.aud !== undefined || typeof payload.userId !== "string" || !payload.userId ||
+        typeof payload.email !== "string" || !payload.email ||
+        payload.role !== "CUSTOMER") {
+      return null;
+    }
     return {
-      userId: payload.userId as string,
-      email: payload.email as string,
-      role: payload.role as "ADMIN" | "CUSTOMER",
-      name: (payload.name as string) || null,
+      userId: payload.userId,
+      email: payload.email,
+      role: payload.role,
+      name: typeof payload.name === "string" ? payload.name : null,
     };
   } catch {
     return null;
   }
 }
 
-// Backwards compatibility for Admin
-export const signAdminToken = (payload: any) => signUserToken({ ...payload, role: "ADMIN" });
-export const verifyAdminToken = async (token: string) => {
-  const verified = await verifyUserToken(token);
-  return verified && verified.role === "ADMIN" ? verified : null;
-};
-
 export async function getCurrentAdmin(): Promise<UserSessionPayload | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-  if (!token) return null;
-  return verifyAdminToken(token);
+  const token = (await cookies()).get(ADMIN_COOKIE_NAME)?.value;
+  const session = token ? await verifyAdminToken(token) : null;
+  if (!session) return null;
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { id: true, email: true, role: true, name: true },
+  });
+  if (!user || user.email !== session.email || user.role !== "ADMIN") return null;
+  return { userId: user.id, email: user.email, role: user.role, name: user.name };
+}
+
+export async function requireAdminPage(path: string) {
+  if (!(await getCurrentAdmin())) {
+    redirect(`/admin/login?from=${encodeURIComponent(path)}`);
+  }
 }
 
 export async function getCurrentCustomer(): Promise<UserSessionPayload | null> {
@@ -69,12 +76,13 @@ export async function getCurrentCustomer(): Promise<UserSessionPayload | null> {
 
 export async function setAdminSessionCookie(token: string) {
   const cookieStore = await cookies();
+  cookieStore.delete(LEGACY_ADMIN_COOKIE_NAME);
   cookieStore.set(ADMIN_COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 14,
+    maxAge: ADMIN_SESSION_SECONDS,
   });
 }
 
@@ -92,6 +100,7 @@ export async function setCustomerSessionCookie(token: string) {
 export async function clearAdminSessionCookie() {
   const cookieStore = await cookies();
   cookieStore.delete(ADMIN_COOKIE_NAME);
+  cookieStore.delete(LEGACY_ADMIN_COOKIE_NAME);
 }
 
 export async function clearCustomerSessionCookie() {

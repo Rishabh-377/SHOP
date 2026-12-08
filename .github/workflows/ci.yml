@@ -55,7 +55,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: 'file:./dev.db'
-      ADMIN_SECRET: 'ci_pipeline_secret_phrase_123'
       AUTH_SECRET: 'ci_pipeline_jwt_signing_key_456'
       STRIPE_SECRET_KEY: 'sk_test_ci_placeholder'
       NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_test_ci_placeholder'

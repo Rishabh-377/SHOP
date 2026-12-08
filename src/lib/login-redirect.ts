@@ -1,0 +1,16 @@
+const redirectOrigin = "https://shop.invalid";
+const adminDestinations = new Set([
+  "/admin", "/admin/products", "/admin/orders", "/admin/customers", "/admin/coupons",
+]);
+
+export function getLoginRedirect(value: unknown, area: "admin" | "customer") {
+  const fallback = area === "admin" ? "/admin" : "/account";
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x20\x7f]/.test(value)) {
+    return fallback;
+  }
+
+  const target = new URL(value, redirectOrigin);
+  if (target.origin !== redirectOrigin || target.pathname.startsWith("//")) return fallback;
+  if (area === "admin" && !adminDestinations.has(target.pathname)) return fallback;
+  return target.pathname + target.search + target.hash;
+}
