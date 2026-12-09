@@ -173,3 +173,29 @@ The inventory ledger holds separate changes to available and reserved quantities
 ### Merchant customer support
 
 The customer directory uses the customer ID on each order, never the order email, to associate purchases. The directory does not select passwords, private addresses, sessions or recovery tokens. Captured totals require matching durable payment evidence in regular environments. The local demo uses only synthetic orders and refunds. Confirmed refunds are grouped by the corresponding capture currency. New customers registered in the last 30 days, returning customers have at least two captured orders, frequent purchasers have at least five, and the recent-return segment uses requests from the last 90 days. Staff can direct customers to the existing recovery page or open orders under their own merchant permissions.
+
+### Merchant staff permissions
+
+| Role | Merchant access |
+| --- | --- |
+| Owner | All merchant permissions, including staff and store settings. |
+| Manager | Catalog, inventory, orders, fulfillment, returns, refund requests, reconciliation review, customers, analytics, exports, activity, categories and coupons. |
+| Catalog | Catalog, categories, inventory, inspection history and approved return restocking, plus catalog and inventory exports. |
+| Fulfillment | Orders, shipment updates, and return operations. |
+| Support | Orders, customer directory, return operations and reconciliation review. |
+| Finance | Orders, refunds, reconciliation, analytics and eligible exports. Refund requests and approvals require separate actors on the same refund. |
+| Analyst | Analytics and sales exports. |
+
+Each role can open Overview. The server resolves the current stored session version, role and account status. Owner-only staff administration requires the owner's current password. Newly provisioned staff rotate their temporary password at first login. Owners can revoke active sessions. Customer and staff recovery stay separate. Privileged MFA enrollment, enforcement and recovery codes require a separate release checkpoint.
+
+### Store settings and activity
+
+Merchant settings use a singleton row. Without that row, the existing environment branding and default inventory threshold of five apply. A per-product threshold overrides the store default. Branding, announcements and public policies render as plain text. The settings form stores notification preference, while order email delivery remains unconfigured. Checkout continues to use USD and support US shipping addresses.
+
+Reporting dates and date-filtered exports use a single configured UTC offset. The offset is fixed year-round in 15-minute increments and does not follow daylight saving automatically. SQLite normalizes both legacy text timestamps and integer timestamps to the configured day. PostgreSQL persists UTC timestamps and applies the offset at query time. Staging starts PostgreSQL with a UTC session default. Configure production PostgreSQL to store UTC timestamps before importing records.
+
+Merchant activity reads an allowlisted view of the audit table and the historical return and reconciliation event tables. It displays timestamps, action and staff and target IDs. It omits notes, arbitrary JSON, IP addresses, credential material and account email addresses. Only roles with audit access can open the page.
+
+### Phase 7 local recovery
+
+Stop the affected SHOP launcher before changing either SQLite database. Back up each local database to a private directory using the SQLite backup API and verify integrity and foreign keys before applying migrations. Run `npm run db:upgrade` and `npm run db:check` for development. The demo launcher applies the same commerce changes before building. Backups of the two local databases from immediately before the ledger and merchant settings migrations are in `~/.local/share/shop-demo/backups/phase7-before-ledger-and-settings`. The original records and values matched their backups immediately after migration. To roll back, select the matching code checkpoint and keep the newer database as a separate protected recovery copy before restoring a verified backup. Restore only with owner approval after accounting for writes made after the backup. Never use schema reset as a rollback.

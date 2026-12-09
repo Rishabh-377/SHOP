@@ -1,3 +1,4 @@
+import { getMerchantSettings } from "@/lib/merchant-settings";
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/auth";
 import { lowStockWhere } from "@/lib/inventory-queries";
@@ -5,10 +6,11 @@ import { prisma } from "@/lib/prisma";
 
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ after?: string }> }) {
   await requireAdminPage("/admin/inventory", "inventory.read");
+  const { lowStockDefault } = await getMerchantSettings();
   const { after } = await searchParams;
   const cursor = typeof after === "string" && /^[\w:-]{1,155}$/.test(after) ? after : undefined;
   const [low, empty, page] = await Promise.all([
-    prisma.product.count({ where: lowStockWhere() }),
+    prisma.product.count({ where: lowStockWhere(lowStockDefault) }),
     prisma.product.count({ where: { isActive: true, inventoryCount: 0 } }),
     prisma.inventoryMovement.findMany({ take: 41, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}), include: { product: { select: { title: true, sku: true } } } }),

@@ -43,6 +43,7 @@ vi.mock("./prisma", () => ({
       checkoutAttempt: { findUnique: mocks.findAttempt }, paymentReconciliation: { findUnique: async () => null },
       fulfillmentEvent: { create: vi.fn() }, auditLog: { create: vi.fn() },
     }),
+    merchantSettings: { findUnique: async () => null },
     user: { findUnique: mocks.findUser },
     product: { findUnique: mocks.findProduct, update: mocks.updateProduct },
     order: { findUnique: mocks.findOrder, updateMany: mocks.updateOrder },

@@ -1,6 +1,6 @@
 const redirectOrigin = "https://shop.invalid";
 const adminDestinations = new Set([
-  "/admin", "/admin/products", "/admin/orders", "/admin/customers", "/admin/coupons", "/admin/categories", "/admin/refunds", "/admin/returns", "/admin/reconciliation", "/admin/staff", "/admin/staff/security", "/admin/analytics", "/admin/products/import", "/admin/inventory",
+  "/admin", "/admin/products", "/admin/orders", "/admin/customers", "/admin/coupons", "/admin/categories", "/admin/refunds", "/admin/returns", "/admin/reconciliation", "/admin/staff", "/admin/staff/security", "/admin/analytics", "/admin/products/import", "/admin/inventory", "/admin/activity", "/admin/settings",
 ]);
 
 export function getLoginRedirect(value: unknown, area: "admin" | "customer") {

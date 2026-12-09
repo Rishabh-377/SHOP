@@ -1,3 +1,4 @@
+import { getMerchantSettings } from "@/lib/merchant-settings";
 import type { Prisma } from "@prisma/client";
 import { getCurrentAdmin } from "@/lib/auth";
 import { encodeCsv } from "@/lib/csv";
@@ -21,7 +22,8 @@ export async function GET(request: Request) {
   const staff = await getCurrentAdmin("exports.read");
   if (!type || !staff?.permissions.includes(allowed[type])) return new Response(null, { status: 404, headers: privateHeaders });
   if (!await takeLimit("staff-exports", staff.userId, 12, 60)) return new Response(null, { status: 429, headers: privateHeaders });
-  const window = reportingPeriod(Object.fromEntries(query));
+  const settings = await getMerchantSettings();
+  const window = reportingPeriod(Object.fromEntries(query), new Date(), settings.reportingOffsetMinutes);
   if (!window) return new Response("Choose a valid date range.", { status: 400, headers: privateHeaders });
   const scope = syntheticCommerce();
   const where = { createdAt: { gte: window.from, lt: window.until } };
@@ -30,7 +32,7 @@ export async function GET(request: Request) {
   let report;
   try {
     if (type === "sales") {
-      const { totals } = await merchantAnalytics(window);
+      const { totals } = await merchantAnalytics(window, settings.lowStockDefault);
       report = [["currency", "gross_minor", "refunds_minor", "net_minor", "paid_orders", "sample"],
         ...totals.map(row => [row.currency, row.gross, row.refunded, row.net, row.paid, scope])];
     } else if (type === "orders") {

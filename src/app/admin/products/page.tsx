@@ -1,6 +1,7 @@
+import { getMerchantSettings } from "@/lib/merchant-settings";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { lowStockWhere, defaultLowStock } from "@/lib/inventory-queries";
+import { lowStockWhere } from "@/lib/inventory-queries";
 import { saveLowStockThreshold, setBulkProductStatus } from "./inventory-actions";
 import { updateInventoryOnHand } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/auth";
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ stock?: string; bulk?: string; filter?: string; q?: string;
   category?: string; sort?: string; after?: string }> }) {
   const staff = await requireAdminPage("/admin/products", "products.read");
+  const { lowStockDefault } = await getMerchantSettings();
   const { stock, bulk, filter, q, category, sort, after } = await searchParams;
   const write = staff.permissions.includes("products.write");
   const inventory = staff.permissions.includes("inventory.write");
@@ -28,7 +30,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   const filters: Prisma.ProductWhereInput[] = [];
   if (query) filters.push({ OR: [{ title: { contains: query } }, { sku: { contains: query } }] });
   if (slug) filters.push({ category: { slug } });
-  if (filter === "low") filters.push(lowStockWhere());
+  if (filter === "low") filters.push(lowStockWhere(lowStockDefault));
   if (filter === "empty") filters.push({ isActive: true, inventoryCount: 0 });
   if (filter === "inactive") filters.push({ isActive: false });
   if (filter === "active") filters.push({ isActive: true });
@@ -106,7 +108,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
               <tbody className="divide-y divide-slate-100">
                 {products.map((product) => {
                   const isOutOfStock = product.inventoryCount <= 0;
-                  const isLowStock = product.inventoryCount > 0 && product.inventoryCount <= (product.lowStockThreshold ?? defaultLowStock);
+                  const isLowStock = product.inventoryCount > 0 && product.inventoryCount <= (product.lowStockThreshold ?? lowStockDefault);
 
                   return (
                     <tr
@@ -178,7 +180,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
                         {inventory && <form action={saveLowStockThreshold} className="mt-1 flex items-center gap-2 text-xs">
                           <input type="hidden" name="productId" value={product.id} />
                           <input className="w-20 rounded border px-1" type="number" name="threshold" min={0} max={999999}
-                            defaultValue={product.lowStockThreshold ?? undefined} placeholder={String(defaultLowStock)} aria-label={`Low-stock threshold for ${product.title}`} />
+                            defaultValue={product.lowStockThreshold ?? undefined} placeholder={String(lowStockDefault)} aria-label={`Low-stock threshold for ${product.title}`} />
                           <button className="underline">Save threshold</button>
                         </form>}
                       </td>

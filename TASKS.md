@@ -350,7 +350,7 @@ Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merg
 - [x] 7B Analytics and scoped CSV exports. Verified 142 automated tests, 55 PostgreSQL tests and the production Chrome analytics and download scenario.
 - [x] 7C Catalog import, stock thresholds and inventory ledger. Verified 145 automated tests, 57 real PostgreSQL tests, three focused production Chrome checks and SQLite migration on protected copies. Apply and verify both actual databases after 7E.
 - [x] 7D Protected customer directory, captured purchase and successful refund totals, five deterministic segments and support links. Verified 146 automated tests, 58 real PostgreSQL tests and three focused production Chrome checks.
-- [ ] 7E Store settings, audit activity, demo and final integration.
+- [x] 7E Store settings, redacted merchant activity and local demo verification. PR integration checks are recorded separately.
 - Baseline audit: `src/lib/auth.ts` checked the ADMIN role and email but lacked a revocation version. Merchant pages and mutations broadly trusted that role, with separate actor checks in refunds, fulfillment, returns and reconciliation. Existing hosted payment, mail and monitoring gates remain open.
 
 ### 7A resume checkpoint
@@ -361,3 +361,16 @@ Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merg
 - Backed up both local SQLite databases in `~/.local/share/shop-demo/backups/phase7a-pre-upgrade-*.db`. Verified that the original columns and rows of all 26 tables per database were identical after additive migration. Integrity and foreign keys passed. The subsequent demo seed created five synthetic staff in a separate protected credential file and preserved the existing owner credentials.
 - All three [hosted 7A jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48333128739) passed for `233e275`. All three [hosted 7B jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48334366000) also passed for `3799912`.
 - Privileged TOTP and recovery codes remain a production release gate.
+
+### Phase 7 verification
+
+- Base: `1d28fc802815dd9c56a84b85f8ad74c9f5848a2a`. Separate implementation checkpoints: 7A `233e275`, 7B `3799912`, 7C `88494f7`, and 7D `bebdcf7`.
+- The remaining 7E checkpoint includes owner-managed store settings, a redacted merchant activity view, validated image sources, larger synthetic sample histories and native customer form rendering.
+- `npm test`: 147 tests. `npm run test:e2e` with Chrome on loopback: 15 tests, including native registration and revocation, merchant permission boundaries, catalog and threshold changes, analytics exports, customer order linking, and mobile settings and activity.
+- `npm run test:stock:postgres` with disposable PostgreSQL 17.12: 59 tests. Tests applied actual migrations and checked concurrency, reporting and data isolation. Both `prisma validate` commands passed. The SQLite production build passed via the browser runner. The production-mode PostgreSQL launcher built and the loopback signed fixture smoke passed.
+- `npm run lint`, `npx --no-install tsc --noEmit --incremental false` and `npm run security:lockfile` passed. The audit of all dependencies and production-only dependencies reported zero findings. Tooling emitted existing Prisma configuration, Vite, Next lint and Sentry deprecation warnings. Production-mode browser fixture mail remains unconfigured.
+- Protected backups and a comparison immediately after migration preserved every original column value and row in all 26 tables on both local SQLite databases. Integrity and foreign key checks passed. Opening balances matched available and reserved quantities. The user change to `next-env.d.ts` stays outside Phase 7 commits.
+- Dashboard benchmark with 1,000 captured fixture orders, 250 synthetic customers and one catalog item. Chrome on the local Apple Silicon Mac with disposable PostgreSQL, 15 warm sequential DOMContentLoaded navigations per page. Analytics p50/p95 52/61 ms, returning customers 29/42 ms and activity 16/24 ms. Includes browser navigation and server time over loopback. No concurrency or production network latency measured.
+- Both actual localhost launchers passed Chrome storefront and protected-route checks. The commercial demo also passed owner settings, analytics, inventory, frequent-customer and activity views and Analyst access denial.
+- [Hosted 7D CI](https://github.com/Rishabh-377/SHOP/actions/runs/48337013860) passed. GitHub canceled the earlier 7C run when the next checkpoint was pushed to the same branch.
+- Remaining gates: privileged MFA and recovery, rotated Stripe sandbox checkout and refunds, approved mail and order-notification delivery, scheduler and monitoring, and hosted identity and recovery rehearsal. Accurate existing demo photos and clearly labeled placeholders were retained.

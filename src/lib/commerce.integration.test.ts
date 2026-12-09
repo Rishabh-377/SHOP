@@ -462,3 +462,35 @@ it("segments customers by captured orders and excludes pending refunds, guest em
   expect((await merchantCustomer(person.id))?.orders).toHaveLength(3);
   expect(await merchantCustomer(admin)).toBeNull();
 });
+
+it("validates store settings, applies reporting offsets and projects audit activity without private details", async () => {
+  const { getPublicStore, saveMerchantSettings } = await import("./merchant-settings");
+  const { merchantActivity } = await import("./merchant-activity");
+  const { merchantAnalytics } = await import("./merchant-analytics");
+  const { reportingPeriod } = await import("./reporting-period");
+  const settings = { name: "Verified Fixture", headline: "Synthetic accessories", supportEmail: "help@example.test",
+    contact: "", businessAddress: "", announcement: "", returnPolicy: "Contact support.", shippingPolicy: "US only.",
+    orderNotificationPreference: true, lowStockDefault: 7, reportingOffsetMinutes: 330 };
+  expect(await saveMerchantSettings(settings, customer)).toBe(false);
+  expect(await saveMerchantSettings({ ...settings, announcement: "<script>alert(1)</script>" }, admin)).toBe(false);
+  expect(await saveMerchantSettings({ ...settings, reportingOffsetMinutes: 13 }, admin)).toBe(false);
+  expect(await saveMerchantSettings(settings, admin)).toBe(true);
+  expect(await getPublicStore()).toMatchObject({ name: settings.name, returnPolicy: settings.returnPolicy });
+  expect(await getPublicStore()).not.toHaveProperty("orderNotificationPreference");
+  await fixture.client.auditLog.create({ data: { userId: admin, action: "STOCK_ON_HAND_UPDATED",
+    targetId: "ops-fixture", details: "fixture-private-details", userEmail: "private@example.test" } });
+  const activity = await merchantActivity({ group: "settings", query: "store" });
+  expect(activity.entries).toHaveLength(1);
+  expect(activity.entries[0]).toMatchObject({ action: "STORE_SETTINGS_UPDATED", actor: admin });
+  const events = await merchantActivity({ group: "inventory", query: "ops-fixture" });
+  expect(events.entries).toHaveLength(1);
+  expect(events.entries[0]).not.toHaveProperty("details");
+  expect(events.entries[0]).not.toHaveProperty("userEmail");
+  const { order } = await orderFixture(1725);
+  await fixture.client.order.update({ where: { id: order.id }, data: { createdAt: new Date("2024-12-31T20:00:00.000Z") } });
+  const localDay = reportingPeriod({ period: "today" }, new Date("2025-01-01T01:00:00.000Z"), 330)!;
+  expect(localDay).toMatchObject({ start: "2025-01-01", from: new Date("2024-12-31T18:30:00.000Z") });
+  const report = await merchantAnalytics(localDay, settings.lowStockDefault);
+  expect(report.totals[0]).toMatchObject({ gross: 1725n });
+  expect(report.sales[0].day).toBe("2025-01-01");
+});

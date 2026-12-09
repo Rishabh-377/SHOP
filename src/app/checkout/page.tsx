@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogImage } from "@/lib/catalog-images";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -266,7 +267,7 @@ export default function CheckoutPage() {
                   <li key={product.id} className="py-3.5 flex items-center gap-4">
                     <div className="relative h-16 w-16 flex-shrink-0 rounded-xl bg-slate-100 overflow-hidden border border-slate-200/60">
                       <Image
-                        src={product.imageUrl}
+                        src={catalogImage("", product.imageUrl)}
                         alt={product.title}
                         fill
                         sizes="64px"

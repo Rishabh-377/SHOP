@@ -1,3 +1,4 @@
+import { getMerchantSettings } from "@/lib/merchant-settings";
 import { lowStockWhere } from "@/lib/inventory-queries";
 import Link from "next/link";
 import { ArrowUpRight, Boxes, CircleDollarSign, PackageCheck, ShoppingBag, Users } from "lucide-react";
@@ -12,13 +13,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
   const staff = await requireAdminPage("/admin", "overview");
+  const { lowStockDefault } = await getMerchantSettings();
   const can = (permission: Parameters<typeof staff.permissions.includes>[0]) => staff.permissions.includes(permission);
   const [paid, orders, products, customers, pending, low, empty, recent, activity] = await Promise.all([
     can("finance.read") ? financialSummary() : null,
     can("orders.read") ? prisma.order.count() : null, can("products.read") ? prisma.product.count() : null,
     can("customers.read") ? prisma.user.count({ where: { role: "CUSTOMER" } }) : null,
     can("orders.read") ? prisma.order.count({ where: { paymentStatus: "PAID", fulfillmentStatus: { in: ["UNFULFILLED", "PROCESSING", "READY_TO_SHIP"] } } }) : null,
-    can("inventory.read") ? prisma.product.count({ where: lowStockWhere() }) : null,
+    can("inventory.read") ? prisma.product.count({ where: lowStockWhere(lowStockDefault) }) : null,
     can("inventory.read") ? prisma.product.count({ where: { isActive: true, inventoryCount: 0 } }) : null,
     can("orders.read") ? prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" },
       select: { orderNumber: true, totalAmount: true, paymentStatus: true, fulfillmentStatus: true } }) : [],

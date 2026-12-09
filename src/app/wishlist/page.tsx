@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogImage } from "@/lib/catalog-images";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -74,7 +75,7 @@ export default function WishlistPage() {
                 <div className="space-y-3">
                   <div className="relative aspect-square w-full rounded-2xl bg-slate-100 overflow-hidden border border-slate-200/60">
                     <Image
-                      src={product.imageUrl}
+                      src={catalogImage("", product.imageUrl)}
                       alt={product.title}
                       fill
                       sizes="(max-width: 640px) 100vw, 33vw"

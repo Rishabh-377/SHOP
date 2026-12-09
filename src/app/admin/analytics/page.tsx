@@ -1,6 +1,7 @@
+import { getMerchantSettings } from "@/lib/merchant-settings";
 import { requireAdminPage } from "@/lib/auth";
 import { merchantAnalytics } from "@/lib/merchant-analytics";
-import { reportingPeriod } from "@/lib/reporting-period";
+import { reportingPeriod, reportingZone } from "@/lib/reporting-period";
 
 const labels = {
   orders: "Orders placed", paid: "Verified paid orders", pending: "Awaiting fulfillment",
@@ -23,8 +24,9 @@ function ReportTable({ title, columns, rows }: { title: string; columns: string[
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ period?: string; start?: string; end?: string }> }) {
   const staff = await requireAdminPage("/admin/analytics", "finance.read");
   const params = await searchParams;
-  const window = reportingPeriod(params);
-  const data = window ? await merchantAnalytics(window) : null;
+  const settings = await getMerchantSettings();
+  const window = reportingPeriod(params, new Date(), settings.reportingOffsetMinutes);
+  const data = window ? await merchantAnalytics(window, settings.lowStockDefault) : null;
   const exportLinks = window && staff.permissions.includes("exports.read") ?
     [["Sales", "sales", "finance.read"], ["Orders", "orders", "orders.read"], ["Refunds", "refunds", "refunds.read"],
       ["Customer summaries", "customers", "customers.read"]] as const : [];
@@ -39,7 +41,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <button className="rounded bg-slate-900 px-4 py-2 text-white">Apply range</button>
     </form>
     {!data || !window ? <p role="alert">Choose a valid range of up to 90 days.</p> : <>
-      <p>{window.start} through {window.end} · UTC {data.sample && "· Synthetic demo activity"}</p>
+      <p>{window.start} through {window.end} · {reportingZone(window.offsetMinutes)} {data.sample && "· Synthetic demo activity"}</p>
       <div className="flex flex-wrap gap-4">{exportLinks.filter(([, , permission]) => staff.permissions.includes(permission)).map(([title, type]) =>
         <a key={type} className="underline" href={`/api/admin/exports?${new URLSearchParams({ type, period: "custom", start: window.start, end: window.end })}`}>Export {title}</a>)}</div>
       <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{(Object.keys(labels) as (keyof typeof labels)[]).map(key =>

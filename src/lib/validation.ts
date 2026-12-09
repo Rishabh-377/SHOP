@@ -1,3 +1,4 @@
+import { isTrustedCatalogImage } from "./catalog-images";
 import { z } from "zod";
 
 export const CartItemSchema = z.object({
@@ -42,16 +43,13 @@ export const CreateProductSchema = z.object({
   description: z.string().min(10, "Description must be at least 10 characters"),
   price: productPrice,
   inventoryCount: z.coerce.number().int().min(0, "Inventory cannot be negative").max(2147483647),
-  imageUrl: z.string().max(2048).refine((value) => {
-    if (/^\/demo\/[a-z-]+\.webp$/.test(value)) return true;
-    try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; }
-    catch { return false; }
-  }, "Use an HTTPS image URL or a local demo image"),
+  imageUrl: z.string().max(2048).refine(isTrustedCatalogImage, "Use a local image path or an images.unsplash.com URL"),
   slug: z.string().optional(),
 });
 
 export const UpdateProductSchema = CreateProductSchema.extend({
-  id: z.string().min(1, "Product ID is required"),
+  id: z.string().min(1, "Product ID is required").max(128),
+  imageUrl: z.string().min(1).max(2048),
   isActive: z.boolean().optional(),
 });
 

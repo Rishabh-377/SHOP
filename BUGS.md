@@ -112,3 +112,15 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 - The Stripe webhook previously accepted refund events without financial persistence. It now reconciles provider refund objects against the linked captured charge and records exceptions for mismatches.
 - The order queue previously loaded unbounded order and product records and allowed status changes without shipment tracking. It now uses bounded pages and records transitions and private staff notes.
 - Running dev and the old demo together started two development compilers. The demo now builds separately and serves its production-mode bundle. See the measured limitations in DEMO_GUIDE.md.
+
+### SHOP-014 — Dynamic layout could hide native customer authentication forms
+
+**Resolved in Phase 7.** The asynchronous branding layout could leave the registration fallback visible in Chromium with JavaScript disabled. Reproduce by opening `/register` and `/login` in a production-mode Chrome profile with JavaScript off. Registration now renders the native form without a Suspense wrapper and login gets the validated destination from the server page. The existing browser journey verifies account creation, sign-in and sign-out. [Registration](src/app/register/page.tsx) · [Login](src/app/login/page.tsx) · [Regression](tests/auth.e2e.ts)
+
+### SHOP-015 — Merchant directory overstated captured sales
+
+**Resolved in Phase 7.** The old directory loaded complete order and address records and counted every locally marked paid order as spend. Reproduce in an isolated fixture using a customer order marked paid without matching checkout capture evidence and a separate guest order with the same email. The directory shows verified captures grouped by currency, excludes guest matches and uses a minimal customer projection. [Customer directory](src/lib/merchant-customers.ts) · [Regression](src/lib/commerce.integration.test.ts)
+
+### SHOP-016 — Catalog image configuration permitted arbitrary HTTPS hosts
+
+**Resolved in Phase 7 for merchant catalog configuration and existing image rendering.** The previous product validator and Next image optimizer accepted arbitrary HTTPS hosts. Product edits now accept local asset paths and the existing Unsplash image hostname. Unsupported legacy references remain in storage and display a neutral placeholder. [Catalog image validation](src/lib/catalog-images.ts) · [Next configuration](next.config.mjs)

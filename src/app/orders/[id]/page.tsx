@@ -1,3 +1,4 @@
+import { catalogImage } from "@/lib/catalog-images";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Image from "next/image";
@@ -157,7 +158,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
                 <li key={itemId} className="py-4 flex items-center gap-4">
                   <div className="relative h-16 w-16 rounded-xl bg-slate-100 overflow-hidden border border-slate-200/60 flex-shrink-0">
                     <Image
-                      src={product?.imageUrl || "https://images.unsplash.com/photo-1507473885765-e6ed057f782c"}
+                      src={catalogImage("", product?.imageUrl ?? "")}
                       alt={product?.title || "Item"}
                       fill
                       sizes="64px"

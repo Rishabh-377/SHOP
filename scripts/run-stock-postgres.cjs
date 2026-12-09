@@ -16,7 +16,7 @@ const directory = mkdtempSync(join(tmpdir(), "shop-stock-postgres-"));
 const schema = join(directory, "schema.prisma");
 const client = join(directory, "client");
 const migrationDirectory = join(directory, "migrations");
-const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations", "20261209060000_staff", "20261209070000_inventory_ledger"];
+const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations", "20261209060000_staff", "20261209070000_inventory_ledger", "20261209080000_merchant_settings"];
 
 function run(args, input) {
   const result = spawnSync(process.execPath, args, {

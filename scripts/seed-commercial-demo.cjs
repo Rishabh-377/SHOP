@@ -96,9 +96,10 @@ async function main() {
         ["frequent", "PROCESSING", "PAID"], ["frequent", "DELIVERED", "PAID"],
         ["frequent", "UNFULFILLED", "PAID"], ["pending", "UNFULFILLED", "PENDING"],
         ["pending", "CANCELLED", "FAILED"], ["access-check", "DELIVERED", "PAID"],
+        ["frequent", "DELIVERED", "PAID"], ["frequent", "PROCESSING", "PAID"],
       ];
       for (const [i, [customer, fulfillmentStatus, paymentStatus]] of samples.entries()) {
-        const product = products[i * 7];
+        const product = products[(i * 7) % products.length];
         const amount = product.priceInCents;
         const orderNumber = `DEMO-${String(i + 1).padStart(3, "0")}`;
         const order = await tx.order.upsert({ where: { orderNumber }, update: {}, create: {
@@ -132,6 +133,9 @@ async function main() {
           } });
         }
       }
+      await tx.auditLog.upsert({ where: { id: "commercial-demo-fixtures-v7" }, update: {}, create: {
+        id: "commercial-demo-fixtures-v7", action: "CATALOG_DEMO_FIXTURES_READY",
+      } });
       await tx.paymentReconciliation.upsert({ where: { paymentIntentId: "pi_demo_reconciliation" }, update: {}, create: {
         paymentIntentId: "pi_demo_reconciliation", eventId: "evt_demo_only", reason: "SYNTHETIC_AMOUNT_MISMATCH",
         expectedAmount: 1200, receivedAmount: 1000, currency: "usd",

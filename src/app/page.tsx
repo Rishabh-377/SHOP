@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { ArrowDownRight, ArrowRight, Search } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import { prisma } from "@/lib/prisma";
-import { storeBrand } from "@/lib/store-brand";
+import { getPublicStore } from "@/lib/merchant-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +27,10 @@ export default async function HomePage({ searchParams }: {
       : sort === "price_desc" ? [{ priceInCents: "desc" }, { id: "asc" }]
       : sort === "newest" ? [{ createdAt: "desc" }, { id: "asc" }]
       : [{ isFeatured: "desc" }, { createdAt: "desc" }, { id: "asc" }];
-  const [categories, products] = await Promise.all([
+  const [categories, products, storeBrand] = await Promise.all([
     prisma.category.findMany({ orderBy: { name: "asc" }, select: { name: true, slug: true } }),
     prisma.product.findMany({ omit: { reservedCount: true }, where, orderBy, include: { category: true } }),
+    getPublicStore(),
   ]);
   const filters = (updates: Record<string, string>) => {
     const search = new URLSearchParams({ category, q: query, sort, collection, ...updates });

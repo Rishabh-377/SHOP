@@ -8,22 +8,24 @@ type Amount = bigint | number;
 type TrendRow = { day: string; currency: string; count: Amount; amount: Amount };
 type MerchRow = { name: string; currency: string; units: Amount; amount: Amount };
 
-function reportDay(column: "o.created_at" | "r.confirmed_at") {
+function reportDay(column: "o.created_at" | "r.confirmed_at", offsetMinutes: number) {
   const name = Prisma.raw(column);
   if (!process.env.DATABASE_URL || process.env.DATABASE_URL.startsWith("file:")) {
-    return Prisma.sql`CASE WHEN typeof(${name}) = 'integer' THEN date(${name} / 1000, 'unixepoch') ELSE date(${name}) END`;
+    const modifier = `${offsetMinutes >= 0 ? "+" : ""}${offsetMinutes} minutes`;
+    return Prisma.sql`CASE WHEN typeof(${name}) = 'integer' THEN date(${name} / 1000, 'unixepoch', ${modifier})
+      ELSE date(${name}, ${modifier}) END`;
   }
-  return Prisma.sql`TO_CHAR(${name}, 'YYYY-MM-DD')`;
+  return Prisma.sql`TO_CHAR(${name} + ${offsetMinutes} * INTERVAL '1 minute', 'YYYY-MM-DD')`;
 }
 
 export function reportOrderScope(sample: boolean): Prisma.OrderWhereInput {
   return { orderNumber: sample ? { startsWith: "DEMO-" } : { not: { startsWith: "DEMO-" } } };
 }
 
-export async function merchantAnalytics(window: ReportingPeriod) {
+export async function merchantAnalytics(window: ReportingPeriod, lowStockDefault?: number) {
   const sample = syntheticCommerce();
-  const orderDay = reportDay("o.created_at");
-  const refundDay = reportDay("r.confirmed_at");
+  const orderDay = reportDay("o.created_at", window.offsetMinutes);
+  const refundDay = reportDay("r.confirmed_at", window.offsetMinutes);
   const verified = sample ? Prisma.sql`
       SELECT o.id, o.user_id, o.created_at, 'usd' AS currency, o.total_amount
       FROM orders o WHERE o.order_number LIKE 'DEMO-%' AND o.payment_status = 'PAID'` : Prisma.sql`
@@ -80,7 +82,7 @@ export async function merchantAnalytics(window: ReportingPeriod) {
       tx.refund.count({ where: { source: sample ? "DEMO" : "SHOP", createdAt: dates } }),
       tx.user.count({ where: { role: "CUSTOMER" } }),
       tx.product.count({ where: { isActive: true } }),
-      tx.product.count({ where: lowStockWhere() }),
+      tx.product.count({ where: lowStockWhere(lowStockDefault) }),
       tx.product.count({ where: { isActive: true, inventoryCount: 0 } }),
     ]);
     const currencies = [...new Set([...sales, ...refunds].map(row => row.currency))].sort();

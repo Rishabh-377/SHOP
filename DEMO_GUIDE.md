@@ -41,3 +41,11 @@ For a repeatable memory spot check on macOS, request the storefront once and rec
 ## Phase 7 staff demo
 
 The existing owner stays in `commercial-demo.json`. The demo provisions Catalog, Fulfillment, Support, Finance and Analyst synthetic accounts in the separate owner-only `~/.local/share/shop-demo/commercial-demo-staff.json` file. Use the Staff screen as Owner to provision a new role with a temporary password. The new account must change it before merchant access. Owner approval of staff changes requires re-entering the current password. Existing sample credentials and edits are retained on reseed.
+
+## Phase 7 merchant walkthrough
+
+- Open Analytics, choose a reporting period, then download a CSV. Captured amounts and successful refunds remain separate by currency. Demo amounts are synthetic.
+- Open Inventory to review low and out-of-stock listings and the movement ledger. Initial balances describe the stock visible when the ledger was introduced. To adjust on-hand quantity, open Products. Stock already reserved stays held.
+- Open Customers and compare the no-purchase, returning, frequent and recent-return segments. Open Morgan Hayes for five captured synthetic purchases. Historical guest orders remain outside customer accounts.
+- Sign in as the demo Analyst to view analytics and verify that the customer directory and configuration are restricted.
+- As Owner, open Settings to change the demo's public name, homepage text, support information, stock fallback or reporting offset. Open Activity to inspect the audited change. Leave any existing demo credentials and editable sample records intact.

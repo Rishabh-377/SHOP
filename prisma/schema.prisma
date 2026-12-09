@@ -515,3 +515,20 @@ model InventoryMovement {
   @@index([createdAt])
   @@map("inventory_movements")
 }
+
+model MerchantSettings {
+  id                          String  @id
+  name                        String
+  headline                    String
+  supportEmail                String  @map("support_email")
+  contact                     String
+  businessAddress             String  @map("business_address")
+  announcement                String
+  returnPolicy                String  @map("return_policy")
+  shippingPolicy              String  @map("shipping_policy")
+  orderNotificationPreference Boolean @default(false) @map("order_notification_preference")
+  lowStockDefault             Int     @default(5) @map("low_stock_default")
+  reportingOffsetMinutes      Int     @default(0) @map("reporting_offset_minutes")
+
+  @@map("merchant_settings")
+}

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { storeBrand } from "@/lib/store-brand";
 import type { Permission } from "@/lib/staff-permissions";
 import { usePathname } from "next/navigation";
 import { logoutAdmin } from "@/app/admin/actions";
@@ -17,7 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-export function AdminSidebar({ permissions }: { permissions: readonly Permission[] }) {
+export function AdminSidebar({ permissions, storeName }: { permissions: readonly Permission[]; storeName: string }) {
   const pathname = usePathname();
 
   const navigation: Array<{name: string; href: string; permission: Permission; icon: typeof Package; current: boolean}> = [
@@ -58,6 +57,8 @@ export function AdminSidebar({ permissions }: { permissions: readonly Permission
       icon: Tag,
       current: pathname.startsWith("/admin/coupons"),
     },
+    { name: "Activity", href: "/admin/activity", permission: "audit.read", icon: ShieldCheck, current: pathname === "/admin/activity" },
+    { name: "Settings", href: "/admin/settings", permission: "settings.write", icon: Tag, current: pathname === "/admin/settings" },
   ];
 
   return (
@@ -70,7 +71,7 @@ export function AdminSidebar({ permissions }: { permissions: readonly Permission
           </div>
           <div>
             <span className="text-base font-extrabold text-white tracking-tight">
-              {storeBrand.name} Admin
+              {storeName} Admin
             </span>
             <span className="block text-[10px] text-emerald-200 font-medium uppercase tracking-wider">
               Control Panel

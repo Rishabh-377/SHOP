@@ -1,5 +1,7 @@
 "use server";
 
+import { isTrustedCatalogImage } from "@/lib/catalog-images";
+
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
@@ -190,11 +192,16 @@ export async function updateProductDetails(_previousState: unknown, formData: Fo
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id, title, description, price, imageUrl } = parsed.data;
   try {
-    const product = await prisma.product.update({
-      where: { id }, data: { title, description, priceInCents: price, imageUrl },
-      select: { slug: true },
+    const product = await stockTransaction(async tx => {
+      if (!await staffAllowed(tx, admin.userId, "products.write")) return null;
+      const existing = await tx.product.findUnique({ where: { id }, select: { imageUrl: true } });
+      if (!existing || (imageUrl !== existing.imageUrl && !isTrustedCatalogImage(imageUrl))) return null;
+      const listing = await tx.product.update({ where: { id }, data: { title, description, priceInCents: price, imageUrl },
+        select: { slug: true } });
+      await tx.auditLog.create({ data: { userId: admin.userId, action: "PRODUCT_UPDATED", targetId: id } });
+      return listing;
     });
-    await logAuditEvent({ userId: admin.userId, action: "PRODUCT_UPDATED", targetId: id });
+    if (!product) return { error: "Check the product and use a local image path or an images.unsplash.com URL." };
     revalidatePath("/admin/products");
     revalidatePath(`/products/${product.slug}`);
     revalidatePath("/");

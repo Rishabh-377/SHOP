@@ -386,6 +386,13 @@ test("owner previews, imports and finds a listing by SKU and low-stock threshold
   await expect(row.getByText("Low Stock (7)")).toBeVisible();
   await page.goto("/admin/products?q=STOCK-CSV&filter=low");
   await expect(page.getByText("CSV stock fixture", { exact: true })).toBeVisible();
+  const [exported] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Export products" }).click(),
+  ]);
+  const csv = await readFile((await exported.path())!, "utf8");
+  expect(csv).toContain('"available_stock"');
+  expect(csv).toContain('"STOCK-CSV"');
   await page.goto("/admin/inventory");
   await expect(page.getByText("CSV product creation", { exact: true })).toBeVisible();
 });
@@ -407,4 +414,33 @@ test("merchant customer directory captures order evidence and excludes guest mat
   await expect(page.getByText("Private Fixture Address")).toHaveCount(0);
   await page.getByRole("link", { name: "SHIP-BROWSER" }).click();
   await expect(page.getByText("#SHIP-BROWSER")).toBeVisible();
+});
+
+test("owner changes public settings and reads redacted merchant activity on mobile", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/settings");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page.getByRole("navigation", { name: "Administration" })).toBeVisible();
+  await page.getByLabel("Store name", { exact: true }).fill("Browser Fixture Shop");
+  await page.getByLabel("Homepage headline").fill("Browser fixture headline");
+  await page.getByLabel("Store announcement").fill("<script>unsafe fixture</script>");
+  await page.getByRole("button", { name: "Save store settings" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Check the text" })).toBeVisible();
+  await page.getByLabel("Store announcement").fill("Synthetic browser fixture announcement");
+  await page.getByLabel("Reporting timezone offset from UTC in minutes").fill("330");
+  await page.getByRole("button", { name: "Save store settings" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Store settings saved." })).toBeVisible();
+  await page.getByRole("link", { name: "Activity", exact: true }).click();
+  await page.getByLabel("Category").selectOption("settings");
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "store settings updated" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Browser fixture headline" })).toBeVisible();
+  await expect(page.getByText("Synthetic browser fixture announcement")).toBeVisible();
+  expect(await page.locator("body").evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(errors).toEqual([]);
 });
