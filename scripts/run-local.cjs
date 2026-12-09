@@ -6,6 +6,7 @@ const demo = process.argv[2] === "--demo";
 const port = demo ? 3100 : 3000;
 const env = {
   ...process.env,
+  NODE_ENV: "development",
   SHOP_ENV: demo ? "commercial-demo" : "local-development",
   NEXT_PUBLIC_SHOP_DEMO: demo ? "1" : "0",
   SHOP_DISABLE_PAYMENTS: "1",
