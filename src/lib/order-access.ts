@@ -54,7 +54,7 @@ export async function findAccessibleOrder(reference: string) {
       ],
     },
     select: {
-      id: true, orderNumber: true, createdAt: true, fulfillmentStatus: true,
+      id: true, orderNumber: true, createdAt: true, deliveredAt: true, fulfillmentStatus: true,
       paymentStatus: true, subtotalAmount: true, discountAmount: true, shippingAmount: true, trackingNumber: true, trackingCarrier: true, totalAmount: true,
       items: { select: {
         id: true, quantity: true, priceAtPurchase: true,

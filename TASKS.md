@@ -330,7 +330,7 @@ Commercial demo startup, a synthetic retail catalog, six customer identities, an
 Working branch: `feature/phase6-commerce-operations` from verified Phase 5F `b33f23e23646916d697f2ea558fa71c2d6e8ff40`.
 
 - [x] 6A: refund ledger, guarded approval, provider reconciliation and financial summaries. Five isolated SQLite scenarios and all 45 PostgreSQL integration tests passed. Stripe approval is sandbox-only and disabled by default.
-- [ ] 6B: item-level returns and independent inventory disposition.
+- [x] 6B: item-level customer and guest returns, protected merchant review and separate inventory disposition. Eight commerce SQLite scenarios and 48 PostgreSQL integration tests passed, including concurrent approval and restocking.
 - [ ] 6C: shipment history, merchant queues, and reconciliation case review.
 - [ ] 6D: bounded operational recovery, actual resource measurements, browser and database verification, and GitHub checkpoint.
 - Existing Stripe handler verifies signed events and only processes PaymentIntent lifecycle events. Orders hold immutable totals and paid stock capture. The previous schema has no refund, return, or shipment history.

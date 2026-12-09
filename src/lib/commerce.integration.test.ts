@@ -149,3 +149,73 @@ it("retries an uncertain provider response without issuing a second refund after
   expect(await processRefundEvent(event)).toBe(true);
   expect(await independent.refund.count({ where: { orderId: order.id, status: "SUCCEEDED" } })).toBe(1);
 });
+
+async function returnFixture() {
+  const { order } = await orderFixture();
+  const product = await fixture.client.product.create({ data: { slug: `return-${randomUUID()}`, title: "Return fixture",
+    description: "Synthetic item", imageUrl: "/demo/image-unavailable.webp", priceInCents: 1200, inventoryCount: 5, reservedCount: 2 } });
+  const item = await fixture.client.orderItem.create({ data: { orderId: order.id, productId: product.id, quantity: 2, priceAtPurchase: 600 } });
+  return { order, product, item };
+}
+
+it("requires eligible ownership and prevents overlapping item claims", async () => {
+  const { requestReturn } = await import("./returns");
+  const { order, item } = await returnFixture();
+  const submit = (quantity: number, customerId = customer, key = randomUUID()) => requestReturn({
+    orderId: order.id, access: { customerId }, key, reason: "DAMAGED", items: [{ itemId: item.id, quantity }],
+  });
+  expect(await submit(1)).toBeNull();
+  await fixture.client.order.update({ where: { id: order.id }, data: { fulfillmentStatus: "DELIVERED" } });
+  expect(await submit(1, admin)).toBeNull();
+  expect(await submit(3)).toBeNull();
+  const claims = await Promise.allSettled([submit(2), submit(2)]);
+  expect(claims.filter(entry => entry.status === "fulfilled" && entry.value)).toHaveLength(1);
+  expect(await independent.returnRequest.count({ where: { orderId: order.id } })).toBe(1);
+});
+
+it("serializes review and restores only inspected resellable units once", async () => {
+  const { requestReturn, reviewReturn, inspectReturnItem, restockReturnItem } = await import("./returns");
+  const { order, item, product } = await returnFixture();
+  await fixture.client.order.update({ where: { id: order.id }, data: { fulfillmentStatus: "DELIVERED" } });
+  const created = await requestReturn({ orderId: order.id, access: { customerId: customer }, key: randomUUID(),
+    reason: "WRONG_ITEM", items: [{ itemId: item.id, quantity: 2 }] });
+  const id = created!.id;
+  const returnItem = await independent.returnItem.findFirstOrThrow({ where: { returnId: id } });
+  const review = (stage: Parameters<typeof reviewReturn>[0]["stage"], actor = admin) =>
+    reviewReturn({ id, actor, stage, reason: "Synthetic decision" });
+  expect(await review("RECEIVE")).toBe(false);
+  expect(await review("APPROVE", customer)).toBe(false);
+  const approvals = await Promise.allSettled([review("APPROVE"), review("APPROVE", reviewer)]);
+  expect(approvals.filter(entry => entry.status === "fulfilled" && entry.value)).toHaveLength(1);
+  expect(await review("AWAIT_RETURN")).toBe(true);
+  expect(await review("RECEIVE")).toBe(true);
+  expect(await review("COMPLETE_INSPECTION")).toBe(false);
+  expect(await inspectReturnItem({ id, actor: admin, received: 3, itemId: returnItem.id,
+    disposition: "RESELLABLE", reason: "Over quantity" })).toBe(false);
+  expect(await inspectReturnItem({ id, actor: admin, received: 1, itemId: returnItem.id,
+    disposition: "RESELLABLE", reason: "Approved inspection" })).toBe(true);
+  expect(await review("COMPLETE_INSPECTION")).toBe(true);
+  const restore = (actor: string) => restockReturnItem({ id, actor, itemId: returnItem.id, reason: "Received in sellable condition" });
+  const restored = await Promise.allSettled([restore(admin), restore(reviewer)]);
+  expect(restored.filter(entry => entry.status === "fulfilled" && entry.value)).toHaveLength(1);
+  expect(await independent.product.findUnique({ where: { id: product.id } })).toMatchObject({ inventoryCount: 6, reservedCount: 2 });
+  expect(await independent.returnRestock.count({ where: { returnItemId: returnItem.id } })).toBe(1);
+  expect(await review("RESOLVE")).toBe(true);
+});
+
+it("keeps damaged items out of available stock after inspection", async () => {
+  const { requestReturn, reviewReturn, inspectReturnItem, restockReturnItem } = await import("./returns");
+  const { order, item, product } = await returnFixture();
+  await fixture.client.order.update({ where: { id: order.id }, data: { fulfillmentStatus: "DELIVERED" } });
+  const request = await requestReturn({ orderId: order.id, access: { customerId: customer }, key: randomUUID(),
+    reason: "DAMAGED", items: [{ itemId: item.id, quantity: 1 }] });
+  const id = request!.id;
+  for (const stage of ["APPROVE", "AWAIT_RETURN", "RECEIVE"] as const) {
+    expect(await reviewReturn({ id, actor: admin, stage, reason: "Fixture workflow" })).toBe(true);
+  }
+  const row = await independent.returnItem.findFirstOrThrow({ where: { returnId: id } });
+  expect(await inspectReturnItem({ id, itemId: row.id, actor: admin, received: 1, disposition: "DAMAGED", reason: "Damage visible" })).toBe(true);
+  expect(await reviewReturn({ id, actor: admin, stage: "COMPLETE_INSPECTION", reason: "Fixture inspected" })).toBe(true);
+  expect(await restockReturnItem({ id, itemId: row.id, actor: admin, reason: "Invalid stock disposition" })).toBe(false);
+  expect(await independent.product.findUnique({ where: { id: product.id } })).toMatchObject({ inventoryCount: 5, reservedCount: 2 });
+});

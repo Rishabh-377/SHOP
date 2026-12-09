@@ -83,11 +83,14 @@ function applyIdentityMigration(db) {
 const commerceMigrations = [
   ["refunds_sqlite.sql", ["refunds", "refund_exceptions", "refunds_provider_refund_id_key",
     "refunds_request_key_key", "refunds_order_id_status_idx", "refunds_source_status_retry_after_idx"]],
+  ["returns_sqlite.sql", ["return_requests", "return_items", "return_events", "return_restocks",
+    "return_requests_request_key_key", "return_items_return_id_order_item_id_key"], "delivered_at"],
 ];
 
-function commerceState(db, names) {
+function commerceState(db, names, orderColumn) {
   const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?");
   const parts = names.map(name => Boolean(exists.get(name)));
+  if (orderColumn) parts.push(Boolean(db.prepare("SELECT 1 FROM pragma_table_info('orders') WHERE name = ?").get(orderColumn)));
   if (parts.some(Boolean) && !parts.every(Boolean)) throw new Error("Partial commerce migration. Review the verified backup before startup.");
   return parts.every(Boolean);
 }
@@ -95,8 +98,8 @@ function commerceState(db, names) {
 function applyCommerceMigrations(db) {
   db.exec("BEGIN IMMEDIATE");
   try {
-    for (const [file, names] of commerceMigrations) {
-      if (!commerceState(db, names)) db.exec(readFileSync(join(root, "prisma", file), "utf8"));
+    for (const [file, names, orderColumn] of commerceMigrations) {
+      if (!commerceState(db, names, orderColumn)) db.exec(readFileSync(join(root, "prisma", file), "utf8"));
     }
     integrity(db);
     db.exec("COMMIT");
@@ -117,7 +120,7 @@ async function main() {
     db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
     const current = milestones(db);
     const identity = identityState(db);
-    if (current.stock && identity.tables && identity.index && commerceMigrations.every(([, names]) => commerceState(db, names))) {
+    if (current.stock && identity.tables && identity.index && commerceMigrations.every(([, names, orderColumn]) => commerceState(db, names, orderColumn))) {
       integrity(db);
       console.log("Local SQLite commerce schema and integrity checks passed.");
       return;

@@ -114,6 +114,8 @@ model Coupon {
 }
 
 model Order {
+  returns ReturnRequest[]
+  deliveredAt DateTime? @map("delivered_at")
   refunds Refund[]
   refundExceptions RefundException[]
   id                String      @id @default(cuid())
@@ -155,6 +157,7 @@ model Order {
 }
 
 model OrderItem {
+  returns ReturnItem[]
   id              String   @id @default(cuid())
   orderId         String   @map("order_id")
   productId       String   @map("product_id")
@@ -358,4 +361,67 @@ model RefundException {
   @@index([orderId])
   @@index([createdAt])
   @@map("refund_exceptions")
+}
+
+model ReturnRequest {
+  id          String   @id @default(cuid())
+  orderId     String   @map("order_id")
+  requestKey  String   @unique @map("request_key")
+  status      String   @default("REQUESTED")
+  reason      String
+  comment     String?
+  response    String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  items ReturnItem[]
+  events ReturnEvent[]
+
+  @@index([orderId, createdAt])
+  @@index([status, createdAt])
+  @@map("return_requests")
+}
+
+model ReturnItem {
+  id          String @id @default(cuid())
+  returnId    String @map("return_id")
+  orderItemId String @map("order_item_id")
+  quantity    Int
+  received    Int?
+  disposition String?
+
+  request ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  restock ReturnRestock?
+
+  @@unique([returnId, orderItemId])
+  @@index([orderItemId])
+  @@map("return_items")
+}
+
+model ReturnEvent {
+  id        String   @id @default(cuid())
+  returnId  String   @map("return_id")
+  actorId   String?  @map("actor_id")
+  action    String
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  request ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Restrict)
+
+  @@index([returnId, createdAt])
+  @@map("return_events")
+}
+
+model ReturnRestock {
+  returnItemId String   @id @map("return_item_id")
+  actorId      String   @map("actor_id")
+  quantity     Int
+  reason       String
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  item ReturnItem @relation(fields: [returnItemId], references: [id], onDelete: Restrict)
+
+  @@map("return_restocks")
 }

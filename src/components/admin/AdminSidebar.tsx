@@ -38,6 +38,7 @@ export function AdminSidebar() {
       icon: Package,
       current: pathname.startsWith("/admin/products"),
     },
+    { name: "Returns", href: "/admin/returns", icon: Package, current: pathname === "/admin/returns" },
     { name: "Refunds", href: "/admin/refunds", icon: ShoppingBag, current: pathname === "/admin/refunds" },
     { name: "Categories", href: "/admin/categories", icon: FolderTree, current: pathname.startsWith("/admin/categories") },
     {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Image from "next/image";
+import { OrderReturns } from "@/components/OrderReturns";
 import { GuestRecoveryButton } from "@/components/GuestRecoveryButton";
 import { findAccessibleOrder, hasGuestAccess } from "@/lib/order-access";
 import { formatPrice } from "@/lib/utils";
@@ -203,6 +204,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
             </div>
           </div>
         </div>
+        <OrderReturns reference={id} order={order} />
       </div>
     </div>
   );
