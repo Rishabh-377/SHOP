@@ -207,52 +207,27 @@ export async function createProduct(prevState: any, formData: FormData) {
 /**
  * Update Product Details (Price, Inventory, Active status)
  */
-export async function updateProductDetails(prevState: any, formData: FormData) {
+export async function updateProductDetails(_previousState: unknown, formData: FormData) {
   const admin = await getCurrentAdmin();
-  if (!admin) {
-    return { error: "Unauthorized" };
-  }
-
-  const productId = formData.get("id") as string;
-  const rawData = {
-    id: productId,
-    title: formData.get("title"),
-    description: formData.get("description"),
-    price: formData.get("price"),
-    inventoryCount: formData.get("inventoryCount"),
-    imageUrl: formData.get("imageUrl"),
-    isActive: formData.get("isActive") === "true",
-  };
-
-  const parsed = UpdateProductSchema.safeParse(rawData);
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0].message };
-  }
-
+  if (!admin) return { error: "Unauthorized" };
+  const parsed = UpdateProductSchema.omit({ inventoryCount: true, isActive: true }).safeParse({
+    id: formData.get("id"), title: formData.get("title"), description: formData.get("description"),
+    price: formData.get("price"), imageUrl: formData.get("imageUrl"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { id, title, description, price, imageUrl } = parsed.data;
   try {
-    const { title, description, price, inventoryCount, imageUrl, isActive } = parsed.data;
-    const priceInCents = price;
-
-    if (!(await updateOnHandStock(productId, inventoryCount, { title, description, priceInCents, imageUrl, isActive }))) {
-      return { error: "Stock changed or the requested total is lower than reserved stock." };
-    }
-    const updated = await prisma.product.findUnique({ where: { id: productId } });
-
-    await logAuditEvent({
-      userId: admin.userId,
-      userEmail: admin.email,
-      action: "PRODUCT_UPDATED",
-      targetId: productId,
-      details: { priceInCents, inventoryCount, isActive },
+    const product = await prisma.product.update({
+      where: { id }, data: { title, description, priceInCents: price, imageUrl },
+      select: { slug: true },
     });
-
+    await logAuditEvent({ userId: admin.userId, action: "PRODUCT_UPDATED", targetId: id });
     revalidatePath("/admin/products");
-    revalidatePath(`/products/${productId}`);
+    revalidatePath(`/products/${product.slug}`);
     revalidatePath("/");
-    return { success: true, product: updated };
-  } catch (error: any) {
-    logger.error("Failed to update product", { productId }, error);
-    return { error: "Failed to update product" };
+    return { success: true };
+  } catch {
+    return { error: "Failed to update product." };
   }
 }
 

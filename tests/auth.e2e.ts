@@ -171,3 +171,20 @@ test("catalog search filters the storefront and the public search endpoint", asy
   expect(response.ok()).toBe(true);
   expect(await response.json()).toMatchObject([{ slug: "fixture-reserved" }]);
 });
+
+test("admin can edit a listing and its storefront price without resetting stock", async ({ page }) => {
+  await page.goto("/admin/products");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await page.getByRole("link", { name: "Edit Fixture Cart Item" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Updated Cart Fixture");
+  await page.getByLabel("Price (USD)", { exact: true }).fill("15.00");
+  await page.getByLabel("Image", { exact: true }).fill("/demo/image-unavailable.webp");
+  await page.getByRole("button", { name: "Save listing" }).click();
+  await expect(page.getByRole("status").getByText("Listing saved.")).toBeVisible();
+  await page.goto("/products/fixture-cart");
+  await expect(page.getByRole("heading", { name: "Updated Cart Fixture" })).toBeVisible();
+  await expect(page.getByText("$15.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("Only 3 units remaining", { exact: true })).toBeVisible();
+});

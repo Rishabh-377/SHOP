@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { updateInventoryOnHand } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/auth";
 import Image from "next/image";
@@ -172,6 +173,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
 
                       {/* Actions */}
                       <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <Link href={`/admin/products/${product.id}`} className="mr-2 text-sm underline" aria-label={`Edit ${product.title}`}>Edit</Link>
                         <ProductRowActions
                           productId={product.id}
                           productTitle={product.title}

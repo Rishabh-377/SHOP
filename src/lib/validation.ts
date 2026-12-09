@@ -42,7 +42,11 @@ export const CreateProductSchema = z.object({
   description: z.string().min(10, "Description must be at least 10 characters"),
   price: productPrice,
   inventoryCount: z.coerce.number().int().min(0, "Inventory cannot be negative").max(2147483647),
-  imageUrl: z.string().url("Image URL must be a valid HTTPS web address"),
+  imageUrl: z.string().max(2048).refine((value) => {
+    if (/^\/demo\/[a-z-]+\.webp$/.test(value)) return true;
+    try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; }
+    catch { return false; }
+  }, "Use an HTTPS image URL or a local demo image"),
   slug: z.string().optional(),
 });
 
