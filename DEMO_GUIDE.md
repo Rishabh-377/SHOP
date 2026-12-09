@@ -16,7 +16,7 @@ The credential file `~/.local/share/shop-demo/commercial-demo.json` is owner-onl
 
 Browse categories, search for the kettle, add it to the cart, and apply `DEMO5` to review a server-calculated quote. Open the dashboard, filter stock, create a coupon, and inspect the example orders. Sign in as the returning demo customer to visit private order history. Demo records use the `DEMO-` order reference prefix and have no Stripe PaymentIntent. Sample paid values are labeled in the dashboard. Checkout and Stripe recovery controls are disabled in both local launchers. No Stripe key or CLI is required.
 
-The starter catalog has 56 products in eight categories. The hero and three product photos are original generated assets. Other products display a clearly labeled neutral placeholder. Three known mismatched legacy catalog photos use the placeholder in customer views while preserving the underlying development records.
+The starter catalog has 56 products in eight categories. The hero and eight product photos are original generated assets. Other products display a clearly labeled neutral placeholder. Three known mismatched legacy catalog photos use the placeholder in customer views while preserving the underlying development records.
 
 ## Development database and branding
 

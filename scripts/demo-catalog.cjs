@@ -18,7 +18,7 @@ module.exports = [
     ["Rechargeable Book Light", 2400, "Clip-on reading light with three brightness levels."],
   ]],
   ["Bags & Accessories", "bags", "Flexible carry pieces for commuting and weekends.", [
-    ["Canvas Commuter Backpack", 8500, "Structured canvas with a padded laptop sleeve."],
+    ["Canvas Commuter Backpack", 8500, "Structured canvas with a padded laptop sleeve.", "backpack"],
     ["Zip Utility Pouch", 1900, "Small zip pouch for cables and everyday items."],
     ["Foldaway Shopping Tote", 1800, "Packable nylon tote with wide handles."],
     ["Weekender Duffel", 11000, "Roomy 36 L bag with a separate shoe pocket."],
@@ -28,7 +28,7 @@ module.exports = [
   ]],
   ["Home & Living", "home", "Quiet details and useful objects for living spaces.", [
     ["Textured Cotton Throw", 6200, "Woven cotton blanket with a softly fringed edge."],
-    ["Stoneware Bud Vase", 2400, "Small glazed vase for a single stem."],
+    ["Stoneware Bud Vase", 2400, "Small glazed vase for a single stem.", "vase"],
     ["Woven Storage Basket", 4400, "Open-top basket with integrated handles."],
     ["Linen Cushion Cover", 2900, "Natural linen cover with concealed zipper."],
     ["Oak Catchall Tray", 3200, "Rounded tray for keys and small accessories."],
@@ -45,7 +45,7 @@ module.exports = [
     ["Woven Table Runner", 3800, "Washable cotton runner for a four-seat table."],
   ]],
   ["Desk & Workspace", "workspace", "Useful tools for organized, comfortable work.", [
-    ["Aluminum Laptop Stand", 6400, "Angled stand with silicone pads and airflow cutouts."],
+    ["Aluminum Laptop Stand", 6400, "Angled stand with silicone pads and airflow cutouts.", "stand"],
     ["Wool Felt Desk Mat", 3800, "Soft desk surface with stitched edges."],
     ["Hardcover Grid Notebook", 1800, "Lay-flat notebook with 160 grid pages."],
     ["Modular Desk Organizer", 4200, "Three stackable desk trays."],
@@ -54,7 +54,7 @@ module.exports = [
     ["Adjustable Task Light", 7200, "Directed task light with a compact base."],
   ]],
   ["Sports & Fitness", "fitness", "Simple training gear for regular movement.", [
-    ["Cork Training Mat", 6800, "Natural cork surface with a grip backing."],
+    ["Cork Training Mat", 6800, "Natural cork surface with a grip backing.", "mat"],
     ["Fabric Resistance Bands", 2400, "Three resistance levels with a storage bag."],
     ["Insulated Training Bottle", 2900, "Double-wall stainless bottle with a loop cap."],
     ["Adjustable Jump Rope", 1600, "Lightweight rope with adjustable length."],
@@ -63,7 +63,7 @@ module.exports = [
     ["Training Grip Socks", 1200, "Cotton-blend socks with a textured sole."],
   ]],
   ["Lifestyle Essentials", "lifestyle", "Small, considered items for daily routines.", [
-    ["Pocket Umbrella", 2900, "Compact manual umbrella with a carry sleeve."],
+    ["Pocket Umbrella", 2900, "Compact manual umbrella with a carry sleeve.", "umbrella"],
     ["Travel Grooming Case", 3500, "Water-resistant case with internal dividers."],
     ["Insulated Travel Tumbler", 3200, "Double-wall tumbler with a spill-resistant lid."],
     ["Reusable Cutlery Kit", 2100, "Stainless utensils in a washable pouch."],

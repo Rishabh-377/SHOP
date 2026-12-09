@@ -50,6 +50,10 @@ async function main() {
           create: { slug: key, name, description: categoryDescription } });
         for (const [i, [title, priceInCents, details, image]] of entries.entries()) {
           const key = `demo-${slug(title)}`;
+          if (image) await tx.product.updateMany({
+            where: { slug: key, imageUrl: "/demo/image-unavailable.webp" },
+            data: { imageUrl: `/demo/${image}.webp` },
+          });
           products.push(await tx.product.upsert({ where: { slug: key }, update: {},
             create: { slug: key, categoryId: category.id, title, priceInCents,
               description: `${details} ${categoryDescription}`,
