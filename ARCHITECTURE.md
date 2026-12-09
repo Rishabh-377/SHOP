@@ -88,7 +88,7 @@ A worker processes up to three attempts per invocation. The durable one-minute l
 
 ## Runtime and dependency trust
 
-Node 24 LTS is pinned in `.nvmrc` for development and CI. Node 20 stopped receiving updates. Next.js 15.5.29, React 19.2.9, Prisma 6.19.3, Stripe 22.5.0, jose 6.2.10, and Zod 4.6.6 were retained across Phase 5D. [Node release schedule](https://github.com/nodejs/Release) · [Node 24.23.0](https://nodejs.org/en/blog/release/v24.23.0)
+Node 24 LTS is pinned to 24.24.0 in `.nvmrc` for development and CI. Node 20 stopped receiving updates. See [dependency maintenance](DEPENDENCY_MAINTENANCE.md) for current pins, support status and the Prisma migration assessment. Next.js 15.5.29, React 19.2.9, Prisma 6.19.3, Stripe 22.5.0, jose 6.2.10, and Zod 4.6.6 were retained across Phase 5D. [Node release schedule](https://github.com/nodejs/Release) · [December 2026 Node security release](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
 
 CI checks locked tarball origin and SHA-512 integrity and installs with lifecycle scripts disabled. Prisma client generation and Chromium installation are explicit. The app and browser job uses a temporary SQLite fixture. A separate job uses a digest-pinned PostgreSQL 17.12 container. GitHub Actions run with read-only repository contents and checkout leaves no credentials. CI consumes no database or Stripe secrets. Both production and full npm audits fail on advisories at low severity or higher. Any future policy exception requires an exact advisory ID, exposure assessment, mitigation, owner, and review date. There are zero exceptions at this checkpoint.
 
