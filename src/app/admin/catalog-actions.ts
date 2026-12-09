@@ -24,7 +24,7 @@ const couponInput = z.object({
 }).refine((data) => data.discountType !== "PERCENTAGE" || data.discountValue <= 100);
 
 export async function saveCoupon(form: FormData) {
-  const admin = await getCurrentAdmin();
+  const admin = await getCurrentAdmin("coupons.write");
   if (!admin) redirect("/admin/login");
   const id = form.get("id");
   const expiration = form.get("expiration");
@@ -59,7 +59,7 @@ const categoryInput = z.object({
 });
 
 export async function saveCategory(form: FormData) {
-  const admin = await getCurrentAdmin();
+  const admin = await getCurrentAdmin("coupons.write");
   if (!admin) redirect("/admin/login");
   const id = form.get("id");
   const parsed = categoryInput.safeParse({ name: form.get("name"), description: form.get("description") });
@@ -80,7 +80,7 @@ export async function saveCategory(form: FormData) {
 }
 
 export async function assignProductCategory(form: FormData) {
-  const admin = await getCurrentAdmin();
+  const admin = await getCurrentAdmin("categories.write");
   if (!admin) redirect("/admin/login");
   const ids = z.tuple([z.string().min(1).max(128), z.string().max(128)]).safeParse([
     form.get("productId"), form.get("categoryId"),

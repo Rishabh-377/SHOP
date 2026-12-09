@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, Suspense } from "react";
+import { useActionState } from "react";
 import Link from "next/link";
 import { registerCustomer } from "@/app/actions/customer";
 import { Lock, Mail, User, Phone, ArrowRight, ShieldCheck } from "lucide-react";
@@ -131,9 +131,7 @@ function RegisterForm() {
 export default function RegisterPage() {
   return (
     <div className="min-h-[85vh] bg-slate-50 flex items-center justify-center px-4 py-12">
-      <Suspense fallback={<div className="text-sm text-slate-500">Loading registration...</div>}>
-        <RegisterForm />
-      </Suspense>
+      <RegisterForm />
     </div>
   );
 }

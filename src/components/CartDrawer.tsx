@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogImage } from "@/lib/catalog-images";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -146,7 +147,7 @@ export function CartDrawer() {
                 <div key={product.id} className="py-4 flex gap-4">
                   <div className="relative h-20 w-20 rounded-xl bg-slate-100 overflow-hidden border border-slate-200/60 flex-shrink-0">
                     <Image
-                      src={product.imageUrl}
+                      src={catalogImage("", product.imageUrl)}
                       alt={product.title}
                       fill
                       sizes="80px"

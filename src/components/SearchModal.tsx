@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogImage } from "@/lib/catalog-images";
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -116,7 +117,7 @@ export function SearchModal({
                     <div className="flex items-center gap-3.5">
                       <div className="relative h-12 w-12 rounded-xl bg-slate-100 overflow-hidden flex-shrink-0">
                         <Image
-                          src={product.imageUrl}
+                          src={catalogImage("", product.imageUrl)}
                           alt={product.title}
                           fill
                           sizes="48px"

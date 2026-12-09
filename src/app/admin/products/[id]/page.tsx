@@ -6,7 +6,7 @@ import { ProductEditForm } from "./ProductEditForm";
 
 export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  await requireAdminPage(`/admin/products/${encodeURIComponent(id)}`);
+  await requireAdminPage(`/admin/products/${encodeURIComponent(id)}`, "products.write");
   const product = await prisma.product.findUnique({
     where: { id }, select: { id: true, title: true, description: true, priceInCents: true, imageUrl: true },
   });

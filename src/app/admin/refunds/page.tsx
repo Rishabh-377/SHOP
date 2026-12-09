@@ -10,7 +10,7 @@ import { confirmRefund, declineRefund, submitRefund } from "./actions";
 export default async function RefundsPage({ searchParams }: {
   searchParams: Promise<{ order?: string }>;
 }) {
-  await requireAdminPage("/admin/refunds");
+  const operator = await requireAdminPage("/admin/refunds", "refunds.read");
   const { order } = await searchParams;
   const summary = await financialSummary();
   const filter = typeof order === "string" && order.length <= 128 ? order : "";
@@ -19,13 +19,14 @@ export default async function RefundsPage({ searchParams }: {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 30, include: { order: { select: { orderNumber: true } } } }),
     prisma.refundException.findMany({ take: 20, orderBy: { createdAt: "desc" }, select: { key: true, reason: true, amount: true, currency: true } }),
   ]);
-  const balance = filter ? await prisma.$transaction(async tx => {
+  const canRequest = operator.permissions.includes("refunds.request");
+  const balance = filter && canRequest ? await prisma.$transaction(async tx => {
     const selected = await tx.order.findUnique({ where: { id: filter } });
     if (!selected || await hasUnresolvedRefundException(tx, filter)) return null;
     const evidence = await paymentEvidence(tx, selected);
     return evidence ? { amount: selected.totalAmount - await committedAmount(tx, filter), currency: evidence.currency } : null;
   }, { isolationLevel: "Serializable" }) : null;
-  const canApprove = syntheticCommerce() || refundExecutionEnabled();
+  const canApprove = operator.permissions.includes("refunds.approve") && (syntheticCommerce() || refundExecutionEnabled());
   return <main className="space-y-6 p-5 sm:p-9">
     <h1 className="text-3xl font-semibold">Refunds and captured sales</h1>
     {summary.sample && <p className="rounded border border-amber-400 bg-amber-50 p-3">Synthetic financial activity. No funds moved.</p>}
@@ -39,7 +40,7 @@ export default async function RefundsPage({ searchParams }: {
       </tr>)}</tbody>
     </table></div>
     <p className="text-sm">Amounts are in minor units. {summary.pending} pending payments, {summary.failed} failed payments, {summary.exceptions} reconciliation exceptions.</p>
-    {filter && !balance && <p>This order has no verified refundable balance or requires reconciliation.</p>}
+    {filter && canRequest && !balance && <p>This order has no verified refundable balance or requires reconciliation.</p>}
     {balance && balance.amount > 0 && <section className="max-w-lg space-y-3">
       <h2 className="text-xl font-semibold">Request refund</h2>
       <p>{balance.amount} {balance.currency.toUpperCase()} minor units available.</p>
@@ -58,13 +59,13 @@ export default async function RefundsPage({ searchParams }: {
       {!records.length && <p>No refunds to display.</p>}
       <ul className="space-y-3">{records.map(record => <li className="rounded border bg-white p-4" key={record.id}>
         <p>{record.order.orderNumber ?? record.orderId} · {record.amount} {record.currency.toUpperCase()} minor units · {record.status.toLowerCase()}</p>
-        {canApprove && record.status === "REQUESTED" && <details className="mt-2"><summary>Review approval</summary>
+        {canApprove && record.status === "REQUESTED" && record.requestedBy !== operator.userId && <details className="mt-2"><summary>Review approval</summary>
           <IdentityForm action={confirmRefund} submit={summary.sample ? "Confirm synthetic refund" : "Approve sandbox refund"}>
             <input type="hidden" name="refundId" value={record.id} />
             <label><input type="checkbox" name="confirm" value="yes" required /> Approve this exact amount</label>
           </IdentityForm>
         </details>}
-        {record.status === "REQUESTED" && <details className="mt-2"><summary>Decline this request</summary>
+        {canRequest && record.status === "REQUESTED" && <details className="mt-2"><summary>Decline this request</summary>
           <IdentityForm action={declineRefund} submit="Decline refund request">
             <input type="hidden" name="refundId" value={record.id} />
             <label className="grid">Private reason<input name="note" maxLength={300} className="rounded border p-2" required /></label>

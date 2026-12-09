@@ -15,6 +15,7 @@ vi.mock("./prisma", () => {
   const db = {
     product: { findMany: mocks.products, updateMany: mocks.reserve },
     stockReservation: { createMany: mocks.hold },
+    inventoryMovement: { create: vi.fn() },
     checkoutAttempt: { findUnique: mocks.attempt, create: mocks.save, updateMany: mocks.link },
   };
   return { prisma: { ...db, $transaction: (callback: (tx: typeof db) => unknown) => callback(db) } };

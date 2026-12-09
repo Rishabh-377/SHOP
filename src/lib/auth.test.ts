@@ -6,7 +6,7 @@ describe("JWT Admin Authentication (jose Web Crypto)", () => {
     userId: "user_admin_123",
     email: "admin@shop.internal",
     role: "ADMIN" as const,
-    name: "Lead Admin",
+    name: "Lead Admin", version: 0,
   };
 
   it("signs and successfully verifies valid admin token", async () => {

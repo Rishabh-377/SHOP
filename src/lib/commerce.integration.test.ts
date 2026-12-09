@@ -38,8 +38,13 @@ beforeAll(async () => {
   }
   fixture.client = new Client({ datasourceUrl: target });
   independent = new Client({ datasourceUrl: target });
+  if (pgTarget) {
+    expect(await independent.user.findUnique({ where: { id: "migration-owner" } })).toMatchObject({
+      role: "ADMIN", staffRole: "OWNER", staffVersion: 0, staffDisabledAt: null, passwordHash: "unusable-migration-fixture",
+    });
+  }
   const identities = await Promise.all(["ADMIN", "ADMIN", "CUSTOMER"].map(role => fixture.client.user.create({
-    data: { email: `commerce-${randomUUID()}@example.test`, passwordHash: "unusable-test-fixture", role },
+    data: { email: `commerce-${randomUUID()}@example.test`, passwordHash: "unusable-test-fixture", staffRole: role === "ADMIN" ? "OWNER" : null, role },
   })));
   [admin, reviewer, customer] = identities.map(user => user.id);
 });
@@ -303,4 +308,189 @@ it("protects scheduled maintenance, leases concurrent work and recovers a failed
   expect(await (await POST(request())).json()).toMatchObject({ status: "COMPLETED" });
   expect(await independent.operationalHeartbeat.findUnique({ where: { job: "commerce" } }))
     .toMatchObject({ result: "COMPLETED", lease: null, succeededAt: expect.any(Date) });
+});
+
+it("requires current owner credentials, provisions forced staff activation and prevents role escalation", async () => {
+  const bcrypt = (await import("bcryptjs")).default;
+  const { changeStaff, changeOwnStaffPassword } = await import("./staff-accounts");
+  const { staffAllowed } = await import("./staff-permissions");
+  const secret = randomUUID();
+  const owner = await fixture.client.user.create({ data: { email: `owner-${randomUUID()}@example.test`, role: "ADMIN",
+    staffRole: "OWNER", passwordHash: await bcrypt.hash(secret, 4) } });
+  const actor = { userId: owner.id, version: 0 };
+  const email = `analyst-${randomUUID()}@example.test`;
+  const initial = randomUUID();
+  const input = { operation: "CREATE", email, role: "ANALYST", name: "Synthetic analyst", temporaryPassword: initial };
+  expect(await changeStaff(actor, "incorrect", input)).toBe(false);
+  expect(await changeStaff({ userId: customer, version: 0 }, secret, input)).toBe(false);
+  expect(await changeStaff(actor, secret, input)).toBe(true);
+  const staff = await independent.user.findUniqueOrThrow({ where: { email } });
+  expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(false);
+  const next = randomUUID();
+  expect(await changeOwnStaffPassword({ userId: staff.id, version: 0 }, initial, next)).toBe(true);
+  expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(true);
+  expect(await staffAllowed(independent, staff.id, "customers.read")).toBe(false);
+  expect(await changeStaff({ userId: staff.id, version: 1 }, next, { operation: "ROLE", id: staff.id, role: "OWNER" })).toBe(false);
+  expect(await changeStaff(actor, secret, { operation: "DISABLE", id: owner.id })).toBe(false);
+  expect(await changeStaff(actor, secret, { operation: "DISABLE", id: staff.id })).toBe(true);
+  expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(false);
+  expect(await independent.user.findUnique({ where: { id: staff.id } })).toMatchObject({ staffVersion: 2 });
+  expect(await independent.auditLog.count({ where: { targetId: staff.id, action: { startsWith: "STAFF_" } } })).toBe(3);
+});
+
+it("prevents concurrent mutual owner deactivation", async () => {
+  const bcrypt = (await import("bcryptjs")).default;
+  const { changeStaff } = await import("./staff-accounts");
+  const secret = randomUUID();
+  const passwordHash = await bcrypt.hash(secret, 4);
+  const [left, right] = await Promise.all(Array.from({ length: 2 }, () => independent.user.create({ data: {
+    email: `owner-race-${randomUUID()}@example.test`, role: "ADMIN", staffRole: "OWNER", passwordHash,
+  } })));
+  const outcomes = await Promise.allSettled([
+    changeStaff({ userId: left.id, version: 0 }, secret, { operation: "DISABLE", id: right.id }),
+    changeStaff({ userId: right.id, version: 0 }, secret, { operation: "DISABLE", id: left.id }),
+  ]);
+  expect(outcomes.filter(item => item.status === "fulfilled" && item.value)).toHaveLength(1);
+  expect(await independent.user.count({ where: { id: { in: [left.id, right.id] }, staffDisabledAt: null } })).toBe(1);
+});
+
+it("keeps demo refund approval independent of the requester", async () => {
+  const { order } = await orderFixture();
+  await fixture.client.order.update({ where: { id: order.id }, data: { orderNumber: `DEMO-TEST-${randomUUID()}`, paymentIntentId: null } });
+  vi.stubEnv("SHOP_ENV", "commercial-demo");
+  vi.stubEnv("SHOP_DISABLE_PAYMENTS", "1");
+  vi.stubEnv("VERCEL_ENV", "");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://127.0.0.1:3100");
+  vi.stubEnv("DATABASE_URL", "file:./commercial-demo.db");
+  const draft = await requested(order.id, admin, 100);
+  expect(draft?.source).toBe("DEMO");
+  expect(await approveRefund(draft!.id, admin)).toBeNull();
+  expect(await approveRefund(draft!.id, reviewer)).toMatchObject({ status: "SUCCEEDED", source: "DEMO" });
+});
+
+it("separates captured sales and recorded refunds by period with accurate product and category totals", async () => {
+  const { merchantAnalytics } = await import("./merchant-analytics");
+  const { reportingPeriod } = await import("./reporting-period");
+  const now = new Date("2025-01-15T12:00:00Z");
+  const { order, item, product } = await returnFixture();
+  const category = await fixture.client.category.create({ data: { name: "Fixture category", slug: `report-${randomUUID()}` } });
+  await fixture.client.product.update({ where: { id: product.id }, data: { categoryId: category.id } });
+  await fixture.client.order.update({ where: { id: order.id }, data: { createdAt: now } });
+  await fixture.client.order.create({ data: { createdAt: now, customerEmail: "fixture@example.test", totalAmount: 5000 } });
+  await fixture.client.refund.create({ data: { orderId: order.id, source: "STRIPE", status: "SUCCEEDED", reason: "EXTERNAL",
+    amount: 300, currency: "usd", requestKey: randomUUID(), confirmedAt: now, createdAt: now } });
+  const report = await merchantAnalytics(reportingPeriod({ period: "today" }, now)!);
+  expect(report.metrics).toMatchObject({ orders: 2, paid: 1 });
+  expect(report.totals).toEqual([{ currency: "usd", gross: 1200n, paid: 1, refunded: 300n, net: 900n, average: 1200n }]);
+  expect(report.categories[0]?.name).toBe(category.name);
+  expect(Number(report.categories[0]?.units)).toBe(item.quantity);
+  expect(Number(report.categories[0]?.amount)).toBe(item.priceAtPurchase * item.quantity);
+  const empty = await merchantAnalytics(reportingPeriod({ period: "custom", start: "2025-01-13", end: "2025-01-14" }, now)!);
+  expect(empty.metrics).toMatchObject({ orders: 0, paid: 0 });
+  expect(empty.totals).toEqual([]);
+});
+
+it("imports validated catalog rows once and preserves reserved and available stock during updates", async () => {
+  const { catalogColumns, importCatalog, previewCatalog } = await import("./catalog-import");
+  const { encodeCsv } = await import("./csv");
+  const sku = `TEST-${randomUUID()}`;
+  const slug = `listing-${randomUUID()}`;
+  const csv = (stock: string, title = "Fixture import") => encodeCsv([catalogColumns,
+    [sku, slug, title, 'Fixture with "quotes", commas.', 1750, stock, "", "/demo/kettle.webp", true]]);
+  expect((await importCatalog(csv("8"), "create", customer)).count).toBe(0);
+  expect((await previewCatalog(csv("8"), "create")).errors).toEqual([]);
+  expect((await importCatalog(csv("8"), "create", admin)).count).toBe(1);
+  expect((await importCatalog(csv("8"), "create", admin)).errors[0]).toMatch(/already exists/);
+  expect((await importCatalog(csv("9"), "update", admin)).errors[0]).toMatch(/stock differs/);
+  const listing = await independent.product.findUniqueOrThrow({ where: { slug } });
+  await fixture.client.product.update({ where: { id: listing.id }, data: { inventoryCount: 6, reservedCount: 2 } });
+  expect((await importCatalog(csv("", "Updated fixture"), "update", admin)).count).toBe(1);
+  expect(await independent.product.findUnique({ where: { slug } })).toMatchObject({ title: "Updated fixture", inventoryCount: 6, reservedCount: 2 });
+  expect(await independent.inventoryMovement.count({ where: { productId: listing.id, type: "INITIAL", availableDelta: 8 } })).toBe(1);
+});
+
+it("guards concurrent staff stock corrections and applies the per-product low-stock threshold", async () => {
+  const { updateOnHandStock } = await import("./admin-stock");
+  const { lowStockWhere } = await import("./inventory-queries");
+  const { product } = await returnFixture();
+  const results = await Promise.allSettled([
+    updateOnHandStock(product.id, 5, admin, "Fixture count one", 7),
+    updateOnHandStock(product.id, 6, reviewer, "Fixture count two", 7),
+  ]);
+  expect(results.filter(result => result.status === "fulfilled" && result.value)).toHaveLength(1);
+  const changed = await independent.product.findUniqueOrThrow({ where: { id: product.id } });
+  expect(changed.reservedCount).toBe(2);
+  expect(await independent.inventoryMovement.count({ where: { productId: product.id, type: "ADJUSTMENT" } })).toBe(1);
+  await fixture.client.product.update({ where: { id: product.id }, data: { lowStockThreshold: 1 } });
+  expect(await independent.product.count({ where: { ...lowStockWhere(), id: product.id } })).toBe(0);
+  await fixture.client.product.update({ where: { id: product.id }, data: { lowStockThreshold: 10 } });
+  // The threshold predicate uses the active connector's field reference.
+  expect(await fixture.client.product.count({ where: { ...lowStockWhere(), id: product.id } })).toBe(1);
+});
+
+it("segments customers by captured orders and excludes pending refunds, guest email matches and private account fields", async () => {
+  const { merchantCustomers, merchantCustomer } = await import("./merchant-customers");
+  const prefix = `directory-${randomUUID()}`;
+  const person = await fixture.client.user.create({ data: {
+    email: `${prefix}@example.test`, name: "Directory fixture", passwordHash: "private-hash-fixture", emailVerifiedAt: new Date(),
+  } });
+  const { order } = await orderFixture();
+  const second = await orderFixture(800);
+  await fixture.client.order.updateMany({ where: { id: { in: [order.id, second.order.id] } }, data: { userId: person.id } });
+  await fixture.client.order.createMany({ data: [
+    { userId: person.id, customerEmail: person.email, paymentStatus: "PAID", totalAmount: 50000 },
+    { customerEmail: person.email, paymentStatus: "PENDING", totalAmount: 100000 },
+  ] });
+  const refunds = [
+    { status: "SUCCEEDED", amount: 125, source: "SHOP", confirmedAt: new Date() },
+    { status: "PENDING", amount: 365, source: "SHOP" },
+    { status: "SUCCEEDED", amount: 700, source: "DEMO", confirmedAt: new Date() },
+  ];
+  await fixture.client.refund.createMany({ data: refunds.map(refund => ({
+    ...refund, currency: "usd", reason: "CUSTOMER_REQUEST", orderId: order.id, requestKey: randomUUID(),
+  })) });
+  await fixture.client.returnRequest.create({ data: { orderId: order.id, requestKey: randomUUID(), reason: "DAMAGED" } });
+  const result = await merchantCustomers({ query: prefix, segment: "returning" });
+  expect(result.customers).toHaveLength(1);
+  expect(result.customers[0]).toMatchObject({ id: person.id, orderCount: 3 });
+  expect(result.customers[0]).not.toHaveProperty("passwordHash");
+  expect(result.customers[0].totals.map(row => [String(row.gross), String(row.refunded), String(row.paid)])).toEqual([["2000", "125", "2"]]);
+  expect((await merchantCustomers({ query: prefix, segment: "frequent" })).customers).toHaveLength(0);
+  expect((await merchantCustomers({ query: prefix, segment: "returns" })).customers).toHaveLength(1);
+  expect((await merchantCustomers({ query: prefix, segment: "new" })).customers).toHaveLength(1);
+  expect((await merchantCustomers({ query: "%" })).customers).toHaveLength(0);
+  expect((await merchantCustomer(person.id))?.orders).toHaveLength(3);
+  expect(await merchantCustomer(admin)).toBeNull();
+});
+
+it("validates store settings, applies reporting offsets and projects audit activity without private details", async () => {
+  const { getPublicStore, saveMerchantSettings } = await import("./merchant-settings");
+  const { merchantActivity } = await import("./merchant-activity");
+  const { merchantAnalytics } = await import("./merchant-analytics");
+  const { reportingPeriod } = await import("./reporting-period");
+  const settings = { name: "Verified Fixture", headline: "Synthetic accessories", supportEmail: "help@example.test",
+    contact: "", businessAddress: "", announcement: "", returnPolicy: "Contact support.", shippingPolicy: "US only.",
+    orderNotificationPreference: true, lowStockDefault: 7, reportingOffsetMinutes: 330 };
+  expect(await saveMerchantSettings(settings, customer)).toBe(false);
+  expect(await saveMerchantSettings({ ...settings, announcement: "<script>alert(1)</script>" }, admin)).toBe(false);
+  expect(await saveMerchantSettings({ ...settings, reportingOffsetMinutes: 13 }, admin)).toBe(false);
+  expect(await saveMerchantSettings(settings, admin)).toBe(true);
+  expect(await getPublicStore()).toMatchObject({ name: settings.name, returnPolicy: settings.returnPolicy });
+  expect(await getPublicStore()).not.toHaveProperty("orderNotificationPreference");
+  await fixture.client.auditLog.create({ data: { userId: admin, action: "STOCK_ON_HAND_UPDATED",
+    targetId: "ops-fixture", details: "fixture-private-details", userEmail: "private@example.test" } });
+  const activity = await merchantActivity({ group: "settings", query: "store" });
+  expect(activity.entries).toHaveLength(1);
+  expect(activity.entries[0]).toMatchObject({ action: "STORE_SETTINGS_UPDATED", actor: admin });
+  const events = await merchantActivity({ group: "inventory", query: "ops-fixture" });
+  expect(events.entries).toHaveLength(1);
+  expect(events.entries[0]).not.toHaveProperty("details");
+  expect(events.entries[0]).not.toHaveProperty("userEmail");
+  const { order } = await orderFixture(1725);
+  await fixture.client.order.update({ where: { id: order.id }, data: { createdAt: new Date("2024-12-31T20:00:00.000Z") } });
+  const localDay = reportingPeriod({ period: "today" }, new Date("2025-01-01T01:00:00.000Z"), 330)!;
+  expect(localDay).toMatchObject({ start: "2025-01-01", from: new Date("2024-12-31T18:30:00.000Z") });
+  const report = await merchantAnalytics(localDay, settings.lowStockDefault);
+  expect(report.totals[0]).toMatchObject({ gross: 1725n });
+  expect(report.sales[0].day).toBe("2025-01-01");
 });

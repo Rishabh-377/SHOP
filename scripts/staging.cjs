@@ -64,12 +64,13 @@ async function seed(directory, settings) {
     ]);
     await prisma.$transaction([
       prisma.user.createMany({ data: [
-        { email: adminEmail, passwordHash: adminHash, role: "ADMIN" },
+        { email: adminEmail, passwordHash: adminHash, role: "ADMIN", staffRole: "OWNER" },
         { email: customerEmail, passwordHash: customerHash, role: "CUSTOMER" },
       ] }),
       prisma.product.create({ data: { title: "Staging Checkout Item", slug: "staging-checkout-item",
         description: "Synthetic test inventory.", priceInCents: 2400, inventoryCount: 12,
-        imageUrl: "/staging-fixture.png" } }),
+        imageUrl: "/staging-fixture.png", inventoryMovements: { create: { type: "INITIAL", availableDelta: 12,
+          reservedDelta: 0, reason: "Synthetic staging fixture" } } } }),
       prisma.coupon.create({ data: { code: "STAGE500", discountType: "FIXED", discountValue: 500, maxUses: 12 } }),
     ]);
   } finally {
@@ -128,7 +129,7 @@ async function start(fixture) {
     }
     try {
       await run(pgctl, ["-D", data, "-l", postgresLog, "-o",
-        `-p ${postgresPort} -h 127.0.0.1 -c unix_socket_directories=''`, "-w", "start"], { env: postgresEnv });
+        `-p ${postgresPort} -h 127.0.0.1 -c unix_socket_directories='' -c timezone=UTC`, "-w", "start"], { env: postgresEnv });
     } catch (error) {
       let tail;
       try {

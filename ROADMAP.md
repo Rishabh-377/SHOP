@@ -49,3 +49,7 @@ Customer identity and recovery now have purpose-bound challenges, database-backe
 ### Phase 6 handoff
 
 Verify real Stripe sandbox checkout and refunds after credential rotation. Before production, approve the return policy, staff roles and the private scheduler and alert destination. A later milestone can implement shipping-provider integrations, broader merchant permission tiers, financial exports and dispute handling after the existing staged workflows have been rehearsed.
+
+### Phase 7 handoff
+
+Staff roles, analytics and CSV, catalog imports and stock movements, the customer directory, and merchant settings and activity have separate checkpoints on the Phase 7 branch. See [task status](TASKS.md#phase-7-merchant-management) for verification. Keep production blocked pending rotated Stripe checkout and refund evidence, privileged MFA, approved mail delivery and operational monitoring. For Phase 8 planning, prioritize those release gates and rehearsals before opening new commerce scope.

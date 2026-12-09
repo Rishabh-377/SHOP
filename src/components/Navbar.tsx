@@ -3,13 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { storeBrand } from "@/lib/store-brand";
 import { useCartStore } from "@/store/cartStore";
 import { useSavedWishlist } from "@/components/SavedWishlist";
 import { SearchModal } from "@/components/SearchModal";
 import { ShoppingBag, Heart, Search, User } from "lucide-react";
 
-export function Navbar() {
+export function Navbar({ name, announcement, demo }: { name: string; announcement: string; demo: boolean }) {
   const pathname = usePathname();
   const [isMounted, setIsMounted] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -27,16 +26,17 @@ export function Navbar() {
 
   return (
     <>
-      {storeBrand.demo && <p className="bg-[#253f32] px-3 py-1.5 text-center text-xs font-medium text-white">Demo store · Sample data · Payments disabled</p>}
+      {demo && <p className="bg-[#253f32] px-3 py-1.5 text-center text-xs font-medium text-white">Demo store · Sample data · Payments disabled</p>}
+      {announcement && <p className="bg-[#e9eadf] px-3 py-2 text-center text-sm">{announcement}</p>}
       <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           {/* Brand Logo */}
           <Link href="/" className="flex items-center gap-2.5 group">
             <div className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-white font-bold text-sm tracking-wider group-hover:bg-indigo-600 transition-colors">
-              {storeBrand.name.slice(0, 1)}
+              {name.slice(0, 1)}
             </div>
             <span className="text-lg font-extrabold tracking-tight text-slate-900 group-hover:text-indigo-600 transition-colors">
-              {storeBrand.name}
+              {name}
             </span>
           </Link>
 

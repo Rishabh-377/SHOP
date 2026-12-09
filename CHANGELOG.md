@@ -72,3 +72,12 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Add private return requests, merchant inspection, and idempotent stock restoration independent of refunds.
 - Add guarded fulfillment history, carrier tracking, and independent review of payment and refund exceptions.
 - Add authenticated operational maintenance and heartbeat, strengthen database upgrade checks, and serve the isolated commercial demo in production mode.
+
+### Phase 7 merchant management · 2026-12-09
+
+- Added a merchant permission matrix, owner-controlled staff administration, forced temporary-password replacement, and versioned staff session revocation.
+- Added currency-separated captured sales and refunds, period filters, permission-scoped CSV exports and export auditing.
+- Added confirmed CSV imports, catalog filters and bulk status, guarded low-stock thresholds and durable inventory movements.
+- Added a protected customer directory and actual purchase segments without linking old guest orders by email.
+- Added public branding and policy settings, reporting offsets, redacted merchant activity, image host restrictions and extended synthetic orders. Fixed native browser registration and login while preserving server-side redirect validation.
+- Applied additive local SQLite migrations after verified protected backups. See [Phase 7 verification](TASKS.md#phase-7-verification) for results and release gates.

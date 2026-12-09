@@ -1,87 +1,41 @@
-import { requireAdminPage } from "@/lib/auth";
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
-import { formatPrice } from "@/lib/utils";
-import { Users, Mail, ShoppingBag, Calendar, ArrowLeft } from "lucide-react";
+import { requireAdminPage } from "@/lib/auth";
+import { customerSegments, merchantCustomers } from "@/lib/merchant-customers";
 
-export const dynamic = "force-dynamic";
+export default async function AdminCustomersPage({ searchParams }: {
+  searchParams: Promise<{ q?: string; segment?: string; after?: string }>;
+}) {
+  await requireAdminPage("/admin/customers", "customers.read");
+  const { q, segment, after } = await searchParams;
+  const result = await merchantCustomers({ query: q, segment, after });
 
-export default async function AdminCustomersPage() {
-  await requireAdminPage("/admin/customers");
-  const customers = await prisma.user.findMany({
-    where: { role: "CUSTOMER" },
-    orderBy: { createdAt: "desc" },
-    include: {
-      orders: true,
-      addresses: true,
-    },
-  });
-
-  return (
-    <div className="p-6 sm:p-10 space-y-8">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-          Customer Accounts Directory
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Review registered customer accounts, aggregate spending, order histories, and saved shipping destinations.
-        </p>
-      </div>
-
-      <div className="rounded-3xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
-        {customers.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">
-            <Users className="w-12 h-12 mx-auto text-slate-300 mb-3" />
-            <p className="text-sm font-semibold text-slate-900">No customer accounts registered yet</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-600">
-              <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200/80">
-                <tr>
-                  <th scope="col" className="px-6 py-4">Customer</th>
-                  <th scope="col" className="px-6 py-4">Contact</th>
-                  <th scope="col" className="px-6 py-4">Total Orders</th>
-                  <th scope="col" className="px-6 py-4">Lifetime Spend</th>
-                  <th scope="col" className="px-6 py-4">Joined Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {customers.map((c) => {
-                  const paidOrders = c.orders.filter((o) => o.paymentStatus === "PAID");
-                  const totalSpent = paidOrders.reduce((sum, o) => sum + o.totalAmount, 0);
-
-                  return (
-                    <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="font-bold text-slate-900">{c.name || "Customer"}</div>
-                        <div className="text-xs text-slate-400 font-mono">ID: {c.id.slice(-8)}</div>
-                      </td>
-                      <td className="px-6 py-4 text-xs">
-                        <div>{c.email}</div>
-                        {c.phone && <div className="text-slate-400 mt-0.5">{c.phone}</div>}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="font-semibold text-slate-900">{c.orders.length} order(s)</span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="font-bold text-indigo-600">{formatPrice(totalSpent)}</span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-400">
-                        {new Date(c.createdAt).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  return <main className="space-y-5 p-5 sm:p-9">
+    <h1 className="text-3xl font-semibold">Customers</h1>
+    {result.sample && <p>Synthetic demo records</p>}
+    <form className="flex flex-wrap items-end gap-3">
+      <label className="grid gap-1">Name or email <input className="rounded border p-2" name="q" defaultValue={result.query} maxLength={120} /></label>
+      <label className="grid gap-1">Segment <select className="rounded border p-2" name="segment" defaultValue={result.segment}>
+        {Object.entries(customerSegments).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+      </select></label>
+      <button className="rounded bg-slate-900 px-4 py-2 text-white">Filter</button>
+    </form>
+    {!result.customers.length && <p>No customer accounts match these filters.</p>}
+    {!!result.customers.length && <div className="overflow-x-auto rounded-lg bg-white">
+      <table className="w-full text-left text-sm">
+        <thead><tr>{["Account", "Registered", "Email status", "Orders", "Captured / refunded (minor units)"]
+          .map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
+        <tbody>{result.customers.map(customer => <tr className="border-t" key={customer.id}>
+          <th scope="row" className="p-3 font-normal"><Link className="font-semibold underline" href={`/admin/customers/${customer.id}`}>
+            {customer.name || customer.email}</Link>{customer.name && <p>{customer.email}</p>}</th>
+          <td className="whitespace-nowrap p-3">{customer.createdAt.toISOString().slice(0, 10)}</td>
+          <td className="p-3">{customer.emailVerifiedAt ? "Verified" : "Unverified"}</td>
+          <td className="p-3">{customer.orderCount} total · {customer.totals.reduce((count, row) => count + Number(row.paid), 0)} captured</td>
+          <td className="p-3">{customer.totals.length ? customer.totals.map(row =>
+            <div key={row.currency}>{row.currency.toUpperCase()} {String(row.gross)} / {String(row.refunded)}</div>) : "No captured purchases"}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+    {result.next && <Link className="underline" href={`?${new URLSearchParams({ q: result.query, segment: result.segment, after: result.next })}`}>
+      Next page</Link>}
+  </main>;
 }

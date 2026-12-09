@@ -1,3 +1,4 @@
+import { staffAllowed } from "./staff-permissions";
 import type { Prisma, Refund } from "@prisma/client";
 import type Stripe from "stripe";
 import { localCommercialDemo } from "./local-demo-mode";
@@ -51,7 +52,7 @@ export async function requestRefund(input: { orderId: string; actor: string; amo
   if (!Number.isSafeInteger(input.amount) || input.amount < 1 || input.amount > 2147483647 ||
       !refundReasons.includes(input.reason) || !/^[a-f0-9-]{36}$/.test(input.key)) return null;
   return stockTransaction(async (tx) => {
-    if (!await tx.user.findFirst({ where: { id: input.actor, role: "ADMIN" }, select: { id: true } }) ||
+    if (!await staffAllowed(tx, input.actor, "refunds.request") ||
         !await lockOrder(tx, input.orderId)) return null;
     const prior = await tx.refund.findUnique({ where: { requestKey: input.key } });
     if (prior) return prior.orderId === input.orderId && prior.requestedBy === input.actor &&
@@ -70,11 +71,11 @@ export async function requestRefund(input: { orderId: string; actor: string; amo
 
 export async function approveRefund(id: string, actor: string) {
   return stockTransaction(async (tx) => {
-    if (!await tx.user.findFirst({ where: { id: actor, role: "ADMIN" }, select: { id: true } })) return null;
+    if (!await staffAllowed(tx, actor, "refunds.approve")) return null;
     const refund = await tx.refund.findUnique({ where: { id }, include: { order: true } });
-    if (!refund || refund.status !== "REQUESTED" || !await lockOrder(tx, refund.orderId)) return null;
+    if (!refund || refund.status !== "REQUESTED" || refund.requestedBy === actor || !await lockOrder(tx, refund.orderId)) return null;
     const demo = refund.source === "DEMO" && syntheticCommerce();
-    if (!demo && (refund.source !== "SHOP" || refund.requestedBy === actor || syntheticCommerce())) return null;
+    if (!demo && (refund.source !== "SHOP" || syntheticCommerce())) return null;
     if (!await paymentEvidence(tx, refund.order) ||
         await hasUnresolvedRefundException(tx, refund.orderId)) return null;
     const now = new Date();
@@ -90,7 +91,7 @@ export async function approveRefund(id: string, actor: string) {
 export async function rejectRefund(id: string, actor: string, note: string) {
   if (note.length < 3 || note.length > 300 || /[\u0000-\u001f\u007f]/.test(note)) return false;
   return stockTransaction(async tx => {
-    if (!await tx.user.findFirst({ where: { id: actor, role: "ADMIN" }, select: { id: true } })) return false;
+    if (!await staffAllowed(tx, actor, "refunds.request")) return false;
     const refund = await tx.refund.findUnique({ where: { id } });
     if (!refund || (refund.source === "DEMO") !== syntheticCommerce() || !await lockOrder(tx, refund.orderId)) return false;
     const result = await tx.refund.updateMany({ where: { id, status: "REQUESTED" }, data: { status: "REJECTED" } });

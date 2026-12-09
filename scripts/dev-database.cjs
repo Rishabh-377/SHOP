@@ -88,12 +88,19 @@ const commerceMigrations = [
   ["fulfillment_sqlite.sql", ["fulfillment_events", "reconciliation_reviews", "reconciliation_review_events",
     "reconciliation_reviews_kind_evidence_id_key"]],
   ["operations_sqlite.sql", ["operational_heartbeats"]],
+  ["staff_sqlite.sql", [], ["users", "staff_role", "staff_version", "staff_disabled_at", "staff_must_change_password"]],
+  ["inventory_ledger_sqlite.sql", ["inventory_movements", "inventory_movements_product_id_created_at_idx"], ["products", "low_stock_threshold"]],
+  ["merchant_settings_sqlite.sql", ["merchant_settings"], ["merchant_settings", "low_stock_default", "reporting_offset_minutes"]],
 ];
 
 function commerceState(db, names, orderColumn) {
   const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?");
   const parts = names.map(name => Boolean(exists.get(name)));
-  if (orderColumn) parts.push(Boolean(db.prepare("SELECT 1 FROM pragma_table_info('orders') WHERE name = ?").get(orderColumn)));
+  if (orderColumn) {
+    const [table, ...columns] = Array.isArray(orderColumn) ? orderColumn : ["orders", orderColumn];
+    const columnExists = db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?");
+    parts.push(...columns.map(column => Boolean(columnExists.get(table, column))));
+  }
   if (parts.some(Boolean) && !parts.every(Boolean)) throw new Error("Partial commerce migration. Review the verified backup before startup.");
   return parts.every(Boolean);
 }

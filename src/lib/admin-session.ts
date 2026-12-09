@@ -13,12 +13,13 @@ interface AdminSession {
   userId: string;
   email: string;
   role: "ADMIN";
+  version: number;
 }
 
 export async function signAdminToken(session: AdminSession) {
   if (session.role !== "ADMIN") throw new Error("Admin role is required");
 
-  return new SignJWT({ email: session.email, role: session.role })
+  return new SignJWT({ email: session.email, role: session.role, ver: session.version })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(issuer)
     .setAudience(audience)
@@ -34,13 +35,13 @@ export async function verifyAdminToken(token: string): Promise<AdminSession | nu
       algorithms: ["HS256"],
       issuer,
       audience,
-      requiredClaims: ["sub", "iat", "exp", "email", "role"],
+      requiredClaims: ["sub", "iat", "exp", "email", "role", "ver"],
       maxTokenAge: ADMIN_SESSION_SECONDS,
     });
-    if (!payload.sub || typeof payload.email !== "string" || !payload.email || payload.role !== "ADMIN") {
+    if (!payload.sub || typeof payload.email !== "string" || !payload.email || payload.role !== "ADMIN" || typeof payload.ver !== "number" || !Number.isSafeInteger(payload.ver) || payload.ver < 0) {
       return null;
     }
-    return { userId: payload.sub, email: payload.email, role: payload.role };
+    return { userId: payload.sub, email: payload.email, role: payload.role, version: payload.ver };
   } catch {
     return null;
   }

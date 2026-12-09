@@ -10,6 +10,10 @@ datasource db {
 }
 
 model User {
+  staffRole String? @map("staff_role")
+  staffVersion Int @default(0) @map("staff_version")
+  staffDisabledAt DateTime? @map("staff_disabled_at")
+  staffMustChangePassword Boolean @default(false) @map("staff_must_change_password")
   requestedRefunds Refund[] @relation("RefundRequester")
   approvedRefunds  Refund[] @relation("RefundApprover")
   id           String      @id @default(cuid())
@@ -65,6 +69,8 @@ model Category {
 }
 
 model Product {
+  lowStockThreshold Int? @map("low_stock_threshold")
+  inventoryMovements InventoryMovement[]
   id             String         @id @default(cuid())
   title          String
   slug           String         @unique
@@ -490,4 +496,39 @@ model OperationalHeartbeat {
   result      String?
 
   @@map("operational_heartbeats")
+}
+
+model InventoryMovement {
+  id             String   @id @default(cuid())
+  productId      String   @map("product_id")
+  type           String
+  availableDelta Int      @map("available_delta")
+  reservedDelta  Int      @map("reserved_delta")
+  actorId        String?  @map("actor_id")
+  reference      String?
+  reason         String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
+  @@map("inventory_movements")
+}
+
+model MerchantSettings {
+  id                          String  @id
+  name                        String
+  headline                    String
+  supportEmail                String  @map("support_email")
+  contact                     String
+  businessAddress             String  @map("business_address")
+  announcement                String
+  returnPolicy                String  @map("return_policy")
+  shippingPolicy              String  @map("shipping_policy")
+  orderNotificationPreference Boolean @default(false) @map("order_notification_preference")
+  lowStockDefault             Int     @default(5) @map("low_stock_default")
+  reportingOffsetMinutes      Int     @default(0) @map("reporting_offset_minutes")
+
+  @@map("merchant_settings")
 }

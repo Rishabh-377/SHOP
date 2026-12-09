@@ -18,6 +18,7 @@ const identity = [
   ["pending", "Riley Park", "CUSTOMER"],
   ["access-check", "Taylor Ellis", "CUSTOMER"],
 ];
+const demoStaff = [["catalog", "CATALOG"], ["fulfillment", "FULFILLMENT"], ["support", "SUPPORT"], ["finance", "FINANCE"], ["analyst", "ANALYST"]];
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 async function main() {
@@ -43,10 +44,22 @@ async function main() {
       const existing = await prisma.user.findUnique({ where: { id: `demo-${key}` }, select: { id: true } });
       return existing ? null : bcrypt.hash(saved[key].password, 12);
     }));
+    const staffPath = credentialsPath("commercial-demo-staff.json");
+    const staffSecrets = existsSync(staffPath) ? readCredentials(staffPath) : Object.fromEntries(demoStaff.map(([key]) =>
+      [key, { email: `shop-demo-${key}@example.test`, password: password() }]));
+    if (!existsSync(staffPath)) writeCredentials(staffPath, staffSecrets);
+    const newStaff = [];
+    for (const [key, staffRole] of demoStaff) {
+      const id = `demo-staff-${key}`;
+      if (await prisma.user.findUnique({ where: { id }, select: { id: true } })) continue;
+      newStaff.push({ id, role: "ADMIN", staffRole, name: `Demo ${key}`, email: staffSecrets[key].email,
+        passwordHash: await bcrypt.hash(staffSecrets[key].password, 12) });
+    }
     await prisma.$transaction(async (tx) => {
+      for (const staff of newStaff) await tx.user.upsert({ where: { id: staff.id }, update: {}, create: staff });
       for (const [i, [key, name, role]] of identity.entries()) {
         if (hashes[i]) await tx.user.upsert({ where: { id: `demo-${key}` }, update: {},
-          create: { id: `demo-${key}`, email: saved[key].email, name, role, passwordHash: hashes[i] } });
+          create: { id: `demo-${key}`, email: saved[key].email, name, role, staffRole: role === "ADMIN" ? "OWNER" : null, passwordHash: hashes[i] } });
       }
       const products = [];
       for (const [name, key, categoryDescription, entries] of catalog) {
@@ -58,7 +71,7 @@ async function main() {
             where: { slug: key, imageUrl: "/demo/image-unavailable.webp" },
             data: { imageUrl: `/demo/${image}.webp` },
           });
-          products.push(await tx.product.upsert({ where: { slug: key }, update: {},
+          const product = await tx.product.upsert({ where: { slug: key }, update: {},
             create: { slug: key, categoryId: category.id, title, priceInCents,
               description: `${details} ${categoryDescription}`,
               specifications: JSON.stringify({ Collection: name, Notes: details }),
@@ -66,7 +79,12 @@ async function main() {
               inventoryCount: [18, 32, 11, 24, 4, 0, 16][i],
               compareAtCents: i === 2 ? priceInCents + 1400 : null,
               isFeatured: i === 0,
-            } }));
+            } });
+          if (!await tx.inventoryMovement.findFirst({ where: { productId: product.id }, select: { id: true } })) {
+            await tx.inventoryMovement.create({ data: { id: `opening:${product.id}`, productId: product.id, type: "OPENING",
+              availableDelta: product.inventoryCount, reservedDelta: product.reservedCount, reason: "Synthetic demo stock balance" } });
+          }
+          products.push(product);
         }
       }
       await tx.coupon.upsert({ where: { code: "DEMO5" }, update: {},
@@ -78,9 +96,10 @@ async function main() {
         ["frequent", "PROCESSING", "PAID"], ["frequent", "DELIVERED", "PAID"],
         ["frequent", "UNFULFILLED", "PAID"], ["pending", "UNFULFILLED", "PENDING"],
         ["pending", "CANCELLED", "FAILED"], ["access-check", "DELIVERED", "PAID"],
+        ["frequent", "DELIVERED", "PAID"], ["frequent", "PROCESSING", "PAID"],
       ];
       for (const [i, [customer, fulfillmentStatus, paymentStatus]] of samples.entries()) {
-        const product = products[i * 7];
+        const product = products[(i * 7) % products.length];
         const amount = product.priceInCents;
         const orderNumber = `DEMO-${String(i + 1).padStart(3, "0")}`;
         const order = await tx.order.upsert({ where: { orderNumber }, update: {}, create: {
@@ -114,12 +133,16 @@ async function main() {
           } });
         }
       }
+      await tx.auditLog.upsert({ where: { id: "commercial-demo-fixtures-v7" }, update: {}, create: {
+        id: "commercial-demo-fixtures-v7", action: "CATALOG_DEMO_FIXTURES_READY",
+      } });
       await tx.paymentReconciliation.upsert({ where: { paymentIntentId: "pi_demo_reconciliation" }, update: {}, create: {
         paymentIntentId: "pi_demo_reconciliation", eventId: "evt_demo_only", reason: "SYNTHETIC_AMOUNT_MISMATCH",
         expectedAmount: 1200, receivedAmount: 1000, currency: "usd",
       } });
     }, { timeout: 15000 });
     console.log(`Demo credentials (owner-only): ${path}`);
+    console.log(`Demo staff credentials (owner-only): ${staffPath}`);
   } finally { await prisma.$disconnect(); }
 }
 

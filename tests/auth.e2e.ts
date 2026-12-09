@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ context, baseURL }) => {
@@ -164,7 +166,7 @@ test("shows held stock as unavailable publicly and permits a staff stock adjustm
   await expect(page).toHaveURL(/\/admin\/products$/);
   const row = page.getByRole("row").filter({ hasText: "Fixture Reserved Item" });
   await expect(row.getByText("1 on hand · 1 reserved")).toBeVisible();
-  await row.getByRole("spinbutton").fill("2");
+  await row.getByRole("spinbutton", { name: "On hand for Fixture Reserved Item" }).fill("2");
   await row.getByRole("button", { name: "Update stock" }).click();
   await expect(row.getByText("2 on hand · 1 reserved")).toBeVisible();
   await page.goto("/products/fixture-reserved");
@@ -292,4 +294,153 @@ test("merchant dispatch and case acknowledgment expose only customer-safe histor
   await expect(page.getByRole("heading", { name: "Recorded shipment history" })).toBeVisible();
   await expect(page.getByText(/UPS · TEST-BROWSER-TRACK/)).toBeVisible();
   await expect(page.getByText("Private browser fixture note")).toHaveCount(0);
+});
+
+test("owner provisions a restricted staff account and revokes its browser", async ({ page, browser, baseURL }) => {
+  const email = `staff-${randomBytes(5).toString("hex")}@example.test`;
+  const temporary = randomBytes(20).toString("hex");
+  const replacement = randomBytes(20).toString("hex");
+  await page.goto("/admin/staff");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/staff$/);
+  const create = page.locator("details").filter({ has: page.locator("summary").getByText("Create staff account", { exact: true }) });
+  await create.locator("summary").click();
+  await create.getByLabel("Staff name").fill("Browser Analyst");
+  await create.getByLabel("Staff email").fill(email);
+  await create.getByLabel("Temporary password").fill(temporary);
+  await create.getByLabel("Your current password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await create.getByRole("button", { name: "Create staff account" }).click();
+  await expect(page.getByText("Staff change recorded.")).toBeVisible();
+
+  const restricted = await browser.newContext({ baseURL });
+  try {
+    const portal = await restricted.newPage();
+    const signIn = async (secret: string) => {
+      await portal.getByLabel("Administrator Email").fill(email);
+      await portal.getByLabel("Password").fill(secret);
+      await portal.getByRole("button", { name: "Sign in to Dashboard" }).click();
+    };
+    await portal.goto("/admin/login");
+    await signIn(temporary);
+    await expect(portal).toHaveURL(/\/admin\/staff\/security$/);
+    await portal.getByLabel("Current password").fill(temporary);
+    await portal.getByLabel("New password").fill(replacement);
+    await portal.getByRole("button", { name: "Change password and sign out" }).click();
+    await expect(portal).toHaveURL(/\/admin\/login$/);
+    await signIn(replacement);
+    await expect(portal).toHaveURL(/\/admin$/);
+    await expect(portal.getByRole("link", { name: "Customers", exact: true })).toHaveCount(0);
+    const forbidden = await portal.goto("/admin/customers");
+    expect(forbidden?.status()).toBe(404);
+    const manage = page.locator("li").filter({ hasText: "Browser Analyst" });
+    await manage.getByText("Manage Browser Analyst").click();
+    await manage.getByLabel("Action").selectOption("DISABLE");
+    await manage.getByLabel("Your current password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+    await manage.getByRole("button", { name: "Confirm staff change" }).click();
+    await expect(manage.getByText("Disabled", { exact: true })).toBeVisible();
+    await portal.goto("/admin");
+    await expect(portal).toHaveURL(/\/admin\/login/);
+  } finally { await restricted.close(); }
+});
+
+test("merchant analytics filters the captured ledger and exports date-filtered CSV", async ({ page }) => {
+  await page.goto("/admin/analytics");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/analytics$/);
+  await expect(page.getByRole("heading", { name: "Captured sales and refunds · minor units" })).toBeVisible();
+  await page.getByLabel("Period").selectOption("today");
+  await page.getByRole("button", { name: "Apply range" }).click();
+  await expect(page).toHaveURL(/period=today/);
+  const [response, download] = await Promise.all([
+    page.waitForResponse(r => r.url().includes("/api/admin/exports")),
+    page.waitForEvent("download", { timeout: 8000 }),
+    page.getByRole("link", { name: "Export Sales" }).click(),
+  ]);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(await readFile((await download.path())!, "utf8")).toContain('"gross_minor"');
+});
+
+test("owner previews, imports and finds a listing by SKU and low-stock threshold", async ({ page }) => {
+  await page.goto("/admin/products/import");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/products\/import$/);
+  await page.getByLabel("CSV file").setInputFiles({ name: "fixture.csv", mimeType: "text/csv", buffer: Buffer.from(
+    "sku,slug,title,description,price_minor,available_stock,category_slug,image_path,active\r\n" +
+    "STOCK-CSV,browser-import-stock,CSV stock fixture,Synthetic listing,1500,7,,/demo/kettle.webp,true\r\n",
+  ) });
+  await page.getByRole("button", { name: "Preview CSV" }).click();
+  await expect(page.getByRole("heading", { name: "Review 1 records" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm import" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 product records applied" })).toBeVisible();
+  await page.goto("/admin/products?q=STOCK-CSV");
+  const row = page.getByRole("row").filter({ hasText: "CSV stock fixture" });
+  await row.getByLabel("Low-stock threshold for CSV stock fixture").fill("8");
+  await row.getByRole("button", { name: "Save threshold" }).click();
+  await expect(row.getByText("Low Stock (7)")).toBeVisible();
+  await page.goto("/admin/products?q=STOCK-CSV&filter=low");
+  await expect(page.getByText("CSV stock fixture", { exact: true })).toBeVisible();
+  const [exported] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Export products" }).click(),
+  ]);
+  const csv = await readFile((await exported.path())!, "utf8");
+  expect(csv).toContain('"available_stock"');
+  expect(csv).toContain('"STOCK-CSV"');
+  await page.goto("/admin/inventory");
+  await expect(page.getByText("CSV product creation", { exact: true })).toBeVisible();
+});
+
+test("merchant customer directory captures order evidence and excludes guest matches", async ({ page }) => {
+  await page.goto("/admin/customers");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await page.getByLabel("Name or email").fill("order-owner@example.test");
+  await page.getByLabel("Segment").selectOption("returning");
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  const customer = page.getByRole("row").filter({ hasText: "order-owner@example.test" });
+  await expect(customer).toContainText("3 total · 2 captured");
+  await expect(customer).toContainText("USD 2400 / 0");
+  await customer.getByRole("link").click();
+  await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();
+  await expect(page.getByText("UNCLAIMED-LEGACY")).toHaveCount(0);
+  await expect(page.getByText("Private Fixture Address")).toHaveCount(0);
+  await page.getByRole("link", { name: "SHIP-BROWSER" }).click();
+  await expect(page.getByText("#SHIP-BROWSER")).toBeVisible();
+});
+
+test("owner changes public settings and reads redacted merchant activity on mobile", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/settings");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page.getByRole("navigation", { name: "Administration" })).toBeVisible();
+  await page.getByLabel("Store name", { exact: true }).fill("Browser Fixture Shop");
+  await page.getByLabel("Homepage headline").fill("Browser fixture headline");
+  await page.getByLabel("Store announcement").fill("<script>unsafe fixture</script>");
+  await page.getByRole("button", { name: "Save store settings" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Check the text" })).toBeVisible();
+  await page.getByLabel("Store announcement").fill("Synthetic browser fixture announcement");
+  await page.getByLabel("Reporting timezone offset from UTC in minutes").fill("330");
+  await page.getByRole("button", { name: "Save store settings" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Store settings saved." })).toBeVisible();
+  await page.getByRole("link", { name: "Activity", exact: true }).click();
+  await page.getByLabel("Category").selectOption("settings");
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "store settings updated" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Browser fixture headline" })).toBeVisible();
+  await expect(page.getByText("Synthetic browser fixture announcement")).toBeVisible();
+  expect(await page.locator("body").evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(errors).toEqual([]);
 });

@@ -139,3 +139,63 @@ Payment and refund evidence stays immutable. A separate case record and append-o
 ## Phase 6 maintenance
 
 `POST /api/internal/commerce/maintenance` requires a separate operator bearer token and creates a short database lease. A run processes up to three expired reservations and two eligible approved sandbox refunds. A failed or interrupted run can be reclaimed when its lease expires. Refund execution also holds its own retry lease and stops creating requests after the provider idempotency window approaches expiry. A refund with a known provider reference can still be checked. `GET` on the same authenticated endpoint reports stale heartbeats, pending refunds and unresolved cases. Logs contain reason codes and counts. Use a private scheduler and an independent heartbeat poller after approval.
+
+## Phase 7A merchant permissions
+
+Staff permissions come from the current database role, active state, password activation state and session version. Unknown or unassigned roles deny access. For existing Phase 6 administrators, the migration preserves their prior full authority under the Owner role. The migration preserves credentials, record IDs and audit history. Staff cookies issued before versioning require a fresh sign-in.
+
+| Staff role | Effective scope |
+| --- | --- |
+| Owner | All merchant permissions, including staff and store settings |
+| Manager | Catalog, stock, orders, fulfillment, returns, customers, coupons, reporting, exports and activity. Can request refunds. |
+| Catalog | Products, categories, stock, product/inventory exports and return stock disposition |
+| Fulfillment | Order and shipment operations, returns review |
+| Support | Orders, returns, customers and reconciliation read access |
+| Finance | Orders, reporting, financial exports, refund requests and independent approval, reconciliation review |
+| Analyst | Reporting and authorized aggregate exports |
+
+Owners re-enter their current password to provision, change roles, suspend, enable or revoke other staff accounts. Staff replace temporary passwords before gaining merchant access. The same transaction records the change and advances the session version. A staff member cannot suspend or demote their own account. The service checks owner status and protects the final active owner during concurrent changes. Refund and reconciliation still require distinct participants where provider funds or resolution are involved.
+
+Privileged TOTP enrollment and recovery remain a production release gate. This phase preserves bcrypt password authentication, rate limits, the existing signed cookie boundary and database-backed session revocation.
+
+## Phase 7B merchant reporting
+
+Analytics accepts preset periods or a validated inclusive custom date range of up to 90 days in UTC. Captured sales require both a paid order and a matching paid checkout ledger entry. The isolated commercial demo separately reports only sample orders and refunds. Confirmed refunds use the ledger confirmation date, so a reporting period may include refunds for earlier sales. Currency groups are independent and money is represented in integer minor units. Top products and category value use purchase-line snapshot prices. Category names are current catalog categories, and merchandise value is before discounts, shipping and refunds. Recorded delivery dates are used for delivery volume. Older delivered orders without a recorded date remain visible in order history.
+
+CSV exports require both the export permission and the data permission for each report. Exports are private, audited, limited to 1,000 records, and omit customer emails, addresses, and payment references. Text capable of starting a spreadsheet formula is escaped.
+
+### Catalog and inventory
+
+The merchant CSV importer accepts 1–100 UTF-8 rows up to 128 KiB. The template defines SKU, slug, title, description, integer minor-unit price, available stock, category slug, local image path and active flag. Creation rejects existing identifiers. Updates require an exact SKU and slug match. An optional available quantity in update mode must match the current stock. Reviewed rows are revalidated on confirmation inside the write transaction. Existing remote images and rows without a SKU should be reviewed before re-importing exports.
+
+The inventory ledger holds separate changes to available and reserved quantities. A reservation moves available units into reserved stock. Capture subtracts the reserved units and release returns them to availability. Staff adjustments compare the previous on-hand quantity and leave active holds intact. Return restocking and its movement commit together. The additive migration records one opening balance per existing product using the actual available and reserved balances at migration time. Earlier movement history remains unknown.
+
+### Merchant customer support
+
+The customer directory uses the customer ID on each order, never the order email, to associate purchases. The directory does not select passwords, private addresses, sessions or recovery tokens. Captured totals require matching durable payment evidence in regular environments. The local demo uses only synthetic orders and refunds. Confirmed refunds are grouped by the corresponding capture currency. New customers registered in the last 30 days, returning customers have at least two captured orders, frequent purchasers have at least five, and the recent-return segment uses requests from the last 90 days. Staff can direct customers to the existing recovery page or open orders under their own merchant permissions.
+
+### Merchant staff permissions
+
+| Role | Merchant access |
+| --- | --- |
+| Owner | All merchant permissions, including staff and store settings. |
+| Manager | Catalog, inventory, orders, fulfillment, returns, refund requests, reconciliation review, customers, analytics, exports, activity, categories and coupons. |
+| Catalog | Catalog, categories, inventory, inspection history and approved return restocking, plus catalog and inventory exports. |
+| Fulfillment | Orders, shipment updates, and return operations. |
+| Support | Orders, customer directory, return operations and reconciliation review. |
+| Finance | Orders, refunds, reconciliation, analytics and eligible exports. Refund requests and approvals require separate actors on the same refund. |
+| Analyst | Analytics and sales exports. |
+
+Each role can open Overview. The server resolves the current stored session version, role and account status. Owner-only staff administration requires the owner's current password. Newly provisioned staff rotate their temporary password at first login. Owners can revoke active sessions. Customer and staff recovery stay separate. Privileged MFA enrollment, enforcement and recovery codes require a separate release checkpoint.
+
+### Store settings and activity
+
+Merchant settings use a singleton row. Without that row, the existing environment branding and default inventory threshold of five apply. A per-product threshold overrides the store default. Branding, announcements and public policies render as plain text. The settings form stores notification preference, while order email delivery remains unconfigured. Checkout continues to use USD and support US shipping addresses.
+
+Reporting dates and date-filtered exports use a single configured UTC offset. The offset is fixed year-round in 15-minute increments and does not follow daylight saving automatically. SQLite normalizes both legacy text timestamps and integer timestamps to the configured day. PostgreSQL persists UTC timestamps and applies the offset at query time. Staging starts PostgreSQL with a UTC session default. Configure production PostgreSQL to store UTC timestamps before importing records.
+
+Merchant activity reads an allowlisted view of the audit table and the historical return and reconciliation event tables. It displays timestamps, action and staff and target IDs. It omits notes, arbitrary JSON, IP addresses, credential material and account email addresses. Only roles with audit access can open the page.
+
+### Phase 7 local recovery
+
+Stop the affected SHOP launcher before changing either SQLite database. Back up each local database to a private directory using the SQLite backup API and verify integrity and foreign keys before applying migrations. Run `npm run db:upgrade` and `npm run db:check` for development. The demo launcher applies the same commerce changes before building. Backups of the two local databases from immediately before the ledger and merchant settings migrations are in `~/.local/share/shop-demo/backups/phase7-before-ledger-and-settings`. The original records and values matched their backups immediately after migration. To roll back, select the matching code checkpoint and keep the newer database as a separate protected recovery copy before restoring a verified backup. Restore only with owner approval after accounting for writes made after the backup. Never use schema reset as a rollback.
