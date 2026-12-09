@@ -3,10 +3,15 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: "/"
-    target-branch: feature/phase5d-dependency-security
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Reserve Prisma major version updates for a reviewed migration PR.
+    ignore:
+      - dependency-name: prisma
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
     groups:
       framework:
         patterns: ["next", "eslint-config-next", "react", "react-dom", "@types/react*"]
@@ -19,7 +24,6 @@ updates:
         update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: "/"
-    target-branch: feature/phase5d-dependency-security
     schedule:
       interval: monthly
     open-pull-requests-limit: 3

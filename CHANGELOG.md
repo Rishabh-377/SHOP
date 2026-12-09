@@ -81,3 +81,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Added a protected customer directory and actual purchase segments without linking old guest orders by email.
 - Added public branding and policy settings, reporting offsets, redacted merchant activity, image host restrictions and extended synthetic orders. Fixed native browser registration and login while preserving server-side redirect validation.
 - Applied additive local SQLite migrations after verified protected backups. See [Phase 7 verification](TASKS.md#phase-7-verification) for results and release gates.
+
+### Phase 7.1 dependency maintenance · 2026-12-09
+
+- Moved Dependabot version updates to the default branch and added routine major-version exclusions for the Prisma CLI and client.
+- Updated the Node LTS security pin and engine minimum to 24.24.0. Preserved the resolved npm dependencies.
+- Documented the verified dependency inventory, Prisma 7 migration plan and repository safeguards. [Phase 7.1 verification](TASKS.md#phase-71-dependency-maintenance)
