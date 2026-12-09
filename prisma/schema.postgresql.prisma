@@ -114,6 +114,7 @@ model Coupon {
 }
 
 model Order {
+  fulfillmentEvents FulfillmentEvent[]
   returns ReturnRequest[]
   deliveredAt DateTime? @map("delivered_at")
   refunds Refund[]
@@ -424,4 +425,57 @@ model ReturnRestock {
   item ReturnItem @relation(fields: [returnItemId], references: [id], onDelete: Restrict)
 
   @@map("return_restocks")
+}
+
+model FulfillmentEvent {
+  id          String   @id @default(cuid())
+  orderId     String   @map("order_id")
+  actorId     String   @map("actor_id")
+  previous    String
+  status      String
+  carrier     String?
+  tracking    String?
+  privateNote String?  @map("private_note")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@map("fulfillment_events")
+}
+
+model ReconciliationReview {
+  key        String   @id
+  kind       String
+  evidenceId String   @map("evidence_id")
+  status     String
+  assigneeId String?  @map("assignee_id")
+  proposedBy String?  @map("proposed_by")
+  resolvedBy String?  @map("resolved_by")
+  reason     String?
+  evidence   String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  resolvedAt DateTime? @map("resolved_at")
+
+  events ReconciliationReviewEvent[]
+
+  @@unique([kind, evidenceId])
+  @@index([status, updatedAt])
+  @@map("reconciliation_reviews")
+}
+
+model ReconciliationReviewEvent {
+  id        String   @id @default(cuid())
+  reviewKey String   @map("review_key")
+  actorId   String   @map("actor_id")
+  previous  String
+  status    String
+  note      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  review ReconciliationReview @relation(fields: [reviewKey], references: [key], onDelete: Restrict)
+
+  @@index([reviewKey, createdAt])
+  @@map("reconciliation_review_events")
 }

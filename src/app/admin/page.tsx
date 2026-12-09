@@ -14,7 +14,7 @@ export default async function AdminDashboardPage() {
   const [paid, orders, products, customers, pending, low, empty, recent, activity] = await Promise.all([
     financialSummary(),
     prisma.order.count(), prisma.product.count(), prisma.user.count({ where: { role: "CUSTOMER" } }),
-    prisma.order.count({ where: { paymentStatus: "PAID", fulfillmentStatus: { in: ["UNFULFILLED", "PROCESSING"] } } }),
+    prisma.order.count({ where: { paymentStatus: "PAID", fulfillmentStatus: { in: ["UNFULFILLED", "PROCESSING", "READY_TO_SHIP"] } } }),
     prisma.product.count({ where: { isActive: true, inventoryCount: { gt: 0, lte: 5 } } }),
     prisma.product.count({ where: { isActive: true, inventoryCount: 0 } }),
     prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" },

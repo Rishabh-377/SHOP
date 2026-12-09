@@ -129,3 +129,9 @@ App-initiated Stripe refunds require explicit sandbox opt-in. Execution reads th
 A return contains order-item claims and an append-only decision history. Purchase ownership is checked inside the transaction as well as at the request boundary. Requested, approved, received and resolved cases consume the claimed quantities. A rejected request releases its claim. The return window is configurable and the form makes merchant review explicit. For old delivered orders without a recorded delivery date the window starts at the recorded order date.
 
 Staff separately record receipt, item inspection, and resellable inventory disposition. Restocking increments available inventory and preserves reservations. One unique adjustment per return item records the received quantity, approving actor and reason in the same transaction as the stock increment. Return submission and refund processing never change inventory.
+
+## Phase 6 fulfillment and reconciliation
+
+Order transitions take the same per-order lock as refunds and returns. A shipment requires preparation, verified payment evidence, and explicit carrier and tracking details. Unresolved financial exceptions, pending refund commitments and full refunds block shipment. Delivery records the time of the observation and starts the return window. Customer views select shipment events without private staff notes.
+
+Payment and refund evidence stays immutable. A separate case record and append-only review history track acknowledgment, investigation, escalation, approval and resolution. Approval and resolution require current provider evidence matching an already-consistent local ledger. A second administrator must confirm the same evidence. Case review cannot mark a payment paid or edit refunds, order totals, stock or coupon usage.

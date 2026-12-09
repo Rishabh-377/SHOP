@@ -27,8 +27,20 @@ export async function paymentEvidence(tx: Prisma.TransactionClient, order: {
   if (process.env.SHOP_DISABLE_PAYMENTS === "1" || !order.paymentIntentId) return null;
   const evidence = await tx.checkoutAttempt.findUnique({ where: { paymentIntentId: order.paymentIntentId } });
   if (!evidence || evidence.status !== "PAID" || evidence.totalAmount !== order.totalAmount) return null;
-  if (await tx.paymentReconciliation.findUnique({ where: { paymentIntentId: order.paymentIntentId } })) return null;
+  const paymentCase = await tx.paymentReconciliation.findUnique({ where: { paymentIntentId: order.paymentIntentId } });
+  if (paymentCase && (await tx.reconciliationReview.findUnique({
+    where: { kind_evidenceId: { kind: "PAYMENT", evidenceId: paymentCase.paymentIntentId } },
+    select: { status: true },
+  }))?.status !== "RESOLVED") return null;
   return { currency: evidence.currency, synthetic: false };
+}
+
+export async function hasUnresolvedRefundException(tx: Prisma.TransactionClient, orderId: string) {
+  return (await tx.$queryRaw<Array<{ found: number }>>`
+    SELECT 1 AS found FROM refund_exceptions e
+    WHERE e.order_id = ${orderId} AND NOT EXISTS (
+      SELECT 1 FROM reconciliation_reviews r WHERE r.kind = 'REFUND' AND r.evidence_id = e.key AND r.status = 'RESOLVED'
+    ) LIMIT 1`).length > 0;
 }
 
 export async function committedAmount(tx: Prisma.TransactionClient, orderId: string) {
@@ -49,7 +61,7 @@ export async function requestRefund(input: { orderId: string; actor: string; amo
       prior.amount === input.amount && prior.reason === input.reason ? prior : null;
     const order = await tx.order.findUniqueOrThrow({ where: { id: input.orderId } });
     const evidence = await paymentEvidence(tx, order);
-    if (!evidence || await tx.refundException.findFirst({ where: { orderId: order.id }, select: { key: true } }) ||
+    if (!evidence || await hasUnresolvedRefundException(tx, order.id) ||
         await committedAmount(tx, order.id) + input.amount > order.totalAmount) return null;
     const refund = await tx.refund.create({ data: { orderId: order.id, paymentIntentId: order.paymentIntentId,
       requestKey: input.key, amount: input.amount, currency: evidence.currency, reason: input.reason,
@@ -67,7 +79,7 @@ export async function approveRefund(id: string, actor: string) {
     const demo = refund.source === "DEMO" && syntheticCommerce();
     if (!demo && (refund.source !== "SHOP" || refund.requestedBy === actor || syntheticCommerce())) return null;
     if (!await paymentEvidence(tx, refund.order) ||
-        await tx.refundException.findFirst({ where: { orderId: refund.orderId }, select: { key: true } })) return null;
+        await hasUnresolvedRefundException(tx, refund.orderId)) return null;
     const now = new Date();
     const result = await tx.refund.updateMany({ where: { id, status: "REQUESTED" }, data: {
       approvedBy: actor, approvedAt: now, status: demo ? "SUCCEEDED" : "PENDING", confirmedAt: demo ? now : null,
@@ -139,7 +151,7 @@ export async function claimRefundExecution(id: string, now: Date) {
     const refund = await tx.refund.findUnique({ where: { id } });
     if (!refund || refund.source !== "SHOP" || refund.status !== "PENDING" ||
         !refund.approvedBy || !refund.paymentIntentId || !await lockOrder(tx, refund.orderId)) return null;
-    if (await tx.refundException.findFirst({ where: { orderId: refund.orderId }, select: { key: true } })) return null;
+    if (await hasUnresolvedRefundException(tx, refund.orderId)) return null;
     const result = await tx.refund.updateMany({ where: { id, status: "PENDING", OR: [{ retryAfter: null }, { retryAfter: { lte: now } }] },
       data: { firstAttemptAt: refund.firstAttemptAt ?? now, retryAfter: new Date(now.getTime() + 120_000) } });
     return result.count === 1 ? tx.refund.findUnique({ where: { id } }) : null;

@@ -331,7 +331,7 @@ Working branch: `feature/phase6-commerce-operations` from verified Phase 5F `b33
 
 - [x] 6A: refund ledger, guarded approval, provider reconciliation and financial summaries. Five isolated SQLite scenarios and all 45 PostgreSQL integration tests passed. Stripe approval is sandbox-only and disabled by default.
 - [x] 6B: item-level customer and guest returns, protected merchant review and separate inventory disposition. Eight commerce SQLite scenarios and 48 PostgreSQL integration tests passed, including concurrent approval and restocking.
-- [ ] 6C: shipment history, merchant queues, and reconciliation case review.
+- [x] 6C: guarded fulfillment, manual tracking and private staff notes, bounded merchant queues, and independent review of immutable reconciliation cases. Verified 38 targeted SQLite tests and 50 PostgreSQL integration tests.
 - [ ] 6D: bounded operational recovery, actual resource measurements, browser and database verification, and GitHub checkpoint.
 - Existing Stripe handler verifies signed events and only processes PaymentIntent lifecycle events. Orders hold immutable totals and paid stock capture. The previous schema has no refund, return, or shipment history.
 - Production remains on hold. No rotated Stripe credential evidence was supplied for this phase.

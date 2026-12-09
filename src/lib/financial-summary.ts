@@ -19,7 +19,14 @@ export async function financialSummary() {
       await tx.checkoutAttempt.count({ where: { status: "OPEN", failedAt: null } });
     const failed = sample ? await tx.order.count({ where: { orderNumber: { startsWith: "DEMO-" }, paymentStatus: "FAILED" } }) :
       await tx.checkoutAttempt.count({ where: { status: "OPEN", failedAt: { not: null } } });
-    const exceptions = await tx.paymentReconciliation.count() + await tx.refundException.count();
+    const totalsByCase = await tx.$queryRaw<Array<{ count: bigint }>>`
+      SELECT COUNT(*) AS count FROM (
+        SELECT 'PAYMENT' AS kind, payment_intent_id AS evidence_id FROM payment_reconciliations
+        UNION ALL SELECT 'REFUND', key FROM refund_exceptions
+      ) evidence WHERE NOT EXISTS (
+        SELECT 1 FROM reconciliation_reviews r WHERE r.kind = evidence.kind AND r.evidence_id = evidence.evidence_id AND r.status = 'RESOLVED'
+      )`;
+    const exceptions = Number(totalsByCase[0]?.count ?? 0);
     const currencies = new Set([...captures, ...refunds].map(({ currency }) => currency));
     const totals = [...currencies].sort().map(currency => {
       const gross = BigInt(captures.find(entry => entry.currency === currency)?.amount ?? 0);

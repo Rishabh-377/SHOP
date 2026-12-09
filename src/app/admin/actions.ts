@@ -14,7 +14,8 @@ import { headers } from "next/headers";
 import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
 import { AdminLoginSchema, CreateProductSchema, UpdateProductSchema } from "@/lib/validation";
 import { attachExpiredCheckoutIntent, cleanExpiredReservations } from "@/lib/reservation-cleanup";
-import { FulfillmentStatus, PaymentStatus } from "@/types/enums";
+import type { FulfillmentStatus } from "@/types/enums";
+import { recordFulfillment } from "@/lib/fulfillment";
 
 const invalidAdminCredentials = { error: "Invalid email or administrative password." };
 // Give unknown identities the same bcrypt work factor as provisioned administrators.
@@ -80,59 +81,24 @@ export async function logoutAdmin() {
 /**
  * Toggle/Update Order Fulfillment Status with Audit Logging
  */
-export async function updateOrderFulfillmentStatus(
-  orderId: string,
-  newStatus: FulfillmentStatus
-) {
+export async function updateOrderFulfillmentStatus(orderId: string, newStatus: FulfillmentStatus,
+  shipment?: { carrier: string; tracking: string; note: string }) {
   const admin = await getCurrentAdmin();
-  if (!admin) {
-    return { error: "Unauthorized: Administrator privileges required" };
-  }
-
+  if (!admin) return { error: "Administrator access is required." };
+  if (typeof orderId !== "string" || orderId.length > 128 ||
+      (shipment && (typeof shipment.carrier !== "string" || typeof shipment.tracking !== "string" ||
+        typeof shipment.note !== "string"))) return { error: "Invalid fulfillment details." };
   try {
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-    });
-
-    if (!order) {
-      return { error: "Order not found" };
+    if (!await recordFulfillment({ orderId, actor: admin.userId, status: newStatus, carrier: shipment?.carrier, tracking: shipment?.tracking, note: shipment?.note })) {
+      return { error: "This change is unavailable. Review payment, refund and shipment details." };
     }
-
-    if (newStatus === order.fulfillmentStatus && Object.values(FulfillmentStatus).includes(newStatus)) {
-      return { success: true, status: newStatus };
-    }
-
-    const canCancel = (order.fulfillmentStatus === "UNFULFILLED" || order.fulfillmentStatus === "PROCESSING") &&
-      (order.paymentStatus === "FAILED" || order.paymentStatus === "REFUNDED");
-    const canAdvance = order.paymentStatus === "PAID" && (
-      (order.fulfillmentStatus === "UNFULFILLED" && newStatus === "PROCESSING") ||
-      (order.fulfillmentStatus === "PROCESSING" && newStatus === "SHIPPED") ||
-      (order.fulfillmentStatus === "SHIPPED" && newStatus === "DELIVERED")
-    );
-    if (!(canAdvance || (canCancel && newStatus === "CANCELLED"))) {
-      return { error: "This fulfillment transition is not allowed." };
-    }
-
-    const updated = await prisma.order.updateMany({
-      where: { id: orderId, fulfillmentStatus: order.fulfillmentStatus, paymentStatus: order.paymentStatus },
-      data: { fulfillmentStatus: newStatus },
-    });
-    if (!updated.count) return { error: "The order changed. Reload and try again." };
-
-    await logAuditEvent({
-      userId: admin.userId,
-      userEmail: admin.email,
-      action: "ORDER_FULFILLMENT_UPDATED",
-      targetId: orderId,
-      details: { previousStatus: order.fulfillmentStatus, newStatus },
-    });
-
     revalidatePath("/admin/orders");
     revalidatePath("/admin");
+    revalidatePath("/orders/[id]", "page");
     return { success: true, status: newStatus };
-  } catch (error: any) {
-    logger.error("Failed to update order fulfillment", { orderId }, error);
-    return { error: "Failed to update order fulfillment status" };
+  } catch {
+    logger.error("fulfillment_transition_failed");
+    return { error: "Unable to update order fulfillment." };
   }
 }
 

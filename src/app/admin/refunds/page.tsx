@@ -3,7 +3,7 @@ import { IdentityForm } from "@/components/IdentityForm";
 import { requireAdminPage } from "@/lib/auth";
 import { financialSummary } from "@/lib/financial-summary";
 import { prisma } from "@/lib/prisma";
-import { committedAmount, paymentEvidence, refundReasons, syntheticCommerce } from "@/lib/refunds";
+import { committedAmount, hasUnresolvedRefundException, paymentEvidence, refundReasons, syntheticCommerce } from "@/lib/refunds";
 import { refundExecutionEnabled } from "@/lib/stripe-refunds";
 import { confirmRefund, submitRefund } from "./actions";
 
@@ -21,7 +21,7 @@ export default async function RefundsPage({ searchParams }: {
   ]);
   const balance = filter ? await prisma.$transaction(async tx => {
     const selected = await tx.order.findUnique({ where: { id: filter } });
-    if (!selected || await tx.refundException.findFirst({ where: { orderId: filter }, select: { key: true } })) return null;
+    if (!selected || await hasUnresolvedRefundException(tx, filter)) return null;
     const evidence = await paymentEvidence(tx, selected);
     return evidence ? { amount: selected.totalAmount - await committedAmount(tx, filter), currency: evidence.currency } : null;
   }, { isolationLevel: "Serializable" }) : null;

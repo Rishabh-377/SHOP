@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
     updateProduct: vi.fn(),
     findOrder: vi.fn(),
     updateOrder: vi.fn(),
+    findAttempt: vi.fn(),
     redirect: vi.fn((path: string) => { throw new Error(`redirect:${path}`); }),
   };
 });
@@ -35,6 +36,13 @@ vi.mock("./shared-rate-limit", () => ({ takeLimit: async () => true, trustedClie
 vi.mock("./audit", () => ({ logAuditEvent: vi.fn() }));
 vi.mock("./prisma", () => ({
   prisma: {
+    $transaction: (fn: (tx: unknown) => unknown) => fn({
+      $executeRaw: async () => 1, $queryRaw: async () => [],
+      user: { findFirst: mocks.findUser }, order: { findUniqueOrThrow: mocks.findOrder, update: mocks.updateOrder },
+      refund: { aggregate: async () => ({ _sum: { amount: null } }), findFirst: async () => null },
+      checkoutAttempt: { findUnique: mocks.findAttempt }, paymentReconciliation: { findUnique: async () => null },
+      fulfillmentEvent: { create: vi.fn() }, auditLog: { create: vi.fn() },
+    }),
     user: { findUnique: mocks.findUser },
     product: { findUnique: mocks.findProduct, update: mocks.updateProduct },
     order: { findUnique: mocks.findOrder, updateMany: mocks.updateOrder },
@@ -193,7 +201,7 @@ describe("fulfillment action authorization", () => {
 
   it("rejects skipping a step and cancellation of a paid order", async () => {
     await activateAdminSession();
-    mocks.findOrder.mockResolvedValue({ paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
+    mocks.findOrder.mockResolvedValue({ id: "fixture-order", paymentIntentId: "pi_fixture", totalAmount: 1200, paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
     await expect(updateOrderFulfillmentStatus("fixture-order", "SHIPPED")).resolves.toHaveProperty("error");
     await expect(updateOrderFulfillmentStatus("fixture-order", "CANCELLED")).resolves.toHaveProperty("error");
     expect(mocks.updateOrder).not.toHaveBeenCalled();
@@ -201,12 +209,13 @@ describe("fulfillment action authorization", () => {
 
   it("lets staff advance paid fulfillment with a guarded write", async () => {
     await activateAdminSession();
-    mocks.findOrder.mockResolvedValue({ paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
+    mocks.findOrder.mockResolvedValue({ id: "fixture-order", paymentIntentId: "pi_fixture", totalAmount: 1200, paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
+    mocks.findAttempt.mockResolvedValue({ totalAmount: 1200, currency: "usd", status: "PAID" });
     mocks.updateOrder.mockResolvedValue({ count: 1 });
     await expect(updateOrderFulfillmentStatus("fixture-order", "PROCESSING"))
       .resolves.toEqual({ success: true, status: "PROCESSING" });
     expect(mocks.updateOrder).toHaveBeenCalledWith({
-      where: { id: "fixture-order", paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" },
+      where: { id: "fixture-order" },
       data: { fulfillmentStatus: "PROCESSING" },
     });
   });

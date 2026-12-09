@@ -40,6 +40,7 @@ export function AdminSidebar() {
     },
     { name: "Returns", href: "/admin/returns", icon: Package, current: pathname === "/admin/returns" },
     { name: "Refunds", href: "/admin/refunds", icon: ShoppingBag, current: pathname === "/admin/refunds" },
+    { name: "Reconciliation", href: "/admin/reconciliation", icon: ShieldCheck, current: pathname === "/admin/reconciliation" },
     { name: "Categories", href: "/admin/categories", icon: FolderTree, current: pathname.startsWith("/admin/categories") },
     {
       name: "Customers",

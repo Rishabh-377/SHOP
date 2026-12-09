@@ -45,7 +45,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
       title: "Processing & Packaging",
       date: null,
       status:
-        order.fulfillmentStatus === "PROCESSING"
+        ["PROCESSING", "READY_TO_SHIP"].includes(order.fulfillmentStatus)
           ? "current"
           : order.fulfillmentStatus === "SHIPPED" || order.fulfillmentStatus === "DELIVERED"
           ? "complete"
@@ -139,7 +139,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
           {order.trackingNumber && (
             <div className="mt-4 rounded-xl bg-slate-50 border border-slate-200/60 p-4 text-xs flex items-center justify-between">
               <div>
-                <span className="font-semibold text-slate-700">Carrier:</span> {order.trackingCarrier || "Standard Postal"}
+                <span className="font-semibold text-slate-700">Carrier:</span> {order.trackingCarrier || "Carrier not recorded"}
                 <span className="ml-4 font-semibold text-slate-700">Tracking #:</span> <span className="font-mono text-slate-900">{order.trackingNumber}</span>
               </div>
             </div>
@@ -204,6 +204,18 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
             </div>
           </div>
         </div>
+        {!!order.fulfillmentEvents.length && <section className="rounded-2xl border bg-white p-5">
+          <h2 className="text-lg font-semibold">Recorded shipment history</h2>
+          <ul>{order.fulfillmentEvents.map(event => <li key={event.id}>
+            {event.status.toLowerCase().replaceAll("_", " ")} · {event.createdAt.toLocaleDateString("en-US")}
+          </li>)}</ul>
+        </section>}
+        {!!order.refunds.length && <section className="rounded-2xl border bg-white p-5">
+          <h2 className="text-lg font-semibold">Refund status</h2>
+          <ul>{order.refunds.map(refund => <li key={refund.id}>
+            {refund.source === "DEMO" && "Synthetic · "}{refund.amount} {refund.currency.toUpperCase()} minor units · {refund.status === "SUCCEEDED" ? "confirmed" : "pending confirmation"}
+          </li>)}</ul>
+        </section>}
         <OrderReturns reference={id} order={order} />
       </div>
     </div>

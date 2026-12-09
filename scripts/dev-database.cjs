@@ -85,6 +85,8 @@ const commerceMigrations = [
     "refunds_request_key_key", "refunds_order_id_status_idx", "refunds_source_status_retry_after_idx"]],
   ["returns_sqlite.sql", ["return_requests", "return_items", "return_events", "return_restocks",
     "return_requests_request_key_key", "return_items_return_id_order_item_id_key"], "delivered_at"],
+  ["fulfillment_sqlite.sql", ["fulfillment_events", "reconciliation_reviews", "reconciliation_review_events",
+    "reconciliation_reviews_kind_evidence_id_key"]],
 ];
 
 function commerceState(db, names, orderColumn) {

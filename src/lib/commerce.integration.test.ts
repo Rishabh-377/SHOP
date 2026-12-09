@@ -219,3 +219,52 @@ it("keeps damaged items out of available stock after inspection", async () => {
   expect(await restockReturnItem({ id, itemId: row.id, actor: admin, reason: "Invalid stock disposition" })).toBe(false);
   expect(await independent.product.findUnique({ where: { id: product.id } })).toMatchObject({ inventoryCount: 5, reservedCount: 2 });
 });
+
+it("records a guarded shipment and blocks conflicting or exceptional changes", async () => {
+  const { recordFulfillment } = await import("./fulfillment");
+  const { order } = await orderFixture();
+  const move = (status: Parameters<typeof recordFulfillment>[0]["status"], actor = admin) =>
+    recordFulfillment({ orderId: order.id, actor, status, carrier: "UPS", tracking: "TEST1234", note: "Private dispatch fixture" });
+  expect(await move("PROCESSING", customer)).toBe(false);
+  expect(await move("SHIPPED")).toBe(false);
+  expect(await move("PROCESSING")).toBe(true);
+  expect(await move("READY_TO_SHIP")).toBe(true);
+  const results = await Promise.allSettled([move("SHIPPED"), move("SHIPPED", reviewer)]);
+  expect(results.some(result => result.status === "fulfilled" && result.value)).toBe(true);
+  expect(await independent.fulfillmentEvent.count({ where: { orderId: order.id, status: "SHIPPED" } })).toBe(1);
+  expect(await independent.order.findUnique({ where: { id: order.id } })).toMatchObject({
+    paymentStatus: "PAID", trackingNumber: "TEST1234", trackingCarrier: "UPS",
+  });
+  expect(await move("DELIVERED")).toBe(true);
+  expect(await independent.order.findUnique({ where: { id: order.id } })).toHaveProperty("deliveredAt", expect.any(Date));
+  const unpaid = await orderFixture();
+  await fixture.client.order.update({ where: { id: unpaid.order.id }, data: { paymentStatus: "PENDING" } });
+  expect(await recordFulfillment({ orderId: unpaid.order.id, actor: admin, status: "PROCESSING" })).toBe(false);
+  const exceptional = await orderFixture();
+  await fixture.client.paymentReconciliation.create({ data: { paymentIntentId: exceptional.intent.id, eventId: "fixture",
+    reason: "AMOUNT_MISMATCH", currency: "usd", receivedAmount: 200 } });
+  expect(await recordFulfillment({ orderId: exceptional.order.id, actor: admin, status: "PROCESSING" })).toBe(false);
+});
+
+it("acknowledges immutable evidence without marking funds corrected and requires independent review", async () => {
+  const { reviewReconciliation } = await import("./reconciliation-review");
+  const { order, intent } = await orderFixture();
+  const attempt = await fixture.client.checkoutAttempt.findUniqueOrThrow({ where: { paymentIntentId: intent.id } });
+  const original = await fixture.client.paymentReconciliation.create({ data: { paymentIntentId: intent.id,
+    attemptId: attempt.id, eventId: "evidence_fixture", reason: "AMOUNT_MISMATCH", currency: "usd", receivedAmount: 200 } });
+  const decide = (decision: Parameters<typeof reviewReconciliation>[0]["decision"], actor = admin) => reviewReconciliation({
+    actor, kind: "PAYMENT", evidenceId: intent.id, decision, note: "Synthetic provider review",
+  });
+  expect(await decide("ACKNOWLEDGED", customer)).toBe(false);
+  expect(await decide("RESOLVED")).toBe(false);
+  expect(await decide("ACKNOWLEDGED")).toBe(true);
+  expect(await decide("INVESTIGATING")).toBe(true);
+  fixture.provider.paymentIntents.retrieve.mockResolvedValueOnce({ ...intent, amount_received: 200 });
+  expect(await decide("APPROVED")).toBe(false);
+  fixture.provider.paymentIntents.retrieve.mockResolvedValue({ ...intent, metadata: { checkoutAttemptId: attempt.id } });
+  expect(await decide("APPROVED")).toBe(true);
+  expect(await decide("RESOLVED")).toBe(false);
+  expect(await decide("RESOLVED", reviewer)).toBe(true);
+  expect(await independent.order.findUnique({ where: { id: order.id } })).toMatchObject({ totalAmount: order.totalAmount });
+  expect(await independent.paymentReconciliation.findUnique({ where: { paymentIntentId: intent.id } })).toEqual(original);
+});

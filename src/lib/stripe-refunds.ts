@@ -1,7 +1,7 @@
 import type Stripe from "stripe";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
-import { claimRefundExecution, markRefundException, reconcileRefund, verifiedCharge } from "./refunds";
+import { claimRefundExecution, hasUnresolvedRefundException, markRefundException, reconcileRefund, verifiedCharge } from "./refunds";
 import { stripe } from "./stripe";
 
 const readOptions = { timeout: 7000, maxNetworkRetries: 0 };
@@ -53,7 +53,7 @@ export async function executeRefund(id: string, now = new Date()) {
       if (existing.has_more || now.getTime() - refund.firstAttemptAt.getTime() >= retryWindow) {
         return await markRefundException(refund, "REFUND_RETRY_REQUIRES_REVIEW");
       }
-      if (await prisma.refundException.findFirst({ where: { orderId: order.id }, select: { key: true } })) return;
+      if (await hasUnresolvedRefundException(prisma, order.id)) return;
       current = await stripe.refunds.create({ charge: charge.id, amount: refund.amount, metadata: { shopRefundId: refund.id } },
         { ...readOptions, idempotencyKey: `shop-refund-${refund.id}` });
     }
