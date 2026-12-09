@@ -1,244 +1,75 @@
-import { requireAdminPage } from "@/lib/auth";
 import Link from "next/link";
+import { ArrowUpRight, Boxes, CircleDollarSign, PackageCheck, ShoppingBag, Users } from "lucide-react";
+import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { storeBrand } from "@/lib/store-brand";
 import { formatPrice } from "@/lib/utils";
 import { CreateProductModal } from "@/components/admin/CreateProductModal";
-import {
-  DollarSign,
-  ShoppingBag,
-  Package,
-  Truck,
-  ArrowRight,
-  TrendingUp,
-  ShieldAlert,
-  Clock,
-} from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
   await requireAdminPage("/admin");
-  const [orders, products, recentAuditLogs] = await Promise.all([
-    prisma.order.findMany({
-      orderBy: { createdAt: "desc" },
-      include: { items: { include: { product: true } } },
-    }),
-    prisma.product.findMany({
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.auditLog.findMany({
-      take: 5,
-      orderBy: { createdAt: "desc" },
-    }),
+  const [paid, orders, products, customers, pending, low, empty, recent, activity] = await Promise.all([
+    prisma.order.aggregate({ _sum: { totalAmount: true }, where: { paymentStatus: "PAID",
+      fulfillmentStatus: { not: "CANCELLED" }, ...(storeBrand.demo ? { orderNumber: { startsWith: "DEMO-" } } : {
+        paymentIntentId: { startsWith: "pi_" },
+      }) } }),
+    prisma.order.count(), prisma.product.count(), prisma.user.count({ where: { role: "CUSTOMER" } }),
+    prisma.order.count({ where: { paymentStatus: "PAID", fulfillmentStatus: { in: ["UNFULFILLED", "PROCESSING"] } } }),
+    prisma.product.count({ where: { isActive: true, inventoryCount: { gt: 0, lte: 5 } } }),
+    prisma.product.count({ where: { isActive: true, inventoryCount: 0 } }),
+    prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" },
+      select: { orderNumber: true, totalAmount: true, paymentStatus: true, fulfillmentStatus: true } }),
+    prisma.auditLog.findMany({ take: 5, orderBy: { createdAt: "desc" }, select: { id: true, action: true, createdAt: true } }),
   ]);
+  const metrics = [
+    [storeBrand.demo ? "Sample paid order value" : "Recorded paid order value", formatPrice(paid._sum.totalAmount ?? 0), CircleDollarSign],
+    ["Orders", orders, ShoppingBag], ["Products", products, Boxes], ["Customers", customers, Users],
+  ] as const;
 
-  const paidOrders = orders.filter((o) => o.paymentStatus === "PAID");
-  const totalRevenue = paidOrders.reduce((sum, o) => sum + o.totalAmount, 0);
-  const pendingFulfillmentCount = orders.filter(
-    (o) => o.fulfillmentStatus === "UNFULFILLED"
-  ).length;
-
-  const lowStockCount = products.filter(
-    (p) => p.isActive && p.inventoryCount <= 5
-  ).length;
-
-  return (
-    <div className="p-6 sm:p-10 space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-            Executive Dashboard
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Store performance metrics, operational health, and administrative audit trails.
-          </p>
-        </div>
-        <CreateProductModal />
-      </div>
-
-      {/* Metrics Grid */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Total Settled Revenue */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Settled Revenue
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <DollarSign className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {formatPrice(totalRevenue)}
-            </span>
-            <span className="inline-flex items-center text-xs font-semibold text-emerald-600">
-              <TrendingUp className="w-3.5 h-3.5 mr-1" />
-              Verified
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            From {paidOrders.length} confirmed transaction(s)
-          </p>
-        </div>
-
-        {/* Total Orders */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Order Volume
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <ShoppingBag className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {orders.length}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            {paidOrders.length} paid, {orders.length - paidOrders.length} pending/failed
-          </p>
-        </div>
-
-        {/* Pending Fulfillment */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Awaiting Dispatch
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Truck className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {pendingFulfillmentCount}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Orders needing fulfillment packaging
-          </p>
-        </div>
-
-        {/* Catalog Health */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Catalog Items
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <Package className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {products.length}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            {lowStockCount > 0 ? (
-              <span className="text-amber-600 font-semibold">{lowStockCount} low/out of stock</span>
-            ) : (
-              "Stock levels healthy"
-            )}
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Recent Orders Section (Span 7) */}
-        <div className="lg:col-span-7 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Recent Customer Transactions</h2>
-              <p className="text-xs text-slate-500">Latest orders placed through checkout</p>
-            </div>
-            <Link
-              href="/admin/orders"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 transition-colors"
-            >
-              <span>View all</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          {orders.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
-              No transactions recorded yet.
-            </div>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {orders.slice(0, 5).map((order) => (
-                <li key={order.id} className="py-3 flex items-center justify-between text-sm">
-                  <div>
-                    <span className="font-semibold text-slate-900">
-                      {order.customerEmail}
-                    </span>
-                    <span className="text-xs text-slate-400 ml-2">
-                      ({order.items.length} {order.items.length === 1 ? "item" : "items"})
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold text-slate-900">
-                      {formatPrice(order.totalAmount)}
-                    </span>
-                    <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                        order.fulfillmentStatus === "SHIPPED"
-                          ? "bg-blue-50 text-blue-700"
-                          : order.fulfillmentStatus === "DELIVERED"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-amber-50 text-amber-700"
-                      }`}
-                    >
-                      {order.fulfillmentStatus}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* Audit Log Activity Stream (Span 5) */}
-        <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Security & Audit Trail</h2>
-              <p className="text-xs text-slate-500">Recent administrative operations</p>
-            </div>
-            <ShieldAlert className="w-4 h-4 text-slate-400" />
-          </div>
-
-          {recentAuditLogs.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
-              No audit records generated.
-            </div>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {recentAuditLogs.map((log) => (
-                <li key={log.id} className="py-3 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-slate-800">
-                      {log.action}
-                    </span>
-                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {new Date(log.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </div>
-                  <div className="text-slate-500 text-[11px] truncate">
-                    By: {log.userEmail || "System"}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
+  return <main className="mx-auto w-full max-w-[1500px] space-y-7 p-5 sm:p-9">
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div><p className="mb-2 text-xs font-semibold uppercase tracking-[.18em] text-emerald-800">Store operations</p>
+        <h1 className="shop-display text-4xl tracking-tight sm:text-5xl">Executive Dashboard</h1></div>
+      <CreateProductModal />
+    </header>
+    {storeBrand.demo && <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Demo workspace. All sample orders are synthetic and do not represent collected funds.</p>}
+    <section aria-label="Overview metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {metrics.map(([name, value, Icon]) => <article key={name} className="min-w-0 rounded-2xl border border-[#d9dfd5] bg-white p-4 sm:p-5">
+        <Icon className="mb-4 size-5 text-emerald-800" aria-hidden />
+        <p className="text-sm text-slate-600">{name}</p><p className="mt-1 break-words text-2xl font-semibold tabular-nums sm:text-3xl">{value}</p>
+      </article>)}
+    </section>
+    <section aria-label="Operational totals" className="grid gap-3 sm:grid-cols-3">
+      {[["Awaiting fulfillment", pending, "/admin/orders"], ["Low stock", low, "/admin/products?filter=low"],
+        ["Out of stock", empty, "/admin/products?filter=empty"]].map(([name, count, href]) =>
+        <Link key={name} href={String(href)} className="flex items-center justify-between rounded-xl border bg-[#e8ede5] p-4 hover:bg-[#dde7da]">
+          <span>{name} <strong className="ml-2">{count}</strong></span><ArrowUpRight className="size-4" aria-hidden />
+        </Link>)}
+    </section>
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[1.7fr_1fr]">
+      <section className="min-w-0 rounded-2xl border bg-white p-5">
+        <header className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">Recent orders</h2><Link className="text-sm underline" href="/admin/orders">View orders</Link></header>
+        {recent.length === 0 ? <p className="text-sm text-slate-600">No orders yet.</p> : <div className="overflow-x-auto">
+          <table className="w-full min-w-[430px] text-left text-sm">
+            <thead><tr className="border-b text-slate-600"><th scope="col" className="py-2">Order</th><th scope="col">Payment</th><th scope="col">Fulfillment</th><th scope="col">Total</th></tr></thead>
+            <tbody>{recent.map((order) => <tr key={order.orderNumber} className="border-b last:border-0">
+              <td className="py-3 font-medium">{order.orderNumber}</td><td>{order.paymentStatus.toLowerCase()}</td>
+              <td>{order.fulfillmentStatus.toLowerCase()}</td><td>{formatPrice(order.totalAmount)}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </section>
+      <section className="rounded-2xl border bg-white p-5">
+        <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold"><PackageCheck className="size-5 text-emerald-800" aria-hidden /> Recent activity</h2>
+        {activity.length === 0 ? <p className="text-sm text-slate-600">No recorded staff activity.</p> : <ul className="divide-y">
+          {activity.map((entry) => <li key={entry.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+            <span className="capitalize">{entry.action.toLowerCase().replaceAll("_", " ")}</span>
+            <time dateTime={entry.createdAt.toISOString()} className="text-slate-600">{entry.createdAt.toLocaleDateString("en-US")}</time>
+          </li>)}
+        </ul>}
+      </section>
     </div>
-  );
+  </main>;
 }

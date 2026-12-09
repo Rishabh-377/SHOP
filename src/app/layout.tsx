@@ -3,32 +3,14 @@ import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { CartDrawer } from "@/components/CartDrawer";
 import { env } from "@/lib/env";
+import { storeBrand } from "@/lib/store-brand";
 
 export const metadata: Metadata = {
-  title: {
-    template: "%s | SHOP - Curated Modern Storefront",
-    default: "SHOP | Precision-Crafted Goods & Modern Essentials",
-  },
-  description:
-    "Discover engineered everyday essentials, precision home goods, and crafted accessories with fast fulfillment and secure Stripe checkout.",
+  title: { template: `%s | ${storeBrand.name}`, default: `${storeBrand.name} | ${storeBrand.headline}` },
+  description: storeBrand.description,
   metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
-  openGraph: {
-    title: "SHOP | Precision-Crafted Goods & Modern Essentials",
-    description:
-      "Engineered everyday essentials, precision home goods, and crafted accessories.",
-    siteName: "SHOP",
-    type: "website",
-    locale: "en_US",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "SHOP | Precision-Crafted Goods",
-    description: "Engineered everyday essentials with fast fulfillment.",
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
+  openGraph: { title: storeBrand.name, description: storeBrand.description, siteName: storeBrand.name },
+  robots: { index: !storeBrand.demo, follow: !storeBrand.demo },
 };
 
 export default function RootLayout({

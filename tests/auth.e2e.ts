@@ -160,3 +160,14 @@ test("shows held stock as unavailable publicly and permits a staff stock adjustm
   await page.goto("/products/fixture-reserved");
   await expect(page.getByRole("button", { name: "Add to Cart", exact: true })).toBeEnabled();
 });
+
+test("catalog search filters the storefront and the public search endpoint", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Search products" }).fill("archive");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("link", { name: "View details for Fixture Archive Item" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View details for Fixture Cart Item" })).toHaveCount(0);
+  const response = await page.request.get("/api/products?search=archive");
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toMatchObject([{ slug: "fixture-archive" }]);
+});

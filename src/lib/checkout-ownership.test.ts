@@ -100,3 +100,17 @@ it("rejects stacking, variants, absent products and excessive duplicate quantiti
   mocks.products.mockResolvedValue([]);
   expect((await verifyCart(jsonRequest({ items }))).status).toBe(404);
 });
+
+it("blocks payments in the local demo before creating a hold or contacting Stripe", async () => {
+  vi.stubEnv("SHOP_DISABLE_PAYMENTS", "1");
+  try {
+    const response = await begin();
+    expect(response.status).toBe(503);
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(mocks.stripeCreate).not.toHaveBeenCalled();
+    expect(await quote()).toMatchObject({ total: 1200 });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

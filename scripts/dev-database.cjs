@@ -36,6 +36,26 @@ function integrity(db) {
   }
 }
 
+function applyCheckoutMigrations(db) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const locked = milestones(db);
+    if (!locked.pricing) db.exec(readFileSync(join(root, "prisma", "checkout_financial_integrity_sqlite.sql"), "utf8"));
+    if (!locked.stock) {
+      const sql = readFileSync(join(root, "prisma", "stock_reservations_sqlite.sql"), "utf8");
+      const transaction = /^PRAGMA foreign_keys=ON;\s*BEGIN;([\s\S]*)COMMIT;\s*$/.exec(sql);
+      if (!transaction) throw new Error("Unexpected stock migration format.");
+      db.exec(transaction[1]);
+    }
+    milestones(db);
+    integrity(db);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 async function main() {
   const action = process.argv[2];
   if (!["check", "upgrade"].includes(action)) throw new Error("Use npm run db:check or npm run db:upgrade.");
@@ -61,30 +81,16 @@ async function main() {
     try { integrity(copy); } finally { copy.close(); }
     console.log(`Verified pre-upgrade backup: ${file}`);
 
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const locked = milestones(db);
-      if (!locked.pricing) db.exec(readFileSync(join(root, "prisma", "checkout_financial_integrity_sqlite.sql"), "utf8"));
-      if (!locked.stock) {
-        const sql = readFileSync(join(root, "prisma", "stock_reservations_sqlite.sql"), "utf8");
-        const transaction = /^PRAGMA foreign_keys=ON;\s*BEGIN;([\s\S]*)COMMIT;\s*$/.exec(sql);
-        if (!transaction) throw new Error("Unexpected stock migration format.");
-        db.exec(transaction[1]);
-      }
-      milestones(db);
-      integrity(db);
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
+    applyCheckoutMigrations(db);
     console.log("Local SQLite checkout migrations applied.");
   } finally {
     db.close();
   }
 }
 
-main().catch((error) => {
+module.exports = { applyCheckoutMigrations, milestones };
+
+if (require.main === module) main().catch((error) => {
   console.error(error.message);
   process.exitCode = 1;
 });

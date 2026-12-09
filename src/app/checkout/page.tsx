@@ -298,6 +298,11 @@ export default function CheckoutPage() {
                   <input aria-label="Coupon code" value={couponDraft} onChange={(event) => setCouponDraft(event.target.value)}
                     className="min-w-0 flex-1 rounded border px-2 py-1" placeholder="Coupon code" />
                   <button type="submit" className="text-sm font-semibold">Apply</button>
+                  {couponCode && <button type="button" className="text-sm underline" onClick={() => {
+                    sessionStorage.removeItem("shop-coupon");
+                    setCouponCode("");
+                    setCouponDraft("");
+                  }}>Remove coupon</button>}
                 </form>
               )}
               {/* Calculations Breakdown */}

@@ -8,9 +8,13 @@ import { ShoppingBag, CreditCard, Clock, User, MapPin } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ recovery?: string }> }) {
+export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ recovery?: string; q?: string; fulfillment?: string }> }) {
   await requireAdminPage("/admin/orders");
-  const { recovery } = await searchParams;
+  const paymentDisabled = process.env.SHOP_DISABLE_PAYMENTS === "1";
+  const { recovery, q, fulfillment } = await searchParams;
+  const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
+  const states = Object.values(FulfillmentStatus);
+  const status = states.find((value) => value === fulfillment);
   const holds = await prisma.checkoutAttempt.findMany({
     where: { reservationExpiresAt: { lte: new Date() }, status: { in: ["OPEN", "RECONCILE"] } },
     select: { id: true, cleanupError: true, reservations: { select: { status: true, quantity: true } } },
@@ -20,6 +24,10 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     orderBy: { createdAt: "desc" }, take: 50,
   });
   const orders = await prisma.order.findMany({
+    where: {
+      ...(status ? { fulfillmentStatus: status } : {}),
+      ...(query ? { orderNumber: { contains: query } } : {}),
+    },
     orderBy: {
       createdAt: "desc",
     },
@@ -36,14 +44,14 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     <div className="p-6 sm:p-10 space-y-8">
       <section className="rounded-xl border bg-white p-4 space-y-3">
         <h2 className="font-bold">Expired stock reservations</h2>
-        <form action={runReservationCleanup}><button type="submit" className="underline">Check up to three expired checkouts</button></form>
-        {recovery && <p role="status">{recovery === "verified" ? "Stripe reference verified." : "Unable to verify the reference."}</p>}
+        {paymentDisabled ? <p>Stripe reservation recovery is unavailable in this environment.</p> : <form action={runReservationCleanup}><button type="submit" className="underline">Check up to three expired checkouts</button></form>}
+        {recovery && <p role="status">{recovery === "offline" ? "Payment recovery is unavailable." : recovery === "verified" ? "Stripe reference verified." : "Unable to verify the reference."}</p>}
         <ul className="space-y-3">
           {holds.map((hold) => (
             <li key={hold.id} className="break-all text-sm">
               <p>{hold.id} · {hold.reservations.map((item) => `${item.quantity} ${item.status}`).join(", ")}</p>
               {hold.cleanupError && <p>{hold.cleanupError}</p>}
-              {hold.cleanupError === "ATTACH_VERIFIED_INTENT" && (
+              {!paymentDisabled && hold.cleanupError === "ATTACH_VERIFIED_INTENT" && (
                 <form action={recoverExpiredReservation} className="flex flex-wrap gap-2">
                   <input type="hidden" name="attemptId" value={hold.id} />
                   <input className="border rounded px-2" name="intentId" aria-label="Stripe PaymentIntent" required />
@@ -85,7 +93,13 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
         </div>
       </div>
 
-      {/* Orders Table Container */}
+      <form className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">Order reference<input name="q" defaultValue={query} maxLength={80} className="rounded-lg border p-2" /></label>
+        <label className="grid gap-1 text-sm">Fulfillment<select name="fulfillment" defaultValue={status ?? ""} className="rounded-lg border p-2">
+          <option value="">All orders</option>{states.map((value) => <option key={value} value={value}>{value.toLowerCase()}</option>)}
+        </select></label>
+        <button className="rounded-lg bg-slate-900 px-4 py-2 text-white">Filter orders</button>
+      </form>
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {orders.length === 0 ? (
           <div className="p-12 text-center">

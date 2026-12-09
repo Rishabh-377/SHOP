@@ -52,3 +52,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 ### 2026-12-09 staging startup fix
 
 - Set a deterministic locale on disposable PostgreSQL child processes and surface the startup log when PostgreSQL fails. Verified Homebrew PostgreSQL 17.12 startup and bind-failure diagnostics on Apple Silicon.
+
+### Phase 5E.1 commercial demo
+
+- Add isolated local demo startup, generated synthetic identities, catalog and order fixtures, and truthful payment-unavailable behavior.
+- Repair legacy development SQLite checkout schema and add a startup check and verified backup upgrade command.
+- Refresh storefront and merchant dashboard, fix search and unsupported marketing claims, and add protected coupon, category and saved-address workflows.

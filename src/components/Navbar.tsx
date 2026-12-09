@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { storeBrand } from "@/lib/store-brand";
 import { useCartStore } from "@/store/cartStore";
 import { useWishlistStore } from "@/store/wishlistStore";
 import { SearchModal } from "@/components/SearchModal";
 import { ShoppingBag, Heart, Search, User } from "lucide-react";
 
 export function Navbar() {
+  const pathname = usePathname();
   const [isMounted, setIsMounted] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { openCart, getTotalItems } = useCartStore();
@@ -20,17 +23,20 @@ export function Navbar() {
   const totalCartItems = isMounted ? getTotalItems() : 0;
   const totalWishlistItems = isMounted ? wishlistItems.length : 0;
 
+  if (pathname.startsWith("/admin")) return null;
+
   return (
     <>
+      {storeBrand.demo && <p className="bg-[#253f32] px-3 py-1.5 text-center text-xs font-medium text-white">Demo store · Sample data · Payments disabled</p>}
       <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           {/* Brand Logo */}
           <Link href="/" className="flex items-center gap-2.5 group">
             <div className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-white font-bold text-sm tracking-wider group-hover:bg-indigo-600 transition-colors">
-              S
+              {storeBrand.name.slice(0, 1)}
             </div>
             <span className="text-lg font-extrabold tracking-tight text-slate-900 group-hover:text-indigo-600 transition-colors">
-              SHOP
+              {storeBrand.name}
             </span>
           </Link>
 
@@ -47,7 +53,12 @@ export function Navbar() {
             </Link>
           </nav>
 
-          {/* Right Action Icons: Search, Wishlist, Account, Cart */}
+          <details className="relative md:hidden">
+            <summary className="cursor-pointer rounded-md px-2 py-2 text-sm">Menu</summary>
+            <nav aria-label="Mobile navigation" className="absolute left-0 top-full z-50 grid w-40 gap-3 rounded-lg border bg-white p-4 shadow-lg">
+              <Link href="/#catalog">Catalog</Link><Link href="/faq">FAQ</Link><Link href="/contact">Support</Link>
+            </nav>
+          </details>
           <div className="flex items-center space-x-1 sm:space-x-2">
             {/* Search Trigger */}
             <button

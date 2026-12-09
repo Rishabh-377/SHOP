@@ -175,18 +175,11 @@ export async function addCustomerAddress(prevState: any, formData: FormData) {
   }
 
   try {
-    if (parsed.data.isDefault) {
-      await prisma.address.updateMany({
-        where: { userId: customer.userId },
-        data: { isDefault: false },
-      });
-    }
-
-    await prisma.address.create({
-      data: {
-        userId: customer.userId,
-        ...parsed.data,
-      },
+    await prisma.$transaction(async (tx) => {
+      if (parsed.data.isDefault) {
+        await tx.address.updateMany({ where: { userId: customer.userId }, data: { isDefault: false } });
+      }
+      await tx.address.create({ data: { userId: customer.userId, ...parsed.data } });
     });
 
     revalidatePath("/account/addresses");

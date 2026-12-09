@@ -1,94 +1,44 @@
+import type { Coupon } from "@prisma/client";
 import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatPrice } from "@/lib/utils";
-import { Tag, Plus, CheckCircle2, XCircle } from "lucide-react";
+import { saveCoupon } from "@/app/admin/catalog-actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminCouponsPage() {
-  await requireAdminPage("/admin/coupons");
-  const coupons = await prisma.coupon.findMany({
-    orderBy: { createdAt: "desc" },
-  });
-
+function CouponForm({ coupon }: { coupon?: Coupon }) {
   return (
-    <div className="p-6 sm:p-10 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-            Promotional Coupons & Discounts
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Create promotional codes, configure percentage or fixed discounts, and set order thresholds.
-          </p>
-        </div>
-      </div>
+    <form action={saveCoupon} className="grid gap-4 rounded-xl border bg-white p-4 sm:grid-cols-2 xl:grid-cols-3">
+      <input type="hidden" name="id" value={coupon?.id ?? ""} />
+      <label className="grid gap-1 text-sm">Code<input className="rounded-md border p-2" name="code" defaultValue={coupon?.code} required maxLength={32} /></label>
+      <label className="grid gap-1 text-sm">Discount type<select className="rounded-md border p-2" name="discountType" defaultValue={coupon?.discountType ?? "FIXED"}>
+        <option value="FIXED">Fixed amount</option><option value="PERCENTAGE">Percentage</option>
+      </select></label>
+      <label className="grid gap-1 text-sm">Discount (cents or percentage)<input className="rounded-md border p-2" type="number" min="1" name="discountValue" defaultValue={coupon?.discountValue} required /></label>
+      <label className="grid gap-1 text-sm">Minimum order (cents)<input className="rounded-md border p-2" type="number" min="0" name="minimum" defaultValue={coupon?.minOrderInCents ?? 0} /></label>
+      <label className="grid gap-1 text-sm">Use limit<input className="rounded-md border p-2" type="number" min={Math.max(coupon?.currentUses ?? 0, 1)} name="limit" defaultValue={coupon?.maxUses ?? ""} /></label>
+      <label className="grid gap-1 text-sm">Expiry date (UTC)<input className="rounded-md border p-2" type="date" name="expiration" defaultValue={coupon?.expiresAt?.toISOString().slice(0, 10)} /></label>
+      <label className="flex items-center gap-2"><input type="checkbox" name="isActive" defaultChecked={coupon?.isActive ?? true} /> Enabled</label>
+      <button className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white">{coupon ? "Save coupon" : "Create coupon"}</button>
+    </form>
+  );
+}
 
-      <div className="rounded-3xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
-        {coupons.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">
-            <Tag className="w-12 h-12 mx-auto text-slate-300 mb-3" />
-            <p className="text-sm font-semibold text-slate-900">No discount coupons configured</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-600">
-              <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200/80">
-                <tr>
-                  <th scope="col" className="px-6 py-4">Promo Code</th>
-                  <th scope="col" className="px-6 py-4">Discount Value</th>
-                  <th scope="col" className="px-6 py-4">Min Order Threshold</th>
-                  <th scope="col" className="px-6 py-4">Usage Count</th>
-                  <th scope="col" className="px-6 py-4">Status</th>
-                  <th scope="col" className="px-6 py-4">Created Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {coupons.map((coupon) => (
-                  <tr key={coupon.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-6 py-4">
-                      <span className="font-mono font-bold text-sm text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg">
-                        {coupon.code}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap font-bold text-indigo-600">
-                      {coupon.discountType === "PERCENTAGE"
-                        ? `${coupon.discountValue}% OFF`
-                        : `${formatPrice(coupon.discountValue)} OFF`}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-600">
-                      {coupon.minOrderInCents > 0 ? formatPrice(coupon.minOrderInCents) : "No minimum"}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-600">
-                      {coupon.currentUses} {coupon.maxUses ? `/ ${coupon.maxUses}` : "uses"}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {coupon.isActive ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Active
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
-                          <XCircle className="w-3.5 h-3.5" />
-                          Inactive
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-400">
-                      {new Date(coupon.createdAt).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+export default async function AdminCouponsPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
+  await requireAdminPage("/admin/coupons");
+  const { result } = await searchParams;
+  const coupons = await prisma.coupon.findMany({ orderBy: { createdAt: "desc" } });
+  return (
+    <main className="space-y-6 p-5 sm:p-9">
+      <h1 className="text-3xl font-semibold">Coupons</h1>
+      {result && <p role="status">{result === "saved" ? "Coupon saved." : "Coupon could not be saved. Check the code, discount, and existing uses."}</p>}
+      <h2 className="text-lg font-semibold">New coupon</h2>
+      <CouponForm />
+      <h2 className="text-lg font-semibold">Existing coupons</h2>
+      {coupons.length === 0 && <p>No coupons yet.</p>}
+      {coupons.map((coupon) => <details key={coupon.id} className="rounded-xl border bg-white p-4">
+        <summary className="cursor-pointer font-medium">{coupon.code} · {coupon.isActive ? "Enabled" : "Disabled"} · {coupon.currentUses} uses</summary>
+        <div className="mt-3"><CouponForm coupon={coupon} /></div>
+      </details>)}
+    </main>
   );
 }

@@ -173,6 +173,7 @@ export function CartDrawer() {
                       <div className="flex items-center rounded-lg border border-slate-200 bg-white">
                         <button
                           type="button"
+                          aria-label={`Decrease quantity for ${product.title}`}
                           onClick={() => updateQuantity(product.id, quantity - 1)}
                           className="p-1 text-slate-500 hover:text-slate-900"
                         >
@@ -183,6 +184,7 @@ export function CartDrawer() {
                         </span>
                         <button
                           type="button"
+                          aria-label={`Increase quantity for ${product.title}`}
                           onClick={() => updateQuantity(product.id, quantity + 1)}
                           className="p-1 text-slate-500 hover:text-slate-900"
                         >

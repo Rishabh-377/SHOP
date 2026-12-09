@@ -331,6 +331,7 @@ export async function deleteProduct(productId: string) {
 export async function runReservationCleanup() {
   const admin = await getCurrentAdmin();
   if (!admin) throw new Error("Unauthorized");
+  if (process.env.SHOP_DISABLE_PAYMENTS === "1") redirect("/admin/orders?recovery=offline");
   const results = await cleanExpiredReservations();
   await logAuditEvent({ userId: admin.userId, action: "STOCK_RESERVATION_CLEANUP", details: { results } });
   revalidatePath("/admin/orders");
@@ -340,6 +341,7 @@ export async function runReservationCleanup() {
 export async function recoverExpiredReservation(form: FormData) {
   const admin = await getCurrentAdmin();
   if (!admin) throw new Error("Unauthorized");
+  if (process.env.SHOP_DISABLE_PAYMENTS === "1") redirect("/admin/orders?recovery=offline");
   const attemptId = form.get("attemptId");
   const intentId = form.get("intentId");
   if (typeof attemptId !== "string" || !/^[a-f0-9]{64}$/.test(attemptId) ||

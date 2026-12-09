@@ -1,6 +1,7 @@
 import { updateInventoryOnHand } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/auth";
 import Image from "next/image";
+import { catalogImage } from "@/lib/catalog-images";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
 import { CreateProductModal } from "@/components/admin/CreateProductModal";
@@ -9,10 +10,17 @@ import { Package, AlertCircle, CheckCircle2, Archive } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ stock?: string }> }) {
+export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ stock?: string; filter?: string; q?: string }> }) {
   await requireAdminPage("/admin/products");
-  const { stock } = await searchParams;
+  const { stock, filter, q } = await searchParams;
+  const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
   const products = await prisma.product.findMany({
+    where: {
+      ...(query ? { title: { contains: query } } : {}),
+      ...(filter === "low" ? { isActive: true, inventoryCount: { gt: 0, lte: 5 } } : {}),
+      ...(filter === "empty" ? { isActive: true, inventoryCount: 0 } : {}),
+      ...(filter === "inactive" ? { isActive: false } : {}),
+    },
     orderBy: {
       createdAt: "desc",
     },
@@ -35,7 +43,13 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
         <CreateProductModal />
       </div>
 
-      {/* Products Table Container */}
+      <form className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">Search products<input className="rounded-lg border p-2" name="q" defaultValue={query} maxLength={80} /></label>
+        <label className="grid gap-1 text-sm">Inventory<select className="rounded-lg border p-2" name="filter" defaultValue={filter ?? ""}>
+          <option value="">All products</option><option value="low">Low stock</option><option value="empty">Out of stock</option><option value="inactive">Inactive</option>
+        </select></label>
+        <button className="rounded-lg bg-slate-900 px-4 py-2 text-white">Filter</button>
+      </form>
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {products.length === 0 ? (
           <div className="p-12 text-center">
@@ -78,7 +92,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
                         <div className="flex items-center gap-3.5">
                           <div className="relative h-12 w-12 rounded-xl bg-slate-100 overflow-hidden border border-slate-200/60 flex-shrink-0">
                             <Image
-                              src={product.imageUrl}
+                              src={catalogImage(product.slug, product.imageUrl)}
                               alt={product.title}
                               fill
                               sizes="48px"

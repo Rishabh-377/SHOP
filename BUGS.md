@@ -88,3 +88,14 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 - **Open · High · Customer recovery and mailbox ownership.** `src/app/actions/customer.ts` creates accounts without mailbox verification. The app has no reset route. `src/lib/rateLimit.ts` uses a process-local map. No legacy self-service guest recovery exists. Preserve the existing one-order guest browser credential and defer any historical ownership claim to an independently verified flow.
 - **Open · Medium · Customer address management.** `src/app/account/page.tsx` reads saved addresses for the current customer and links to `/account/addresses`. The route and address mutation UI are missing. `src/app/actions/customer.ts` already has owner-scoped add and delete actions. Profile display is present and editing is missing.
 - **Open · Medium · Legacy generic logs.** `src/lib/logger.ts` can include raw error messages from older callers. `src/lib/monitoring.ts` has an unused synthetic connectivity helper and accepts arbitrary extra context. Audit those paths before exporting whole-app logs. The new payment and cleanup signals use a narrow, tested field set.
+
+## Phase 5E.1 verified repairs
+
+| ID | Priority | Affected workflow | Repair and verification |
+| --- | --- | --- | --- |
+| DEMO-01 | P0 | Legacy development SQLite lacked checkout tables and `products.reserved_count`, so `/admin` failed after login | Additive upgrade and verified backup through `scripts/dev-database.cjs`. Original rows and stocks compared equal after migration. Rotated administrator successfully opened the repaired dashboard in Chrome. |
+| DEMO-02 | P1 | Search overlay requested a search query that the public product API ignored | `src/app/api/products/route.ts` filters active catalogue records and bounds search results. Added a browser regression for catalog and endpoint search. |
+| DEMO-03 | P1 | Contact form displayed a success state without delivering a message | `src/app/contact/page.tsx` exposes only an explicitly configured support email. |
+| DEMO-04 | P1 | Account address link had no route | Added an authorized page and owner-scoped controls. Default-address writes now run in one transaction. |
+| DEMO-05 | P1 | Admin coupon view implied editing but had no controls | Added validated admin actions and forms, preserving current usage and rejecting limits below existing reservations. |
+| DEMO-06 | P2 | Mismatched images and unverified shipping, review, and support claims | Serve a labeled neutral fallback for known mismatches. Product rating uses stored reviews. Removed unsupported claims and fake support submission. |
