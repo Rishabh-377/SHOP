@@ -20,7 +20,7 @@ The starter catalog has 56 products in eight categories. The hero and eight prod
 
 ## Development database and branding
 
-`npm run db:check` inspects the fixed development SQLite file. If startup reports missing checkout migrations, stop the development server and run `npm run db:upgrade`. That command creates and verifies an owner-only backup in a private temporary directory before applying the checked-in additive SQLite SQL. It rejects partial migrations. Store a secure archival copy of the backup separately if you need long-term retention.
+`npm run db:check` inspects the fixed development SQLite file. If startup reports missing checkout migrations, stop the development server and run `npm run db:upgrade`. That command creates and verifies an owner-only backup in a private temporary directory before applying the checked-in additive SQLite SQL. It rejects partial migrations. The original repair and credential rotation also have verified owner-only archival copies in `~/.local/share/shop-demo/backups/`. Store later backups securely if you need long-term retention.
 
 Set `NEXT_PUBLIC_SHOP_NAME`, `NEXT_PUBLIC_SHOP_HEADLINE`, and `NEXT_PUBLIC_SHOP_SUPPORT_EMAIL` in local or deployment configuration to customize the brand. The public brand defaults live in `src/lib/store-brand.ts` and storefront typography and filter styling live in `src/app/globals.css`. Use the brand name for the initial logo mark or replace the mark in the navigation for an assigned client. Keep Stripe pricing in USD and review delivery, contact, and return policies before enabling a deployment.
 
