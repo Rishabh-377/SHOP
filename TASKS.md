@@ -278,3 +278,7 @@ The owner reported the prior sandbox API and webhook signing secrets exposed. Th
 | Webhook signature, amount and currency checks | Locally simulated. Invalid signatures and mismatched amounts or currencies are rejected or reconciled without creating a paid order. |
 
 Added a launcher regression that sets conflicting parent locale values and verifies the child locale, credential isolation, and surfaced PostgreSQL FATAL/HINT details. PostgreSQL safety checks remain enabled.
+
+Verification on Node 24.23.0 passed with 106 automated tests across 14 files, six production-mode Chrome journeys, and 27 integration tests on disposable Homebrew PostgreSQL 17.12. With the parent locale unset, the committed launcher applied all three migrations, passed the offline cleanup smoke, and stopped cleanly. ESLint, TypeScript, the production build, Git diff checks, and both npm audits passed. Both audits reported zero findings. The staged changes and inspected launcher log contained no configured Stripe secrets or matching credential signatures. The inspected log scope does not cover the owner's screenshots.
+
+All three hosted jobs passed on launcher checkpoint `490b8006f67dd403667b576ede70f65908638b56`, including both Prisma schema validations. This follow-up records evidence only. [Hosted CI](https://github.com/Rishabh-377/SHOP/actions/runs/48202418947)
