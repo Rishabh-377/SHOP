@@ -1,5 +1,7 @@
 const { spawn, execFileSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
+const { mkdtempSync, chmodSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 
 const demo = process.argv[2] === "--demo";
@@ -28,6 +30,11 @@ function run(args) {
 
 try {
   if (Number(process.versions.node.split(".")[0]) !== 24) throw new Error("Use Node 24 LTS for the local website.");
+  const mailDirectory = mkdtempSync(join(tmpdir(), "shop-private-mail-"));
+  chmodSync(mailDirectory, 0o700);
+  env.SHOP_MAIL_TRANSPORT = "capture";
+  env.SHOP_MAIL_CAPTURE_DIRECTORY = mailDirectory;
+  console.log(`Private synthetic mail: ${mailDirectory}`);
   if (demo) {
     env.AUTH_SECRET = randomBytes(32).toString("hex");
     run(["scripts/seed-commercial-demo.cjs"]);

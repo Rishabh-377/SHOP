@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveCheckoutIntent } from "@/lib/checkout-intent";
 import { stockTransaction } from "@/lib/stock-transaction";
 import { reservationExpiry, reserveStock } from "@/lib/stock-reservations";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
 
 const inputSchema = checkoutCart.extend({
   attemptId: z.uuid(),
@@ -23,8 +23,8 @@ export async function POST(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return NextResponse.json({ error: "Expected a JSON request" }, { status: 415 });
   }
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
-  if (!checkRateLimit(`checkout_${ip}`, { limit: 10 }).success) {
+  const client = trustedClient(request.headers);
+  if (!await takeLimit("checkout", client, client === "shared" ? 120 : 10, 60)) {
     return NextResponse.json({ error: "Too many checkout requests." }, { status: 429 });
   }
   const input = inputSchema.safeParse(await request.json().catch(() => null));

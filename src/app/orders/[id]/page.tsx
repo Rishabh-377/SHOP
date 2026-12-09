@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Image from "next/image";
-import { findAccessibleOrder } from "@/lib/order-access";
+import { GuestRecoveryButton } from "@/components/GuestRecoveryButton";
+import { findAccessibleOrder, hasGuestAccess } from "@/lib/order-access";
 import { formatPrice } from "@/lib/utils";
 import {
   CheckCircle2,
@@ -28,6 +29,8 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
   if (!order) {
     notFound();
   }
+
+  const guestAccess = await hasGuestAccess(id);
 
   // Order Lifecycle Timeline calculations
   const steps = [
@@ -178,6 +181,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
 
           {/* Payment Receipt (Span 5) */}
           <div className="md:col-span-5 space-y-6">
+            {guestAccess && <GuestRecoveryButton reference={id} />}
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-sm space-y-6">
               <h2 className="text-base font-bold text-slate-900">Payment Breakdown</h2>
 
@@ -192,7 +196,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
                 </div>
                 {order.discountAmount > 0 && <div className="flex justify-between"><span>Discount</span><span>−{formatPrice(order.discountAmount)}</span></div>}
                 <div className="pt-3 border-t border-slate-100 flex justify-between text-sm font-extrabold text-slate-900">
-                  <span>Total Paid</span>
+                  <span>{order.paymentStatus === "PAID" ? "Total paid" : "Order total"}</span>
                   <span className="text-base text-indigo-600">{formatPrice(order.totalAmount)}</span>
                 </div>
               </div>

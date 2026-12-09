@@ -5,7 +5,7 @@ import Image from "next/image";
 import { catalogImage, catalogPlaceholder } from "@/lib/catalog-images";
 import Link from "next/link";
 import { formatPrice } from "@/lib/utils";
-import { useWishlistStore } from "@/store/wishlistStore";
+import { useSavedWishlist } from "@/components/SavedWishlist";
 import { Heart } from "lucide-react";
 
 interface ProductCardProps {
@@ -22,8 +22,8 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product }: ProductCardProps) {
-  const { isInWishlist, addItem, removeItem } = useWishlistStore();
-  const [inWishlist, setInWishlist] = useState(() => isInWishlist(product.id));
+  const { items, addItem, removeItem, pending } = useSavedWishlist();
+  const inWishlist = items.some((item) => item.id === product.id);
 
   const isOutOfStock = product.inventoryCount !== undefined && product.inventoryCount <= 0;
   const hasSavings = product.compareAtCents && product.compareAtCents > product.priceInCents;
@@ -33,17 +33,17 @@ export function ProductCard({ product }: ProductCardProps) {
     e.stopPropagation();
     if (inWishlist) {
       removeItem(product.id);
-      setInWishlist(false);
+
     } else {
       addItem({
         id: product.id,
         title: product.title,
         priceInCents: product.priceInCents,
-        imageUrl: product.imageUrl,
-        inventoryCount: product.inventoryCount ?? 10,
+        imageUrl: catalogImage(product.slug ?? "", product.imageUrl),
+        inventoryCount: product.inventoryCount ?? 0,
         description: "",
       });
-      setInWishlist(true);
+
     }
   };
 
@@ -87,6 +87,8 @@ export function ProductCard({ product }: ProductCardProps) {
         <button
           type="button"
           onClick={handleWishlistToggle}
+          disabled={pending}
+          aria-pressed={inWishlist}
           className="absolute top-2.5 right-2.5 rounded-full bg-white/90 backdrop-blur-sm p-2 text-slate-400 hover:text-rose-500 shadow-sm transition-all active:scale-90"
           aria-label={inWishlist ? "Remove from wishlist" : "Add to wishlist"}
         >

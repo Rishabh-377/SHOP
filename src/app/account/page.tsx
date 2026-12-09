@@ -42,7 +42,7 @@ export default async function CustomerAccountPage() {
       where: { userId: customer.userId },
     }),
     prisma.wishlistItem.count({
-      where: { userId: customer.userId },
+      where: { userId: customer.userId, product: { isActive: true } },
     }),
   ]);
 
@@ -76,6 +76,7 @@ export default async function CustomerAccountPage() {
           </form>
         </div>
 
+        <Link href="/account/security" className="underline">Profile and security</Link>
         {/* Overview Stat Cards */}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
           <Link

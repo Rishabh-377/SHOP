@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { storeBrand } from "@/lib/store-brand";
 import { useCartStore } from "@/store/cartStore";
-import { useWishlistStore } from "@/store/wishlistStore";
+import { useSavedWishlist } from "@/components/SavedWishlist";
 import { SearchModal } from "@/components/SearchModal";
 import { ShoppingBag, Heart, Search, User } from "lucide-react";
 
@@ -14,7 +14,7 @@ export function Navbar() {
   const [isMounted, setIsMounted] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { openCart, getTotalItems } = useCartStore();
-  const { items: wishlistItems } = useWishlistStore();
+  const { items: wishlistItems } = useSavedWishlist();
 
   useEffect(() => {
     setIsMounted(true);

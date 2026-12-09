@@ -48,6 +48,11 @@ test("customer registration, login, account, logout and cart persist", async ({ 
   await page.locator('[name="email"]').fill(email);
   await page.locator('[name="password"]').fill(password);
   await page.locator('button[type="submit"]').click();
+  await page.getByRole("status").getByText(/check your inbox/i).waitFor();
+  await page.goto("/login");
+  await page.locator('[name="email"]').fill(email);
+  await page.locator('[name="password"]').fill(password);
+  await page.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/account$/);
 
   await page.goto("/account/orders");
@@ -89,6 +94,11 @@ test.describe("native customer form submission", () => {
   test("registration and logout work without JavaScript", async ({ page }) => {
     await page.goto("/register");
     await page.locator('[name="name"]').fill("Fixture Native Customer");
+    await page.locator('[name="email"]').fill("native-customer@example.test");
+    await page.locator('[name="password"]').fill("fixture-native-customer-password");
+    await page.locator('button[type="submit"]').click();
+    await page.getByRole("status").getByText(/check your inbox/i).waitFor();
+    await page.goto("/login");
     await page.locator('[name="email"]').fill("native-customer@example.test");
     await page.locator('[name="password"]').fill("fixture-native-customer-password");
     await page.locator('button[type="submit"]').click();

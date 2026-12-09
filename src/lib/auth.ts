@@ -15,7 +15,7 @@ export interface UserSessionPayload {
 
 const CUSTOMER_COOKIE_NAME = "shop_customer_jwt";
 
-type CustomerSession = UserSessionPayload & { role: "CUSTOMER"; version?: number };
+type CustomerSession = UserSessionPayload & { role: "CUSTOMER"; version?: number; verified?: boolean };
 
 export async function signUserToken(payload: CustomerSession): Promise<string> {
   if (payload.role !== "CUSTOMER") throw new Error("Customer role is required");
@@ -77,11 +77,11 @@ export async function getCurrentCustomer(): Promise<CustomerSession | null> {
   if (!session || session.version === undefined) return null;
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { email: true, role: true, name: true, updatedAt: true },
+    select: { email: true, role: true, name: true, updatedAt: true, emailVerifiedAt: true },
   });
   if (!user || user.email !== session.email || user.role !== "CUSTOMER" ||
       user.updatedAt.getTime() !== session.version) return null;
-  return { ...session, name: user.name };
+  return { ...session, name: user.name, verified: !!user.emailVerifiedAt };
 }
 
 export async function setAdminSessionCookie(token: string) {

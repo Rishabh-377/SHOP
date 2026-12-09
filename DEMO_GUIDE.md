@@ -25,3 +25,7 @@ The starter catalog has 56 products in eight categories. The hero and eight prod
 Set `NEXT_PUBLIC_SHOP_NAME`, `NEXT_PUBLIC_SHOP_HEADLINE`, and `NEXT_PUBLIC_SHOP_SUPPORT_EMAIL` in local or deployment configuration to customize the brand. The public brand defaults live in `src/lib/store-brand.ts` and storefront typography and filter styling live in `src/app/globals.css`. Use the brand name for the initial logo mark or replace the mark in the navigation for an assigned client. Keep Stripe pricing in USD and review delivery, contact, and return policies before enabling a deployment.
 
 Real Stripe verification still requires rotated sandbox credentials. Refund accounting, monitoring delivery, identity verification and recovery, distributed rate limiting, and legacy guest-order recovery remain release gates.
+
+## Customer identity in local demo
+
+Start the dev storefront with `npm run dev` on port 3000 or the commercial demo with `npm run demo` on port 3100. Both launchers print the directory for private synthetic mail capture. Register with an `@example.test` address. Open the newest verification message privately, follow its link, then sign in. Use Account → Security to change a password, request a new email address or sign out everywhere. Forgot password sends a recovery message to the same private directory. Keep captured messages private because their links are active. The capture transport accepts synthetic recipients only. Existing demo accounts retain their current credentials and require mailbox verification before changing email.

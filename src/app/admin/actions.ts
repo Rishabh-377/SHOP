@@ -10,7 +10,8 @@ import { signAdminToken } from "@/lib/admin-session";
 import { getLoginRedirect } from "@/lib/login-redirect";
 import { logAuditEvent } from "@/lib/audit";
 import { logger } from "@/lib/logger";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { headers } from "next/headers";
+import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
 import { AdminLoginSchema, CreateProductSchema, UpdateProductSchema } from "@/lib/validation";
 import { attachExpiredCheckoutIntent, cleanExpiredReservations } from "@/lib/reservation-cleanup";
 import { FulfillmentStatus, PaymentStatus } from "@/types/enums";
@@ -27,7 +28,8 @@ export async function loginAdmin(_previousState: unknown, formData: FormData) {
   if (!credentials.success) return invalidAdminCredentials;
 
   const { email, password } = credentials.data;
-  if (!checkRateLimit(`admin_login_${email}`, { limit: 5, windowMs: 60_000 }).success) {
+  if (!await takeLimit("admin-login-origin", trustedClient(await headers()), 120, 60) ||
+      !await takeLimit("admin-login-account", email, 5, 60)) {
     return invalidAdminCredentials;
   }
 

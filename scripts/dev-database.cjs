@@ -56,6 +56,30 @@ function applyCheckoutMigrations(db) {
   }
 }
 
+function identityState(db) {
+  const exists = (name) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?").get(name);
+  const parts = [!!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'email_verified_at'").get(),
+    ...["identity_tokens", "request_limits", "identity_tokens_user_id_purpose_key",
+      "identity_tokens_expires_at_idx", "request_limits_expires_at_idx", "guest_recovery_tokens",
+      "guest_recovery_tokens_order_id_key", "guest_recovery_tokens_expires_at_idx"].map(exists)];
+  if (parts.some(Boolean) && !parts.every(Boolean)) throw new Error("Partial identity migration. Review this database before startup.");
+  return { tables: parts.every(Boolean), index: exists("users_email_casefold_key") };
+}
+
+function applyIdentityMigration(db) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const current = identityState(db);
+    if (!current.tables) db.exec(readFileSync(join(root, "prisma", "customer_identity_sqlite.sql"), "utf8"));
+    else if (!current.index) db.exec('CREATE UNIQUE INDEX "users_email_casefold_key" ON "users"(lower("email"))');
+    integrity(db);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 async function main() {
   const action = process.argv[2];
   if (!["check", "upgrade"].includes(action)) throw new Error("Use npm run db:check or npm run db:upgrade.");
@@ -66,12 +90,13 @@ async function main() {
   try {
     db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
     const current = milestones(db);
-    if (current.stock) {
+    const identity = identityState(db);
+    if (current.stock && identity.tables && identity.index) {
       integrity(db);
       console.log("Local SQLite checkout schema and integrity checks passed.");
       return;
     }
-    if (action === "check") throw new Error("Local SQLite is missing checkout migrations. Stop the dev server and run npm run db:upgrade.");
+    if (action === "check") throw new Error("Local SQLite is missing checkout or identity migrations. Stop the dev server and run npm run db:upgrade.");
     const directory = mkdtempSync(join(tmpdir(), "shop-db-backup-"));
     chmodSync(directory, 0o700);
     const file = join(directory, "dev.db");
@@ -81,14 +106,15 @@ async function main() {
     try { integrity(copy); } finally { copy.close(); }
     console.log(`Verified pre-upgrade backup: ${file}`);
 
-    applyCheckoutMigrations(db);
+    if (!current.stock) applyCheckoutMigrations(db);
+    applyIdentityMigration(db);
     console.log("Local SQLite checkout migrations applied.");
   } finally {
     db.close();
   }
 }
 
-module.exports = { applyCheckoutMigrations, milestones };
+module.exports = { applyCheckoutMigrations, milestones, applyIdentityMigration };
 
 if (require.main === module) main().catch((error) => {
   console.error(error.message);

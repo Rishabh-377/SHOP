@@ -16,7 +16,7 @@ const directory = mkdtempSync(join(tmpdir(), "shop-stock-postgres-"));
 const schema = join(directory, "schema.prisma");
 const client = join(directory, "client");
 const migrationDirectory = join(directory, "migrations");
-const currentMigration = "20261208010000_stock_reservations";
+const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity"];
 
 function run(args, input) {
   const result = spawnSync(process.execPath, args, {
@@ -36,7 +36,7 @@ try {
   writeFileSync(schema, readFileSync("prisma/schema.postgresql.prisma", "utf8")
     .replace('provider = "prisma-client-js"', 'provider = "prisma-client-js"\n  output = "./client"'));
   const entries = readdirSync("prisma/migrations");
-  for (const entry of entries.filter((name) => name !== currentMigration)) {
+  for (const entry of entries.filter((name) => !deferred.includes(name))) {
     cpSync(join("prisma/migrations", entry), join(migrationDirectory, entry), { recursive: true });
   }
   const prisma = "node_modules/prisma/build/index.js";
@@ -47,10 +47,10 @@ try {
     INSERT INTO checkout_attempts (id, quote_hash, snapshot, currency, total_amount)
     VALUES ('migration-attempt', 'fixture', '{}', 'usd', 1200);
   `);
-  cpSync(join("prisma/migrations", currentMigration), join(migrationDirectory, currentMigration), { recursive: true });
+  for (const migration of deferred) cpSync(join("prisma/migrations", migration), join(migrationDirectory, migration), { recursive: true });
   run([prisma, "migrate", "deploy", "--schema", schema]);
   run([prisma, "generate", "--schema", schema]);
-  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts"]);
+  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts"]);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

@@ -4,7 +4,7 @@ export function middleware(request: NextRequest) {
   const response = NextResponse.next();
 
   const path = request.nextUrl.pathname;
-  if (["/account", "/orders", "/admin", "/checkout/success"].some(
+  if (["/account", "/orders", "/admin", "/checkout/success", "/verify-email", "/reset-password", "/forgot-password", "/wishlist"].some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   )) {
     response.headers.set("Cache-Control", "private, no-store");

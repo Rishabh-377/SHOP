@@ -22,6 +22,7 @@ export default async function AddressesPage() {
               "use server";
               await deleteCustomerAddress(address.id);
             }}><button aria-label={`Remove address for ${address.name}`} className="underline">Remove</button></form>
+            <details className="w-full"><summary className="cursor-pointer underline">Edit address</summary><AddressForm address={address} /></details>
           </li>
         ))}
       </ul> : <p>No saved addresses yet.</p>}

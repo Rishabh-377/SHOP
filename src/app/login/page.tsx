@@ -78,6 +78,7 @@ function LoginForm() {
           <ArrowRight className="w-4 h-4" />
         </button>
       </form>
+      <Link href="/forgot-password" className="block text-center text-sm underline">Forgot password?</Link>
 
       <div className="text-center pt-4 border-t border-slate-100 text-xs text-slate-500">
         Don&apos;t have an account?{" "}

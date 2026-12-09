@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { checkoutCart, priceCheckout, PricingError } from "@/lib/checkout-pricing";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
 import { prisma } from "@/lib/prisma";
 
 const inputSchema = checkoutCart.extend({ code: z.string().trim().min(1).max(64) });
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
-  if (!checkRateLimit(`coupon_${ip}`, { limit: 20 }).success) {
+  const client = trustedClient(request.headers);
+  if (!await takeLimit("coupon", client, client === "shared" ? 120 : 20, 60)) {
     return NextResponse.json({ error: "Too many coupon requests." }, { status: 429 });
   }
   const input = inputSchema.safeParse(await request.json().catch(() => null));

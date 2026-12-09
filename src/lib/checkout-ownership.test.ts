@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./auth", () => ({ getCurrentCustomer: mocks.customer }));
 vi.mock("./order-access", () => ({ grantGuestOrderAccess: mocks.grant }));
 vi.mock("./stripe", () => ({ stripe: { paymentIntents: { create: mocks.stripeCreate, retrieve: mocks.retrieve } } }));
-vi.mock("./rateLimit", () => ({ checkRateLimit: () => ({ success: true }) }));
+vi.mock("./shared-rate-limit", () => ({ takeLimit: async () => true, trustedClient: () => "shared" }));
 vi.mock("./prisma", () => {
   const db = {
     product: { findMany: mocks.products, updateMany: mocks.reserve },

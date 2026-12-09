@@ -126,3 +126,9 @@ npm run build
 ```
 
 Rollback by reverting the relevant checkpoint commit in a review branch. Treat the runtime pin, manifest, lockfile, client generation behavior, and CI commands as one compatibility set. Reinstall cleanly, regenerate for the target database, and repeat both audits and the regression checks. Leave application data and schema in place and follow the earlier checkout and webhook safeguards if rolling back across Phase 5B or 5C. The historical Phase 5C package graph contains known vulnerabilities and its CI used unsupported Node 20. Keep any rollback to that checkpoint isolated.
+
+## Customer identity rollout
+
+Back up the target database and verify restore access before deploying. Check for case-insensitive duplicate email addresses before migration. The new unique index rejects duplicates and the migration rolls back if one exists. Resolve duplicates with an explicit ownership review. For local SQLite, stop the dev server, run `npm run db:upgrade` and then `npm run db:check`. The demo launcher upgrades its own database. PostgreSQL staging applies the new migration via its existing deploy command. Existing users remain unverified.
+
+Production mail uses `SHOP_MAIL_TRANSPORT=https`, `SHOP_MAIL_ENDPOINT`, `SHOP_MAIL_AUTH_TOKEN`, `SHOP_MAIL_FROM` and a trusted HTTPS `NEXT_PUBLIC_APP_URL`. The adapter accepts an authenticated JSON POST with `from`, `to`, `subject` and `text`; deliver through a configured provider and return a 2xx only after acceptance. Local capture is disabled in production. Stage provider delivery and nondelivery with synthetic addresses before launch. Configure trusted ingress as described in ARCHITECTURE.md and verify rate-limit behavior through that ingress.

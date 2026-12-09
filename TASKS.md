@@ -301,3 +301,12 @@ Commercial demo startup, a synthetic retail catalog, six customer identities, an
 - Removed the unreferenced `DeleteProductButton` and `cn` helper and its unused direct `clsx` and `tailwind-merge` dependencies. Admin listing edits preserve stock independently of metadata edits. All credential and database output stays ignored or outside the checkout.
 - Release gates remain for fresh Stripe credentials and real payments, refunds, scheduler and alert delivery, mailbox verification and password recovery, distributed rate limiting, and legacy guest-order recovery. Demo and development checkout provide quote review only. Browser wishlist persistence remains separate from the saved account preference count.
 - All three [hosted checks](https://github.com/Rishabh-377/SHOP/actions/runs/48206280486) passed on application and lockfile checkpoint `75fb6ef9ac118f940216d3db8b82f1e6e14ccb77`. Keyboard activation and visible focus passed in the mobile menu with reduced motion enabled, and all distinct active demo image URLs returned HTTP 200. Ports 3000 and 3100 were both serving at handoff.
+
+## Phase 5F customer accounts
+
+- [x] Branch `feature/phase5f-customer-accounts` from verified Phase 5E.1 checkpoint `9349f932eb3996db22fb30eb5a4e2fb6255301af`.
+- [x] Implement customer verification, recovery, profile and security settings, shared throttling, saved address editing, account wishlist and scoped guest recovery.
+- [x] Stop both local launchers, verify owner-only pre-migration SQLite backups, and apply the additive development migration.
+- [x] Verify PostgreSQL migration and concurrent limits with independent database connections.
+- [ ] Finish Chrome and database preservation checks, run final regressions from the locked dependencies, and verify the pushed checkpoint and hosted CI.
+- [ ] Verify hosted mail delivery, ingress configuration and real Stripe tests before release. Continue with a validated evidence model before enabling historical guest claims.

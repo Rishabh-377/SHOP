@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
   cookies: async () => ({
     get: (name: string) => mocks.cookies.has(name) ? { value: mocks.cookies.get(name) } : undefined,
     set: (name: string, value: string) => mocks.cookies.set(name, value),
@@ -30,7 +31,7 @@ vi.mock("next/headers", () => ({
 
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("./rateLimit", () => ({ checkRateLimit: () => ({ success: true }) }));
+vi.mock("./shared-rate-limit", () => ({ takeLimit: async () => true, trustedClient: () => "shared" }));
 vi.mock("./audit", () => ({ logAuditEvent: vi.fn() }));
 vi.mock("./prisma", () => ({
   prisma: {
