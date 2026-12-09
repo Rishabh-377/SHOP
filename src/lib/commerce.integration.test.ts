@@ -427,3 +427,38 @@ it("guards concurrent staff stock corrections and applies the per-product low-st
   // The threshold predicate uses the active connector's field reference.
   expect(await fixture.client.product.count({ where: { ...lowStockWhere(), id: product.id } })).toBe(1);
 });
+
+it("segments customers by captured orders and excludes pending refunds, guest email matches and private account fields", async () => {
+  const { merchantCustomers, merchantCustomer } = await import("./merchant-customers");
+  const prefix = `directory-${randomUUID()}`;
+  const person = await fixture.client.user.create({ data: {
+    email: `${prefix}@example.test`, name: "Directory fixture", passwordHash: "private-hash-fixture", emailVerifiedAt: new Date(),
+  } });
+  const { order } = await orderFixture();
+  const second = await orderFixture(800);
+  await fixture.client.order.updateMany({ where: { id: { in: [order.id, second.order.id] } }, data: { userId: person.id } });
+  await fixture.client.order.createMany({ data: [
+    { userId: person.id, customerEmail: person.email, paymentStatus: "PAID", totalAmount: 50000 },
+    { customerEmail: person.email, paymentStatus: "PENDING", totalAmount: 100000 },
+  ] });
+  const refunds = [
+    { status: "SUCCEEDED", amount: 125, source: "SHOP", confirmedAt: new Date() },
+    { status: "PENDING", amount: 365, source: "SHOP" },
+    { status: "SUCCEEDED", amount: 700, source: "DEMO", confirmedAt: new Date() },
+  ];
+  await fixture.client.refund.createMany({ data: refunds.map(refund => ({
+    ...refund, currency: "usd", reason: "CUSTOMER_REQUEST", orderId: order.id, requestKey: randomUUID(),
+  })) });
+  await fixture.client.returnRequest.create({ data: { orderId: order.id, requestKey: randomUUID(), reason: "DAMAGED" } });
+  const result = await merchantCustomers({ query: prefix, segment: "returning" });
+  expect(result.customers).toHaveLength(1);
+  expect(result.customers[0]).toMatchObject({ id: person.id, orderCount: 3 });
+  expect(result.customers[0]).not.toHaveProperty("passwordHash");
+  expect(result.customers[0].totals.map(row => [String(row.gross), String(row.refunded), String(row.paid)])).toEqual([["2000", "125", "2"]]);
+  expect((await merchantCustomers({ query: prefix, segment: "frequent" })).customers).toHaveLength(0);
+  expect((await merchantCustomers({ query: prefix, segment: "returns" })).customers).toHaveLength(1);
+  expect((await merchantCustomers({ query: prefix, segment: "new" })).customers).toHaveLength(1);
+  expect((await merchantCustomers({ query: "%" })).customers).toHaveLength(0);
+  expect((await merchantCustomer(person.id))?.orders).toHaveLength(3);
+  expect(await merchantCustomer(admin)).toBeNull();
+});

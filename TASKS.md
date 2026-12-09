@@ -349,7 +349,7 @@ Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merg
 - [x] 7A Staff permissions, provisioning and revocation. Privileged MFA remains gated.
 - [x] 7B Analytics and scoped CSV exports. Verified 142 automated tests, 55 PostgreSQL tests and the production Chrome analytics and download scenario.
 - [x] 7C Catalog import, stock thresholds and inventory ledger. Verified 145 automated tests, 57 real PostgreSQL tests, three focused production Chrome checks and SQLite migration on protected copies. Apply and verify both actual databases after 7E.
-- [ ] 7D Customer directory, segments and order support.
+- [x] 7D Protected customer directory, captured purchase and successful refund totals, five deterministic segments and support links. Verified 146 automated tests, 58 real PostgreSQL tests and three focused production Chrome checks.
 - [ ] 7E Store settings, audit activity, demo and final integration.
 - Baseline audit: `src/lib/auth.ts` checked the ADMIN role and email but lacked a revocation version. Merchant pages and mutations broadly trusted that role, with separate actor checks in refunds, fulfillment, returns and reconciliation. Existing hosted payment, mail and monitoring gates remain open.
 

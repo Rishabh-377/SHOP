@@ -389,3 +389,22 @@ test("owner previews, imports and finds a listing by SKU and low-stock threshold
   await page.goto("/admin/inventory");
   await expect(page.getByText("CSV product creation", { exact: true })).toBeVisible();
 });
+
+test("merchant customer directory captures order evidence and excludes guest matches", async ({ page }) => {
+  await page.goto("/admin/customers");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await page.getByLabel("Name or email").fill("order-owner@example.test");
+  await page.getByLabel("Segment").selectOption("returning");
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  const customer = page.getByRole("row").filter({ hasText: "order-owner@example.test" });
+  await expect(customer).toContainText("3 total · 2 captured");
+  await expect(customer).toContainText("USD 2400 / 0");
+  await customer.getByRole("link").click();
+  await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();
+  await expect(page.getByText("UNCLAIMED-LEGACY")).toHaveCount(0);
+  await expect(page.getByText("Private Fixture Address")).toHaveCount(0);
+  await page.getByRole("link", { name: "SHIP-BROWSER" }).click();
+  await expect(page.getByText("#SHIP-BROWSER")).toBeVisible();
+});
