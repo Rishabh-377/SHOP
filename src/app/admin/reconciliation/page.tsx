@@ -6,7 +6,7 @@ import { availableReviewDecisions } from "@/lib/reconciliation-review";
 import { manageReconciliation } from "./actions";
 
 export default async function ReconciliationPage({ searchParams }: { searchParams: Promise<{ kind?: string; after?: string }> }) {
-  await requireAdminPage("/admin/reconciliation");
+  const staff = await requireAdminPage("/admin/reconciliation", "reconciliation.read");
   const params = await searchParams;
   const kind = params.kind === "refund" ? "REFUND" : "PAYMENT";
   const cursor = typeof params.after === "string" && /^[\w:-]{1,220}$/.test(params.after) ? params.after : undefined;
@@ -29,7 +29,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
     {entries.slice(0, 25).map(item => {
       const review = reviews.get(item.id);
       const status = review?.status ?? "OPEN";
-      const actions = availableReviewDecisions(status);
+      const actions = staff.permissions.includes("reconciliation.write") ? availableReviewDecisions(status) : [];
       return <article key={item.id} className="space-y-2 rounded-xl border bg-white p-4">
         <h2 className="font-semibold">{item.reason.toLowerCase().replaceAll("_", " ")} · {status.toLowerCase()}</h2>
         <p className="break-all">{item.id} · {item.amount} {item.currency.toUpperCase()} minor units</p>
@@ -41,7 +41,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
             <label className="grid">Private review note <textarea name="note" className="rounded border p-2" maxLength={300} required /></label>
           </IdentityForm>
         </details>}
-        {!!review?.events.length && <details><summary>Case history</summary><ul>{review.events.map(event => <li key={event.id}>
+        {staff.permissions.includes("reconciliation.write") && !!review?.events.length && <details><summary>Case history</summary><ul>{review.events.map(event => <li key={event.id}>
           {event.status} · {event.createdAt.toLocaleDateString("en-US")} · {event.note}</li>)}</ul></details>}
       </article>;
     })}

@@ -12,7 +12,7 @@ const requestSchema = z.object({
 });
 
 export async function submitRefund(_state: { message?: string; error?: string } | null, form: FormData) {
-  const operator = await getCurrentAdmin();
+  const operator = await getCurrentAdmin("refunds.request");
   if (!operator) return { error: "Unable to submit this request." };
   const parsed = requestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "Enter the amount in minor units and confirm the request." };
@@ -27,7 +27,7 @@ export async function submitRefund(_state: { message?: string; error?: string } 
 }
 
 export async function confirmRefund(_state: { message?: string; error?: string } | null, form: FormData) {
-  const operator = await getCurrentAdmin();
+  const operator = await getCurrentAdmin("refunds.approve");
   const id = form.get("refundId");
   if (!operator || typeof id !== "string" || id.length > 128 || form.get("confirm") !== "yes" ||
       (!syntheticCommerce() && !refundExecutionEnabled())) return { error: "Refund execution is unavailable." };
@@ -43,7 +43,7 @@ export async function confirmRefund(_state: { message?: string; error?: string }
 }
 
 export async function declineRefund(_state: { message?: string; error?: string } | null, form: FormData) {
-  const operator = await getCurrentAdmin();
+  const operator = await getCurrentAdmin("refunds.request");
   const parsed = z.object({ refundId: z.string().min(1).max(128), note: z.string().trim().min(3).max(300),
     confirm: z.literal("yes") }).safeParse(Object.fromEntries(form));
   const refused = { error: "Only outstanding requests can be declined." };

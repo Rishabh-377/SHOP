@@ -16,7 +16,7 @@ const directory = mkdtempSync(join(tmpdir(), "shop-stock-postgres-"));
 const schema = join(directory, "schema.prisma");
 const client = join(directory, "client");
 const migrationDirectory = join(directory, "migrations");
-const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations"];
+const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations", "20261209060000_staff"];
 
 function run(args, input) {
   const result = spawnSync(process.execPath, args, {
@@ -42,6 +42,8 @@ try {
   const prisma = "node_modules/prisma/build/index.js";
   run([prisma, "migrate", "deploy", "--schema", schema]);
   run([prisma, "db", "execute", "--stdin", "--schema", schema], `
+    INSERT INTO users (id, email, role, password_hash, updated_at)
+    VALUES ('migration-owner', 'owner-migration@example.test', 'ADMIN', 'unusable-migration-fixture', CURRENT_TIMESTAMP);
     INSERT INTO orders (id, order_number, customer_email, total_amount, updated_at)
     VALUES ('migration-order', 'MIGRATION-ORDER', 'fixture@example.test', 1200, CURRENT_TIMESTAMP);
     INSERT INTO checkout_attempts (id, quote_hash, snapshot, currency, total_amount)

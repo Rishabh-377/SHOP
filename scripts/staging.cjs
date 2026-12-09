@@ -64,7 +64,7 @@ async function seed(directory, settings) {
     ]);
     await prisma.$transaction([
       prisma.user.createMany({ data: [
-        { email: adminEmail, passwordHash: adminHash, role: "ADMIN" },
+        { email: adminEmail, passwordHash: adminHash, role: "ADMIN", staffRole: "OWNER" },
         { email: customerEmail, passwordHash: customerHash, role: "CUSTOMER" },
       ] }),
       prisma.product.create({ data: { title: "Staging Checkout Item", slug: "staging-checkout-item",

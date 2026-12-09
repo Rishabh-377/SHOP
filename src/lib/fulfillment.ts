@@ -1,3 +1,4 @@
+import { staffAllowed } from "./staff-permissions";
 import { FulfillmentStatus } from "@/types/enums";
 import { logger } from "./logger";
 import { hasUnresolvedRefundException, lockOrder, paymentEvidence } from "./refunds";
@@ -24,7 +25,7 @@ export async function recordFulfillment(input: { orderId: string; actor: string;
   if (input.status === "SHIPPED" && (!carriers.some(value => value === input.carrier) ||
       !/^[A-Za-z0-9][A-Za-z0-9 -]{2,79}$/.test(input.tracking ?? ""))) return false;
   const updated = await stockTransaction(async tx => {
-    if (!await tx.user.findFirst({ where: { id: input.actor, role: "ADMIN" }, select: { id: true } }) ||
+    if (!await staffAllowed(tx, input.actor, "fulfillment.write") ||
         !await lockOrder(tx, input.orderId)) return false;
     const order = await tx.order.findUniqueOrThrow({ where: { id: input.orderId } });
     if (order.fulfillmentStatus === input.status) return input.status !== "SHIPPED" ||

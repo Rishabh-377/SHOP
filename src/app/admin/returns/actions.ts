@@ -15,10 +15,11 @@ const actionInput = z.discriminatedUnion("kind", [
 ]);
 
 export async function manageReturn(_state: { message?: string; error?: string } | null, form: FormData) {
-  const operator = await getCurrentAdmin();
   const parsed = actionInput.safeParse(Object.fromEntries(form));
   const refused = { error: "Unable to apply that decision. Check the current status and item quantity." };
-  if (!operator || !parsed.success) return refused;
+  if (!parsed.success) return refused;
+  const operator = await getCurrentAdmin(parsed.data.kind === "restock" ? "returns.restock" : "returns.write");
+  if (!operator) return refused;
   try {
     const action = { ...parsed.data, actor: operator.userId };
     const changed = action.kind === "review" ? await reviewReturn(action) :

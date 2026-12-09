@@ -12,7 +12,7 @@ function CategoryForm({ id = "", name = "", description = "" }) {
 }
 
 export default async function CategoriesPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
-  await requireAdminPage("/admin/categories");
+  await requireAdminPage("/admin/categories", "categories.write");
   const { result } = await searchParams;
   const [categories, products] = await Promise.all([
     prisma.category.findMany({ orderBy: { name: "asc" } }),

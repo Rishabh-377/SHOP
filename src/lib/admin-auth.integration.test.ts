@@ -30,7 +30,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect, notFound: () => { throw new Error("not-found"); } }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("./shared-rate-limit", () => ({ takeLimit: async () => true, trustedClient: () => "shared" }));
 vi.mock("./audit", () => ({ logAuditEvent: vi.fn() }));
@@ -49,7 +49,7 @@ vi.mock("./prisma", () => ({
   },
 }));
 
-const admin = { id: "admin-test", email: "admin@example.test", role: "ADMIN" as const, name: "Admin" };
+const admin = { id: "admin-test", email: "admin@example.test", role: "ADMIN" as const, name: "Admin", staffRole: "OWNER", staffVersion: 0, staffDisabledAt: null, staffMustChangePassword: false };
 const customer = { id: "customer-test", email: "customer@example.test", role: "CUSTOMER" as const };
 const adminPassword = "fixture-admin-password";
 const customerPassword = "fixture-customer-password";
@@ -88,7 +88,7 @@ function credentials(email?: string, password?: string, from?: string) {
 }
 
 async function activateAdminSession() {
-  const token = await signAdminToken({ userId: admin.id, email: admin.email, role: admin.role });
+  const token = await signAdminToken({ userId: admin.id, email: admin.email, role: admin.role, version: 0 });
   mocks.cookies.set(ADMIN_COOKIE_NAME, token);
   return token;
 }
@@ -128,7 +128,7 @@ describe("admin server action authentication", () => {
 
 describe("admin authorization", () => {
   it("denies anonymous page and mutation access", async () => {
-    await expect(requireAdminPage("/admin/orders")).rejects.toThrow("redirect:/admin/login?");
+    await expect(requireAdminPage("/admin/orders", "orders.read")).rejects.toThrow("redirect:/admin/login?");
     await expect(toggleProductActive("test-product")).resolves.toHaveProperty("error");
     expect(mocks.updateProduct).not.toHaveBeenCalled();
   });
@@ -141,7 +141,7 @@ describe("admin authorization", () => {
     expect(mocks.updateProduct).not.toHaveBeenCalled();
   });
 
-  it.each(["legacy", "customer", "expired", "wrong-signature"] as const)("rejects a %s token", async (kind) => {
+  it.each(["legacy", "unversioned", "customer", "expired", "wrong-signature"] as const)("rejects a %s token", async (kind) => {
     const now = Math.floor(Date.now() / 1000);
     let token;
     if (kind === "legacy") {
@@ -150,10 +150,10 @@ describe("admin authorization", () => {
     } else if (kind === "customer") {
       token = await signUserToken({ userId: customer.id, email: customer.email, role: customer.role });
     } else {
-      token = await new SignJWT({ email: admin.email, role: admin.role })
+      token = await new SignJWT({ email: admin.email, role: admin.role, ...(kind !== "unversioned" ? { ver: 0 } : {}) })
         .setProtectedHeader({ alg: "HS256" }).setIssuer("shop").setAudience("shop-admin-v2")
         .setSubject(admin.id).setIssuedAt(now - 120).setExpirationTime(now + (kind === "expired" ? -60 : 60))
-        .sign(kind === "expired" ? sessionSecret : new TextEncoder().encode("fixture-different-signing-secret"));
+        .sign(kind !== "wrong-signature" ? sessionSecret : new TextEncoder().encode("fixture-different-signing-secret"));
     }
     mocks.cookies.set(LEGACY_ADMIN_COOKIE_NAME, token);
     mocks.cookies.set(ADMIN_COOKIE_NAME, token);
@@ -166,7 +166,7 @@ describe("admin authorization", () => {
     mocks.cookies.set("shop_customer_jwt", await signUserToken({
       userId: customer.id, email: customer.email, role: customer.role,
     }));
-    await requireAdminPage("/admin/products");
+    await requireAdminPage("/admin/products", "products.read");
     await expect(toggleProductActive("test-product")).resolves.toHaveProperty("success", true);
     expect(mocks.updateProduct).toHaveBeenCalledTimes(1);
     await expect(logoutAdmin()).rejects.toThrow("redirect:/admin/login");
@@ -219,4 +219,31 @@ describe("fulfillment action authorization", () => {
       data: { fulfillmentStatus: "PROCESSING" },
     });
   });
+});
+
+it("rejects denied actions and revokes a copied staff token when the account changes", async () => {
+  await activateAdminSession();
+  mocks.findUser.mockResolvedValue({ ...admin, staffRole: "ANALYST" });
+  expect(await getCurrentAdmin("finance.read")).not.toBeNull();
+  expect(await getCurrentAdmin("customers.read")).toBeNull();
+  await expect(requireAdminPage("/admin/customers", "customers.read")).rejects.toThrow("not-found");
+  expect(await toggleProductActive("test-product")).toHaveProperty("error");
+  const { confirmRefund } = await import("@/app/admin/refunds/actions");
+  const form = new FormData();
+  form.set("refundId", "fixture-refund");
+  form.set("confirm", "yes");
+  expect(await confirmRefund(null, form)).toHaveProperty("error");
+  expect(mocks.updateProduct).not.toHaveBeenCalled();
+  mocks.findUser.mockResolvedValue({ ...admin, staffVersion: 1 });
+  expect(await getCurrentAdmin()).toBeNull();
+  mocks.findUser.mockResolvedValue({ ...admin, staffDisabledAt: new Date() });
+  expect(await getCurrentAdmin()).toBeNull();
+});
+
+it("limits first-login staff to credential activation", async () => {
+  await activateAdminSession();
+  mocks.findUser.mockResolvedValue({ ...admin, staffMustChangePassword: true });
+  expect(await getCurrentAdmin()).toBeNull();
+  expect(await getCurrentAdmin(undefined, true)).toHaveProperty("mustChangePassword", true);
+  await expect(requireAdminPage("/admin/orders", "orders.read")).rejects.toThrow("redirect:/admin/staff/security");
 });

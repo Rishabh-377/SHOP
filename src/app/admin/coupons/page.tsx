@@ -24,7 +24,7 @@ function CouponForm({ coupon }: { coupon?: Coupon }) {
 }
 
 export default async function AdminCouponsPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
-  await requireAdminPage("/admin/coupons");
+  await requireAdminPage("/admin/coupons", "coupons.write");
   const { result } = await searchParams;
   const coupons = await prisma.coupon.findMany({ orderBy: { createdAt: "desc" } });
   return (

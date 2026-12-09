@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ context, baseURL }) => {
@@ -292,4 +293,53 @@ test("merchant dispatch and case acknowledgment expose only customer-safe histor
   await expect(page.getByRole("heading", { name: "Recorded shipment history" })).toBeVisible();
   await expect(page.getByText(/UPS · TEST-BROWSER-TRACK/)).toBeVisible();
   await expect(page.getByText("Private browser fixture note")).toHaveCount(0);
+});
+
+test("owner provisions a restricted staff account and revokes its browser", async ({ page, browser, baseURL }) => {
+  const email = `staff-${randomBytes(5).toString("hex")}@example.test`;
+  const temporary = randomBytes(20).toString("hex");
+  const replacement = randomBytes(20).toString("hex");
+  await page.goto("/admin/staff");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/staff$/);
+  const create = page.locator("details").filter({ has: page.locator("summary").getByText("Create staff account", { exact: true }) });
+  await create.locator("summary").click();
+  await create.getByLabel("Staff name").fill("Browser Analyst");
+  await create.getByLabel("Staff email").fill(email);
+  await create.getByLabel("Temporary password").fill(temporary);
+  await create.getByLabel("Your current password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await create.getByRole("button", { name: "Create staff account" }).click();
+  await expect(page.getByText("Staff change recorded.")).toBeVisible();
+
+  const restricted = await browser.newContext({ baseURL });
+  try {
+    const portal = await restricted.newPage();
+    const signIn = async (secret: string) => {
+      await portal.getByLabel("Administrator Email").fill(email);
+      await portal.getByLabel("Password").fill(secret);
+      await portal.getByRole("button", { name: "Sign in to Dashboard" }).click();
+    };
+    await portal.goto("/admin/login");
+    await signIn(temporary);
+    await expect(portal).toHaveURL(/\/admin\/staff\/security$/);
+    await portal.getByLabel("Current password").fill(temporary);
+    await portal.getByLabel("New password").fill(replacement);
+    await portal.getByRole("button", { name: "Change password and sign out" }).click();
+    await expect(portal).toHaveURL(/\/admin\/login$/);
+    await signIn(replacement);
+    await expect(portal).toHaveURL(/\/admin$/);
+    await expect(portal.getByRole("link", { name: "Customers", exact: true })).toHaveCount(0);
+    const forbidden = await portal.goto("/admin/customers");
+    expect(forbidden?.status()).toBe(404);
+    const manage = page.locator("li").filter({ hasText: "Browser Analyst" });
+    await manage.getByText("Manage Browser Analyst").click();
+    await manage.getByLabel("Action").selectOption("DISABLE");
+    await manage.getByLabel("Your current password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+    await manage.getByRole("button", { name: "Confirm staff change" }).click();
+    await expect(manage.getByText("Disabled", { exact: true })).toBeVisible();
+    await portal.goto("/admin");
+    await expect(portal).toHaveURL(/\/admin\/login/);
+  } finally { await restricted.close(); }
 });

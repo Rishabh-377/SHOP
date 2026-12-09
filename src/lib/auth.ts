@@ -1,9 +1,10 @@
 import { SignJWT } from "jose/jwt/sign";
 import { jwtVerify } from "jose/jwt/verify";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "./prisma";
 import { ADMIN_COOKIE_NAME, ADMIN_SESSION_SECONDS, LEGACY_ADMIN_COOKIE_NAME, verifyAdminToken } from "./admin-session";
+import { staffPermissions, type Permission } from "./staff-permissions";
 import { sessionSecret } from "./session-secret";
 
 export interface UserSessionPayload {
@@ -50,23 +51,30 @@ export async function verifyUserToken(token: string): Promise<CustomerSession | 
   }
 }
 
-export async function getCurrentAdmin(): Promise<UserSessionPayload | null> {
+export async function getCurrentAdmin(permission?: Permission, allowPasswordChange = false) {
   const token = (await cookies()).get(ADMIN_COOKIE_NAME)?.value;
   const session = token ? await verifyAdminToken(token) : null;
   if (!session) return null;
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, email: true, role: true, name: true },
+    select: { id: true, email: true, role: true, name: true, staffRole: true,
+      staffVersion: true, staffDisabledAt: true, staffMustChangePassword: true },
   });
-  if (!user || user.email !== session.email || user.role !== "ADMIN") return null;
-  return { userId: user.id, email: user.email, role: user.role, name: user.name };
+  if (!user || user.email !== session.email || user.role !== "ADMIN" || user.staffDisabledAt ||
+      user.staffVersion !== session.version || (user.staffMustChangePassword && (!allowPasswordChange || permission))) return null;
+  const permissions = staffPermissions(user.staffRole);
+  if (!permissions.length || (permission && !permissions.includes(permission))) return null;
+  return { userId: user.id, email: user.email, role: user.role, name: user.name, staffRole: user.staffRole,
+    version: user.staffVersion, mustChangePassword: user.staffMustChangePassword, permissions };
 }
 
-export async function requireAdminPage(path: string) {
-  if (!(await getCurrentAdmin())) {
-    redirect(`/admin/login?from=${encodeURIComponent(path)}`);
-  }
+export async function requireAdminPage(path: string, permission: Permission) {
+  const staff = await getCurrentAdmin(undefined, true);
+  if (!staff) redirect(`/admin/login?from=${encodeURIComponent(path)}`);
+  if (staff.mustChangePassword) redirect("/admin/staff/security");
+  if (!staff.permissions.includes(permission)) notFound();
+  return staff;
 }
 
 export async function getCurrentCustomer(): Promise<CustomerSession | null> {

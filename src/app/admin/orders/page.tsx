@@ -11,20 +11,21 @@ import { ShoppingBag, CreditCard, Clock, User, MapPin } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ recovery?: string; q?: string; fulfillment?: string; after?: string }> }) {
-  await requireAdminPage("/admin/orders");
+  const staff = await requireAdminPage("/admin/orders", "orders.read");
   const paymentDisabled = process.env.SHOP_DISABLE_PAYMENTS === "1";
   const { recovery, q, fulfillment, after } = await searchParams;
   const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
   const states = Object.values(FulfillmentStatus);
   const status = states.find((value) => value === fulfillment);
   const cursor = typeof after === "string" && /^[\w-]{1,128}$/.test(after) ? after : undefined;
+  const can = (permission: Parameters<typeof staff.permissions.includes>[0]) => staff.permissions.includes(permission);
   const [holds, exceptions, page] = await Promise.all([
-    prisma.checkoutAttempt.findMany({
+    can("inventory.write") ? prisma.checkoutAttempt.findMany({
       where: { reservationExpiresAt: { lte: new Date() }, status: { in: ["OPEN", "RECONCILE"] } },
       select: { id: true, cleanupError: true, reservations: { select: { status: true, quantity: true }, take: 30 } },
       take: 20, orderBy: { reservationExpiresAt: "asc" },
-    }),
-    prisma.paymentReconciliation.findMany({ orderBy: { createdAt: "desc" }, take: 10 }),
+    }) : [],
+    can("reconciliation.read") ? prisma.paymentReconciliation.findMany({ orderBy: { createdAt: "desc" }, take: 10 }) : [],
     prisma.order.findMany({
       where: { ...(status ? { fulfillmentStatus: status } : {}), ...(query ? { orderNumber: { contains: query } } : {}) },
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}), take: 26,
@@ -37,7 +38,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
 
   return (
     <div className="p-6 sm:p-10 space-y-8">
-      <section className="rounded-xl border bg-white p-4 space-y-3">
+      {can("inventory.write") && <section className="rounded-xl border bg-white p-4 space-y-3">
         <h2 className="font-bold">Expired stock reservations</h2>
         {paymentDisabled ? <p>Stripe reservation recovery is unavailable in this environment.</p> : <form action={runReservationCleanup}><button type="submit" className="underline">Check up to three expired checkouts</button></form>}
         {recovery && <p role="status">{recovery === "offline" ? "Payment recovery is unavailable." : recovery === "verified" ? "Stripe reference verified." : "Unable to verify the reference."}</p>}
@@ -46,7 +47,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
             <li key={hold.id} className="break-all text-sm">
               <p>{hold.id} · {hold.reservations.map((item) => `${item.quantity} ${item.status}`).join(", ")}</p>
               {hold.cleanupError && <p>{hold.cleanupError}</p>}
-              {!paymentDisabled && hold.cleanupError === "ATTACH_VERIFIED_INTENT" && (
+              {!paymentDisabled && can("reconciliation.write") && hold.cleanupError === "ATTACH_VERIFIED_INTENT" && (
                 <form action={recoverExpiredReservation} className="flex flex-wrap gap-2">
                   <input type="hidden" name="attemptId" value={hold.id} />
                   <input className="border rounded px-2" name="intentId" aria-label="Stripe PaymentIntent" required />
@@ -56,7 +57,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
       {exceptions.length > 0 && (
         <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
           <h2 className="font-bold">Payment exceptions</h2>
@@ -198,7 +199,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                           <CreditCard className="w-3 h-3" />
                           <span>{order.paymentStatus}</span>
                         </span>
-                        <Link className="mt-2 block underline" href={`/admin/refunds?order=${encodeURIComponent(order.id)}`}>Refunds</Link>
+                        {can("refunds.read") && <Link className="mt-2 block underline" href={`/admin/refunds?order=${encodeURIComponent(order.id)}`}>Refunds</Link>}
                       </td>
 
                       {/* Fulfillment Status & Action */}
@@ -206,10 +207,10 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                         <OrderFulfillmentButton
                           orderId={order.id}
                           currentStatus={order.fulfillmentStatus}
-                          options={fulfillmentOptions(order)}
+                          options={can("fulfillment.write") ? fulfillmentOptions(order) : []}
                         />
                         {order.trackingNumber && <p className="text-left text-xs">{order.trackingCarrier} · {order.trackingNumber}</p>}
-                        {!!order.fulfillmentEvents.length && <details className="text-left"><summary>Staff history</summary>
+                        {can("fulfillment.write") && !!order.fulfillmentEvents.length && <details className="text-left"><summary>Staff history</summary>
                           <ul>{order.fulfillmentEvents.map(event => <li className="whitespace-normal" key={event.id}>
                             {event.status} · {event.createdAt.toLocaleDateString("en-US")}
                             {event.privateNote && ` · ${event.privateNote}`}</li>)}</ul>

@@ -10,6 +10,10 @@ datasource db {
 }
 
 model User {
+  staffRole String? @map("staff_role")
+  staffVersion Int @default(0) @map("staff_version")
+  staffDisabledAt DateTime? @map("staff_disabled_at")
+  staffMustChangePassword Boolean @default(false) @map("staff_must_change_password")
   requestedRefunds Refund[] @relation("RefundRequester")
   approvedRefunds  Refund[] @relation("RefundApprover")
   id           String      @id @default(cuid())

@@ -10,21 +10,23 @@ import { CreateProductModal } from "@/components/admin/CreateProductModal";
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
-  await requireAdminPage("/admin");
+  const staff = await requireAdminPage("/admin", "overview");
+  const can = (permission: Parameters<typeof staff.permissions.includes>[0]) => staff.permissions.includes(permission);
   const [paid, orders, products, customers, pending, low, empty, recent, activity] = await Promise.all([
-    financialSummary(),
-    prisma.order.count(), prisma.product.count(), prisma.user.count({ where: { role: "CUSTOMER" } }),
-    prisma.order.count({ where: { paymentStatus: "PAID", fulfillmentStatus: { in: ["UNFULFILLED", "PROCESSING", "READY_TO_SHIP"] } } }),
-    prisma.product.count({ where: { isActive: true, inventoryCount: { gt: 0, lte: 5 } } }),
-    prisma.product.count({ where: { isActive: true, inventoryCount: 0 } }),
-    prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" },
-      select: { orderNumber: true, totalAmount: true, paymentStatus: true, fulfillmentStatus: true } }),
-    prisma.auditLog.findMany({ take: 5, orderBy: { createdAt: "desc" }, select: { id: true, action: true, createdAt: true } }),
+    can("finance.read") ? financialSummary() : null,
+    can("orders.read") ? prisma.order.count() : null, can("products.read") ? prisma.product.count() : null,
+    can("customers.read") ? prisma.user.count({ where: { role: "CUSTOMER" } }) : null,
+    can("orders.read") ? prisma.order.count({ where: { paymentStatus: "PAID", fulfillmentStatus: { in: ["UNFULFILLED", "PROCESSING", "READY_TO_SHIP"] } } }) : null,
+    can("inventory.read") ? prisma.product.count({ where: { isActive: true, inventoryCount: { gt: 0, lte: 5 } } }) : null,
+    can("inventory.read") ? prisma.product.count({ where: { isActive: true, inventoryCount: 0 } }) : null,
+    can("orders.read") ? prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" },
+      select: { orderNumber: true, totalAmount: true, paymentStatus: true, fulfillmentStatus: true } }) : [],
+    can("audit.read") ? prisma.auditLog.findMany({ take: 5, orderBy: { createdAt: "desc" }, select: { id: true, action: true, createdAt: true } }) : [],
   ]);
-  const usdCaptured = paid.totals.find(entry => entry.currency === "usd")?.gross ?? 0n;
+  const usdCaptured = paid?.totals.find(entry => entry.currency === "usd")?.gross ?? 0n;
   const capturedDisplay = `$${(usdCaptured / 100n).toLocaleString("en-US")}.${(usdCaptured % 100n).toString().padStart(2, "0")}`;
   const metrics = [
-    [storeBrand.demo ? "Sample paid order value" : "Verified captured sales (USD)", capturedDisplay, CircleDollarSign],
+    [storeBrand.demo ? "Sample paid order value" : "Verified captured sales (USD)", paid ? capturedDisplay : null, CircleDollarSign],
     ["Orders", orders, ShoppingBag], ["Products", products, Boxes], ["Customers", customers, Users],
   ] as const;
 
@@ -32,18 +34,18 @@ export default async function AdminDashboardPage() {
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="mb-2 text-xs font-semibold uppercase tracking-[.18em] text-emerald-800">Store operations</p>
         <h1 className="shop-display text-4xl tracking-tight sm:text-5xl">Executive Dashboard</h1></div>
-      <CreateProductModal />
+      {can("products.write") && <CreateProductModal />}
     </header>
     {storeBrand.demo && <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Demo workspace. All sample orders are synthetic and do not represent collected funds.</p>}
     <section aria-label="Overview metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {metrics.map(([name, value, Icon]) => <article key={name} className="min-w-0 rounded-2xl border border-[#d9dfd5] bg-white p-4 sm:p-5">
+      {metrics.filter(([, value]) => value !== null).map(([name, value, Icon]) => <article key={name} className="min-w-0 rounded-2xl border border-[#d9dfd5] bg-white p-4 sm:p-5">
         <Icon className="mb-4 size-5 text-emerald-800" aria-hidden />
         <p className="text-sm text-slate-600">{name}</p><p className="mt-1 break-words text-2xl font-semibold tabular-nums sm:text-3xl">{value}</p>
       </article>)}
     </section>
     <section aria-label="Operational totals" className="grid gap-3 sm:grid-cols-3">
       {[["Awaiting fulfillment", pending, "/admin/orders"], ["Low stock", low, "/admin/products?filter=low"],
-        ["Out of stock", empty, "/admin/products?filter=empty"]].map(([name, count, href]) =>
+        ["Out of stock", empty, "/admin/products?filter=empty"]].filter(([, count]) => count !== null).map(([name, count, href]) =>
         <Link key={name} href={String(href)} className="flex items-center justify-between rounded-xl border bg-[#e8ede5] p-4 hover:bg-[#dde7da]">
           <span>{name} <strong className="ml-2">{count}</strong></span><ArrowUpRight className="size-4" aria-hidden />
         </Link>)}

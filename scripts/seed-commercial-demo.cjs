@@ -18,6 +18,7 @@ const identity = [
   ["pending", "Riley Park", "CUSTOMER"],
   ["access-check", "Taylor Ellis", "CUSTOMER"],
 ];
+const demoStaff = [["catalog", "CATALOG"], ["fulfillment", "FULFILLMENT"], ["support", "SUPPORT"], ["finance", "FINANCE"], ["analyst", "ANALYST"]];
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 async function main() {
@@ -43,10 +44,22 @@ async function main() {
       const existing = await prisma.user.findUnique({ where: { id: `demo-${key}` }, select: { id: true } });
       return existing ? null : bcrypt.hash(saved[key].password, 12);
     }));
+    const staffPath = credentialsPath("commercial-demo-staff.json");
+    const staffSecrets = existsSync(staffPath) ? readCredentials(staffPath) : Object.fromEntries(demoStaff.map(([key]) =>
+      [key, { email: `shop-demo-${key}@example.test`, password: password() }]));
+    if (!existsSync(staffPath)) writeCredentials(staffPath, staffSecrets);
+    const newStaff = [];
+    for (const [key, staffRole] of demoStaff) {
+      const id = `demo-staff-${key}`;
+      if (await prisma.user.findUnique({ where: { id }, select: { id: true } })) continue;
+      newStaff.push({ id, role: "ADMIN", staffRole, name: `Demo ${key}`, email: staffSecrets[key].email,
+        passwordHash: await bcrypt.hash(staffSecrets[key].password, 12) });
+    }
     await prisma.$transaction(async (tx) => {
+      for (const staff of newStaff) await tx.user.upsert({ where: { id: staff.id }, update: {}, create: staff });
       for (const [i, [key, name, role]] of identity.entries()) {
         if (hashes[i]) await tx.user.upsert({ where: { id: `demo-${key}` }, update: {},
-          create: { id: `demo-${key}`, email: saved[key].email, name, role, passwordHash: hashes[i] } });
+          create: { id: `demo-${key}`, email: saved[key].email, name, role, staffRole: role === "ADMIN" ? "OWNER" : null, passwordHash: hashes[i] } });
       }
       const products = [];
       for (const [name, key, categoryDescription, entries] of catalog) {
@@ -120,6 +133,7 @@ async function main() {
       } });
     }, { timeout: 15000 });
     console.log(`Demo credentials (owner-only): ${path}`);
+    console.log(`Demo staff credentials (owner-only): ${staffPath}`);
   } finally { await prisma.$disconnect(); }
 }
 

@@ -341,3 +341,23 @@ Working branch: `feature/phase6-commerce-operations` from verified Phase 5F `b33
 - [ ] Production gates: rotated Stripe sandbox checkout and refunds, approved scheduler and external alert delivery, deployment return and staff approval policy.
 - Existing Stripe handler verifies signed events and only processes PaymentIntent lifecycle events. Orders hold immutable totals and paid stock capture. The previous schema has no refund, return, or shipment history.
 - Production remains on hold. No rotated Stripe credential evidence was supplied for this phase.
+
+## Phase 7 merchant management
+
+Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merge into main at `1d28fc802815dd9c56a84b85f8ad74c9f5848a2a`.
+
+- [x] 7A Staff permissions, provisioning and revocation. Privileged MFA remains gated.
+- [ ] 7B Analytics and scoped CSV exports.
+- [ ] 7C Catalog import, stock thresholds and inventory ledger.
+- [ ] 7D Customer directory, segments and order support.
+- [ ] 7E Store settings, audit activity, demo and final integration.
+- Baseline audit: `src/lib/auth.ts` checked the ADMIN role and email but lacked a revocation version. Merchant pages and mutations broadly trusted that role, with separate actor checks in refunds, fulfillment, returns and reconciliation. Existing hosted payment, mail and monitoring gates remain open.
+
+### 7A resume checkpoint
+
+- Ported page and mutation authorization to the centralized role matrix. Added transaction-level permission checks for payments, returns, shipment and reconciliation.
+- Added owner-only staff creation, activation, disable/reactivate, role changes and revocation. Temporary passwords require rotation before merchant access. Added separately protected synthetic staff fixtures.
+- Verified 138 locked automated, 11 Chrome, and 54 PostgreSQL tests, including stale or disabled sessions, independent demo and sandbox refund approval, and concurrent owner deactivation. Lint, TypeScript, schema validation, SQLite and PostgreSQL fixture builds and both npm audits passed.
+- Backed up both local SQLite databases in `~/.local/share/shop-demo/backups/phase7a-pre-upgrade-*.db`. Verified that the original columns and rows of all 26 tables per database were identical after additive migration. Integrity and foreign keys passed. The subsequent demo seed created five synthetic staff in a separate protected credential file and preserved the existing owner credentials.
+- Run hosted CI on the 7A branch checkpoint. Next implement 7B date-scoped captured sales, operational metrics and permission-scoped CSV exports.
+- Privileged TOTP and recovery codes remain a production release gate.

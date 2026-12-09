@@ -12,7 +12,7 @@ import { Package, AlertCircle, CheckCircle2, Archive } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ stock?: string; filter?: string; q?: string }> }) {
-  await requireAdminPage("/admin/products");
+  await requireAdminPage("/admin/products", "products.read");
   const { stock, filter, q } = await searchParams;
   const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
   const products = await prisma.product.findMany({

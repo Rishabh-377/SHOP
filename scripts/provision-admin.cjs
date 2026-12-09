@@ -26,7 +26,7 @@ async function main() {
   const prisma = new PrismaClient();
   try {
     const passwordHash = await bcrypt.hash(password, 12);
-    await prisma.user.create({ data: { email, passwordHash, role: "ADMIN" } });
+    await prisma.user.create({ data: { email, passwordHash, role: "ADMIN", staffRole: "OWNER" } });
     console.log("Administrator created.");
   } finally {
     await prisma.$disconnect();

@@ -11,6 +11,8 @@ const databaseFile = join(directory, "auth.db");
 const origin = "http://127.0.0.1:38547";
 const adminEmail = "shop-admin@example.test";
 const adminPassword = randomBytes(24).toString("hex");
+const staffOwnerEmail = "shop-staff-owner@example.test";
+const staffOwnerPassword = randomBytes(24).toString("hex");
 const env = {
   ...process.env,
   NODE_ENV: "production",
@@ -27,6 +29,8 @@ const env = {
   SHOP_E2E_ORIGIN: origin,
   SHOP_E2E_ADMIN_EMAIL: adminEmail,
   SHOP_E2E_ADMIN_PASSWORD: adminPassword,
+  SHOP_E2E_STAFF_OWNER_EMAIL: staffOwnerEmail,
+  SHOP_E2E_STAFF_OWNER_PASSWORD: staffOwnerPassword,
 };
 
 function run(args, options = {}) {
@@ -39,6 +43,11 @@ async function main() {
   run(["node_modules/prisma/build/index.js", "db", "push", "--skip-generate"]);
   run(["scripts/provision-admin.cjs", adminEmail], {
     input: `${adminPassword}\n`,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+
+  run(["scripts/provision-admin.cjs", staffOwnerEmail], {
+    input: `${staffOwnerPassword}\n`,
     stdio: ["pipe", "inherit", "inherit"],
   });
 

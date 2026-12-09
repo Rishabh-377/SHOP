@@ -11,7 +11,9 @@ const nextActions: Record<string, string[]> = {
 };
 
 export default async function AdminReturns({ searchParams }: { searchParams: Promise<{ status?: string; after?: string }> }) {
-  await requireAdminPage("/admin/returns");
+  const staff = await requireAdminPage("/admin/returns", "returns.read");
+  const canReview = staff.permissions.includes("returns.write");
+  const canRestock = staff.permissions.includes("returns.restock");
   const params = await searchParams;
   const status = Object.keys(nextActions).concat("REJECTED", "RESOLVED").find(value => value === params.status);
   const after = typeof params.after === "string" && /^[\w-]{1,128}$/.test(params.after) ? params.after : undefined;
@@ -31,12 +33,12 @@ export default async function AdminReturns({ searchParams }: { searchParams: Pro
     {!page.length && <p>No return requests match this view.</p>}
     {page.slice(0, 20).map(entry => <article className="space-y-3 rounded-xl border bg-white p-4" key={entry.id}>
       <h2 className="text-lg font-semibold">{entry.order.orderNumber ?? entry.orderId} · {entry.status.toLowerCase().replaceAll("_", " ")}</h2>
-      <p>{entry.reason.toLowerCase().replaceAll("_", " ")}{entry.comment && ` · ${entry.comment}`}</p>
+      <p>{entry.reason.toLowerCase().replaceAll("_", " ")}{canReview && entry.comment && ` · ${entry.comment}`}</p>
       <ul className="space-y-3">{entry.items.map(item => <li key={item.id} className="rounded border p-3">
         <p>{item.orderItem.product.title} · {item.quantity} requested{item.received !== null && ` · ${item.received} received`}
           {item.disposition && ` · ${item.disposition.toLowerCase().replaceAll("_", " ")}`}</p>
         {item.restock && <p>{item.restock.quantity} units restored</p>}
-        {entry.status === "RECEIVED" && <details><summary>Inspect item</summary>
+        {canReview && entry.status === "RECEIVED" && <details><summary>Inspect item</summary>
           <IdentityForm action={manageReturn} submit="Save inspection">
             <input type="hidden" name="kind" value="inspect" /><input type="hidden" name="id" value={entry.id} /><input type="hidden" name="itemId" value={item.id} />
             <label>Received units <input className="rounded border p-2" name="received" type="number" min={0} max={item.quantity} defaultValue={item.received ?? undefined} required /></label>
@@ -45,7 +47,7 @@ export default async function AdminReturns({ searchParams }: { searchParams: Pro
             <label>Staff inspection reason <input name="reason" maxLength={300} className="rounded border p-2" required /></label>
           </IdentityForm>
         </details>}
-        {entry.status === "INSPECTED" && item.disposition === "RESELLABLE" && !!item.received && !item.restock &&
+        {canRestock && entry.status === "INSPECTED" && item.disposition === "RESELLABLE" && !!item.received && !item.restock &&
           <details><summary>Approve stock restoration</summary>
             <IdentityForm action={manageReturn} submit="Restore received units">
               <input type="hidden" name="kind" value="restock" /><input type="hidden" name="id" value={entry.id} /><input type="hidden" name="itemId" value={item.id} />
@@ -54,7 +56,7 @@ export default async function AdminReturns({ searchParams }: { searchParams: Pro
             </IdentityForm>
           </details>}
       </li>)}</ul>
-      {!!nextActions[entry.status]?.length && <details><summary>Record a decision</summary>
+      {canReview && !!nextActions[entry.status]?.length && <details><summary>Record a decision</summary>
         <IdentityForm action={manageReturn} submit="Save decision">
           <input type="hidden" name="kind" value="review" /><input type="hidden" name="id" value={entry.id} />
           <label>Decision <select name="stage" className="rounded border p-2">
@@ -63,9 +65,9 @@ export default async function AdminReturns({ searchParams }: { searchParams: Pro
             <input name="reason" maxLength={300} className="rounded border p-2" required /></label>
         </IdentityForm>
       </details>}
-      <details><summary>Review history</summary><ul>{entry.events.map(event =>
-        <li key={event.id}>{event.action} · {event.createdAt.toLocaleDateString("en-US")}{event.reason && ` · ${event.reason}`}</li>)}</ul></details>
-      <Link className="underline" href={`/admin/refunds?order=${encodeURIComponent(entry.orderId)}`}>View order refunds</Link>
+      {canReview && <details><summary>Review history</summary><ul>{entry.events.map(event =>
+        <li key={event.id}>{event.action} · {event.createdAt.toLocaleDateString("en-US")}{event.reason && ` · ${event.reason}`}</li> )}</ul></details>}
+      {staff.permissions.includes("refunds.read") && <Link className="underline" href={`/admin/refunds?order=${encodeURIComponent(entry.orderId)}`}>View order refunds</Link>}
     </article>)}
     {page[20] && <Link className="underline" href={`/admin/returns?${new URLSearchParams({ after: page[19].id, ...(status ? { status } : {}) })}`}>Next page</Link>}
   </main>;

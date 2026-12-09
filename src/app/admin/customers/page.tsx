@@ -7,7 +7,7 @@ import { Users, Mail, ShoppingBag, Calendar, ArrowLeft } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function AdminCustomersPage() {
-  await requireAdminPage("/admin/customers");
+  await requireAdminPage("/admin/customers", "customers.read");
   const customers = await prisma.user.findMany({
     where: { role: "CUSTOMER" },
     orderBy: { createdAt: "desc" },

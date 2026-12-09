@@ -34,7 +34,7 @@ async function main() {
     const path = credentialsPath("development-admin.json");
     writeCredentials(path, credential);
     saved = path;
-    const update = db.prepare("UPDATE users SET email = ?, password_hash = ?, updated_at = ? WHERE id = ? AND email = ? AND role = 'ADMIN'");
+    const update = db.prepare("UPDATE users SET email = ?, password_hash = ?, updated_at = ?, staff_version = staff_version + 1 WHERE id = ? AND email = ? AND role = 'ADMIN'");
     if (update.run(email, hash, new Date().toISOString(), current.id, current.email).changes !== 1) {
       throw new Error("Administrator changed concurrently. Rotation did not proceed.");
     }

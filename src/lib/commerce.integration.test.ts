@@ -38,8 +38,13 @@ beforeAll(async () => {
   }
   fixture.client = new Client({ datasourceUrl: target });
   independent = new Client({ datasourceUrl: target });
+  if (pgTarget) {
+    expect(await independent.user.findUnique({ where: { id: "migration-owner" } })).toMatchObject({
+      role: "ADMIN", staffRole: "OWNER", staffVersion: 0, staffDisabledAt: null, passwordHash: "unusable-migration-fixture",
+    });
+  }
   const identities = await Promise.all(["ADMIN", "ADMIN", "CUSTOMER"].map(role => fixture.client.user.create({
-    data: { email: `commerce-${randomUUID()}@example.test`, passwordHash: "unusable-test-fixture", role },
+    data: { email: `commerce-${randomUUID()}@example.test`, passwordHash: "unusable-test-fixture", staffRole: role === "ADMIN" ? "OWNER" : null, role },
   })));
   [admin, reviewer, customer] = identities.map(user => user.id);
 });
@@ -303,4 +308,62 @@ it("protects scheduled maintenance, leases concurrent work and recovers a failed
   expect(await (await POST(request())).json()).toMatchObject({ status: "COMPLETED" });
   expect(await independent.operationalHeartbeat.findUnique({ where: { job: "commerce" } }))
     .toMatchObject({ result: "COMPLETED", lease: null, succeededAt: expect.any(Date) });
+});
+
+it("requires current owner credentials, provisions forced staff activation and prevents role escalation", async () => {
+  const bcrypt = (await import("bcryptjs")).default;
+  const { changeStaff, changeOwnStaffPassword } = await import("./staff-accounts");
+  const { staffAllowed } = await import("./staff-permissions");
+  const secret = randomUUID();
+  const owner = await fixture.client.user.create({ data: { email: `owner-${randomUUID()}@example.test`, role: "ADMIN",
+    staffRole: "OWNER", passwordHash: await bcrypt.hash(secret, 4) } });
+  const actor = { userId: owner.id, version: 0 };
+  const email = `analyst-${randomUUID()}@example.test`;
+  const initial = randomUUID();
+  const input = { operation: "CREATE", email, role: "ANALYST", name: "Synthetic analyst", temporaryPassword: initial };
+  expect(await changeStaff(actor, "incorrect", input)).toBe(false);
+  expect(await changeStaff({ userId: customer, version: 0 }, secret, input)).toBe(false);
+  expect(await changeStaff(actor, secret, input)).toBe(true);
+  const staff = await independent.user.findUniqueOrThrow({ where: { email } });
+  expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(false);
+  const next = randomUUID();
+  expect(await changeOwnStaffPassword({ userId: staff.id, version: 0 }, initial, next)).toBe(true);
+  expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(true);
+  expect(await staffAllowed(independent, staff.id, "customers.read")).toBe(false);
+  expect(await changeStaff({ userId: staff.id, version: 1 }, next, { operation: "ROLE", id: staff.id, role: "OWNER" })).toBe(false);
+  expect(await changeStaff(actor, secret, { operation: "DISABLE", id: owner.id })).toBe(false);
+  expect(await changeStaff(actor, secret, { operation: "DISABLE", id: staff.id })).toBe(true);
+  expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(false);
+  expect(await independent.user.findUnique({ where: { id: staff.id } })).toMatchObject({ staffVersion: 2 });
+  expect(await independent.auditLog.count({ where: { targetId: staff.id, action: { startsWith: "STAFF_" } } })).toBe(3);
+});
+
+it("prevents concurrent mutual owner deactivation", async () => {
+  const bcrypt = (await import("bcryptjs")).default;
+  const { changeStaff } = await import("./staff-accounts");
+  const secret = randomUUID();
+  const passwordHash = await bcrypt.hash(secret, 4);
+  const [left, right] = await Promise.all(Array.from({ length: 2 }, () => independent.user.create({ data: {
+    email: `owner-race-${randomUUID()}@example.test`, role: "ADMIN", staffRole: "OWNER", passwordHash,
+  } })));
+  const outcomes = await Promise.allSettled([
+    changeStaff({ userId: left.id, version: 0 }, secret, { operation: "DISABLE", id: right.id }),
+    changeStaff({ userId: right.id, version: 0 }, secret, { operation: "DISABLE", id: left.id }),
+  ]);
+  expect(outcomes.filter(item => item.status === "fulfilled" && item.value)).toHaveLength(1);
+  expect(await independent.user.count({ where: { id: { in: [left.id, right.id] }, staffDisabledAt: null } })).toBe(1);
+});
+
+it("keeps demo refund approval independent of the requester", async () => {
+  const { order } = await orderFixture();
+  await fixture.client.order.update({ where: { id: order.id }, data: { orderNumber: `DEMO-TEST-${randomUUID()}`, paymentIntentId: null } });
+  vi.stubEnv("SHOP_ENV", "commercial-demo");
+  vi.stubEnv("SHOP_DISABLE_PAYMENTS", "1");
+  vi.stubEnv("VERCEL_ENV", "");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://127.0.0.1:3100");
+  vi.stubEnv("DATABASE_URL", "file:./commercial-demo.db");
+  const draft = await requested(order.id, admin, 100);
+  expect(draft?.source).toBe("DEMO");
+  expect(await approveRefund(draft!.id, admin)).toBeNull();
+  expect(await approveRefund(draft!.id, reviewer)).toMatchObject({ status: "SUCCEEDED", source: "DEMO" });
 });

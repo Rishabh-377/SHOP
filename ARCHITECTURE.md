@@ -139,3 +139,21 @@ Payment and refund evidence stays immutable. A separate case record and append-o
 ## Phase 6 maintenance
 
 `POST /api/internal/commerce/maintenance` requires a separate operator bearer token and creates a short database lease. A run processes up to three expired reservations and two eligible approved sandbox refunds. A failed or interrupted run can be reclaimed when its lease expires. Refund execution also holds its own retry lease and stops creating requests after the provider idempotency window approaches expiry. A refund with a known provider reference can still be checked. `GET` on the same authenticated endpoint reports stale heartbeats, pending refunds and unresolved cases. Logs contain reason codes and counts. Use a private scheduler and an independent heartbeat poller after approval.
+
+## Phase 7A merchant permissions
+
+Staff permissions come from the current database role, active state, password activation state and session version. Unknown or unassigned roles deny access. For existing Phase 6 administrators, the migration preserves their prior full authority under the Owner role. The migration preserves credentials, record IDs and audit history. Staff cookies issued before versioning require a fresh sign-in.
+
+| Staff role | Effective scope |
+| --- | --- |
+| Owner | All merchant permissions, including staff and store settings |
+| Manager | Catalog, stock, orders, fulfillment, returns, customers, coupons, reporting, exports and activity. Can request refunds. |
+| Catalog | Products, categories, stock, product/inventory exports and return stock disposition |
+| Fulfillment | Order and shipment operations, returns review |
+| Support | Orders, returns, customers and reconciliation read access |
+| Finance | Orders, reporting, financial exports, refund requests and independent approval, reconciliation review |
+| Analyst | Reporting and authorized aggregate exports |
+
+Owners re-enter their current password to provision, change roles, suspend, enable or revoke other staff accounts. Staff replace temporary passwords before gaining merchant access. The same transaction records the change and advances the session version. A staff member cannot suspend or demote their own account. The service checks owner status and protects the final active owner during concurrent changes. Refund and reconciliation still require distinct participants where provider funds or resolution are involved.
+
+Privileged TOTP enrollment and recovery remain a production release gate. This phase preserves bcrypt password authentication, rate limits, the existing signed cookie boundary and database-backed session revocation.

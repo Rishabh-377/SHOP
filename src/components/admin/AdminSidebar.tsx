@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { storeBrand } from "@/lib/store-brand";
+import type { Permission } from "@/lib/staff-permissions";
 import { usePathname } from "next/navigation";
 import { logoutAdmin } from "@/app/admin/actions";
 import {
@@ -16,40 +17,41 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-export function AdminSidebar() {
+export function AdminSidebar({ permissions }: { permissions: readonly Permission[] }) {
   const pathname = usePathname();
 
-  const navigation = [
+  const navigation: Array<{name: string; href: string; permission: Permission; icon: typeof Package; current: boolean}> = [
     {
-      name: "Overview",
+      name: "Overview", permission: "overview",
       href: "/admin",
       icon: LayoutDashboard,
       current: pathname === "/admin",
     },
     {
-      name: "Orders",
+      name: "Orders", permission: "orders.read",
       href: "/admin/orders",
       icon: ShoppingBag,
       current: pathname.startsWith("/admin/orders"),
     },
     {
-      name: "Products",
+      name: "Products", permission: "products.read",
       href: "/admin/products",
       icon: Package,
       current: pathname.startsWith("/admin/products"),
     },
-    { name: "Returns", href: "/admin/returns", icon: Package, current: pathname === "/admin/returns" },
-    { name: "Refunds", href: "/admin/refunds", icon: ShoppingBag, current: pathname === "/admin/refunds" },
-    { name: "Reconciliation", href: "/admin/reconciliation", icon: ShieldCheck, current: pathname === "/admin/reconciliation" },
-    { name: "Categories", href: "/admin/categories", icon: FolderTree, current: pathname.startsWith("/admin/categories") },
+    { name: "Returns", permission: "returns.read", href: "/admin/returns", icon: Package, current: pathname === "/admin/returns" },
+    { name: "Refunds", permission: "refunds.read", href: "/admin/refunds", icon: ShoppingBag, current: pathname === "/admin/refunds" },
+    { name: "Reconciliation", permission: "reconciliation.read", href: "/admin/reconciliation", icon: ShieldCheck, current: pathname === "/admin/reconciliation" },
+    { name: "Staff", href: "/admin/staff", permission: "staff.write", icon: Users, current: pathname === "/admin/staff" },
+    { name: "Categories", permission: "categories.write", href: "/admin/categories", icon: FolderTree, current: pathname.startsWith("/admin/categories") },
     {
-      name: "Customers",
+      name: "Customers", permission: "customers.read",
       href: "/admin/customers",
       icon: Users,
       current: pathname.startsWith("/admin/customers"),
     },
     {
-      name: "Coupons",
+      name: "Coupons", permission: "coupons.write",
       href: "/admin/coupons",
       icon: Tag,
       current: pathname.startsWith("/admin/coupons"),
@@ -77,7 +79,7 @@ export function AdminSidebar() {
 
       {/* Navigation Links */}
       <nav aria-label="Administration" className="flex flex-wrap gap-1 px-3 py-3 md:flex-1 md:flex-col md:px-4 md:py-6">
-        {navigation.map((item) => {
+        {navigation.filter(item => permissions.includes(item.permission)).map((item) => {
           const Icon = item.icon;
           return (
             <Link
@@ -96,6 +98,7 @@ export function AdminSidebar() {
           );
         })}
 
+        <Link href="/admin/staff/security" className="px-3.5 py-2 text-sm underline">Staff password</Link>
         <div className="md:mt-5 md:border-t md:border-[#416050] md:pt-4">
           <span className="hidden px-3 text-[11px] font-semibold text-slate-300 uppercase tracking-wider md:block md:mb-2">
             Store Navigation
