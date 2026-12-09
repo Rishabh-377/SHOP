@@ -1,6 +1,6 @@
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
-const { cpSync, mkdirSync, mkdtempSync, realpathSync, unlinkSync, writeFileSync } = require("node:fs");
+const { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { basename, dirname, join, resolve } = require("node:path");
 const {
@@ -16,6 +16,9 @@ const schema = "prisma/schema.postgresql.prisma";
 const randomSecret = () => randomBytes(24).toString("hex");
 const baseEnv = { HOME: process.env.HOME, PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
   TMPDIR: tmpdir(), NEXT_TELEMETRY_DISABLED: "1" };
+// Match initdb's C locale. Homebrew PostgreSQL on macOS needs an explicit
+// locale in its process environment before the postmaster forks.
+const postgresEnv = { ...baseEnv, LC_ALL: "C", LANG: "C" };
 
 async function run(command, args, options) {
   const child = spawn(command, args, { env: baseEnv, stdio: "inherit", ...options });
@@ -86,6 +89,7 @@ async function start(fixture) {
   const directory = mkdtempSync(join(tmpdir(), "shop-staging-"));
   const app = join(directory, "app");
   const data = join(directory, "postgres");
+  const postgresLog = join(directory, "postgres.log");
   const pwFile = join(directory, "pg-password");
   const sessionFile = join(directory, "session.env");
   const pgctl = resolve(bin, "pg_ctl");
@@ -110,19 +114,29 @@ async function start(fixture) {
     writeFileSync(pwFile, `${password}\n`, { mode: 0o600, flag: "wx" });
     try {
       await run(resolve(bin, "initdb"), ["-D", data, "-U", role, "-A", "scram-sha-256",
-        "--pwfile", pwFile, "--locale=C", "--encoding=UTF8"]);
+        "--pwfile", pwFile, "--locale=C", "--encoding=UTF8"], { env: postgresEnv });
     } finally {
       unlinkSync(pwFile);
     }
     // Initialize only this newly created cluster. Single-user mode never connects to an existing listener.
     const created = spawnSync(resolve(bin, "postgres"), ["--single", "-D", data, "postgres"], {
-      env: baseEnv, input: `CREATE DATABASE ${database};\n`, encoding: "utf8", maxBuffer: 65536,
+      env: postgresEnv, input: `CREATE DATABASE ${database};\n`, encoding: "utf8", maxBuffer: 65536,
     });
     if (created.status !== 0 || /ERROR|FATAL/.test(created.stderr || "")) {
       throw new Error("Unable to create the disposable staging database.");
     }
-    await run(pgctl, ["-D", data, "-l", join(directory, "postgres.log"), "-o",
-      `-p ${postgresPort} -h 127.0.0.1 -c unix_socket_directories=''`, "-w", "start"]);
+    try {
+      await run(pgctl, ["-D", data, "-l", postgresLog, "-o",
+        `-p ${postgresPort} -h 127.0.0.1 -c unix_socket_directories=''`, "-w", "start"], { env: postgresEnv });
+    } catch (error) {
+      let tail;
+      try {
+        tail = readFileSync(postgresLog, "utf8").trimEnd().split("\n").slice(-20).join("\n");
+      } catch {
+        tail = "PostgreSQL did not produce a readable startup log.";
+      }
+      throw new Error(`PostgreSQL startup failed (LC_ALL=C). ${error.message}\nLog: ${postgresLog}\n${tail}`);
+    }
     running = true;
     const env = { ...baseEnv, ...settings };
     delete env.SHOP_STAGE_ADMIN_PASSWORD;
@@ -142,7 +156,7 @@ async function start(fixture) {
       { env, cwd: app, allowStop: true });
   } finally {
     if (running) {
-      const stopped = spawnSync(pgctl, ["-D", data, "-m", "fast", "-w", "stop"], { env: baseEnv, stdio: "inherit" });
+      const stopped = spawnSync(pgctl, ["-D", data, "-m", "fast", "-w", "stop"], { env: postgresEnv, stdio: "inherit" });
       if (stopped.status !== 0) {
         console.error(`Staging PostgreSQL did not stop. Inspect the cluster at ${data}.`);
         process.exitCode = 1;

@@ -135,3 +135,9 @@ For rehearsal, use only a successfully completed synthetic order in the same Str
 - [ ] Sandbox refund rehearsed and approved monitoring route receives a synthetic alert.
 - [ ] One-minute production scheduler, service limits, staff case ownership and refund policy approved.
 - [ ] Customer account security gates in the [roadmap](ROADMAP.md#phase-5e-handoff) satisfied.
+
+## Resume after sandbox credential exposure
+
+The previously used E-COM sandbox API secret and CLI webhook signing secret were reported exposed. Staging with that configuration was stopped gracefully and its database directory was retained. Rotate the API secret in the E-COM sandbox Dashboard and revoke the old key immediately. Replace the CLI forwarding signing secret with a fresh one. Restarting the same CLI listener can reuse its existing secret, so verify the replacement differs before resuming. If the CLI cannot provide a fresh secret, use a newly provisioned sandbox and listener or obtain replacement guidance from Stripe. Never reuse a compromised signing secret. [Stripe API key rotation](https://docs.stripe.com/keys#rotate-an-api-key) · [Stripe CLI listener](https://docs.stripe.com/cli/listen)
+
+Put the replacement values only in the private, ignored `.env.staging.local`. Use its matching sandbox publishable key, keep the app bound to loopback, and relaunch once to load the replaced configuration. Resume with a signed-in browser purchase and a second browser context for the ownership check. Then use the recovery matrix and refund rehearsal above. Record only redacted outcomes and references.

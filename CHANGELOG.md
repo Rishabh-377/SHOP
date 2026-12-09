@@ -48,3 +48,7 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Add isolated loopback PostgreSQL staging with a private sandbox configuration, synthetic data, offline cleanup smoke tests, local diagnostics, and a read-only Stripe payment verification command.
 - Add structured payment and cleanup signals and withhold private checkout requests and Stripe return references from Sentry. Cover signed synthetic retry, deduplication, and log privacy on the existing database suites.
 - Add the [reproducible staging and staff runbook](STAGING_PAYMENTS.md). Real Stripe and alert delivery evidence remains blocked pending test credentials and an approved destination.
+
+### 2026-12-09 staging startup fix
+
+- Set a deterministic locale on disposable PostgreSQL child processes and surface the startup log when PostgreSQL fails. Verified Homebrew PostgreSQL 17.12 startup and bind-failure diagnostics on Apple Silicon.

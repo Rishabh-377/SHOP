@@ -255,3 +255,26 @@ Known tool warnings remain from Next's lint command, inactive ESLint line, Prism
 | Mailbox verification, password reset, distributed rate limiting, customer profile/address editing, legacy guest recovery | NOT IMPLEMENTED | See [Phase 5E handoff](ROADMAP.md#phase-5e-handoff) for precise requirements. |
 
 Resume by configuring the isolated Stripe sandbox from the runbook, then record redacted evidence for both checkout paths, retries, an expired intent and a sandbox refund. Rehearse alerts using a separate approved test project. Local privacy evidence covers the new operational signals and the private-route Sentry filter. A whole-app log review remains open for older generic error loggers. Production remains on hold.
+
+### Apple Silicon PostgreSQL startup follow-up
+
+Homebrew PostgreSQL 17.12 reproduced the postmaster multithreading fatal error in a disposable cluster with locale variables absent. The same binaries started and answered a SQL query with each of `C`, `en_US.UTF-8`, and `C.UTF-8` set explicitly. The previous launcher omitted these variables from its child environment even when the parent shell exported them. The launcher now sets the portable `C` locale on its PostgreSQL children and retains its separate, limited environment for other subprocesses.
+
+Verified sandbox-mode launcher startup under Node 24.23.0 with parent locale variables unset. PostgreSQL started, all three Prisma migrations applied, and SHOP served HTTP 200. A second disposable launch against the occupied port printed PostgreSQL's bind failure and the log path while the running app continued serving HTTP 200.
+
+A guest storefront checkout created a USD 19.00 Stripe sandbox PaymentIntent after the fixture coupon. The browser automation stopped at Stripe Elements entry. Confirming that same intent through the Stripe sandbox API with `pm_card_visa` succeeded. The running webhook created the paid order, and `verify-payment` confirmed amount, ownership, snapshot lines, stock capture, coupon usage, and no reconciliation exception. This verifies the gateway and webhook path. Full browser payment entry and signed-in checkout remain open.
+
+### Payment completion checkpoint after credential exposure
+
+The owner reported the prior sandbox API and webhook signing secrets exposed. The local values matched the previous launcher session. Staging and its disposable PostgreSQL process were stopped gracefully with the database directory preserved. No new Stripe operations were sent using those credentials. Follow the [rotation steps](STAGING_PAYMENTS.md#resume-after-sandbox-credential-exposure) before resuming.
+
+| Scenario | Result |
+| --- | --- |
+| Guest purchase, signed webhook, amount, ownership, stock, coupon and order lines | Real Stripe sandbox verified and API verified in the preceding run for USD 19.00. Browser intent creation passed and Stripe Elements entry remained unverified. |
+| Complete browser payment, signed-in payment, order history for that real payment and cross-customer denial for that order | Blocked on replacement credentials. The browser fixture suite separately covers order ownership, logout revocation and cart behavior. |
+| Decline, retry, 3DS and payment after closing the browser | Blocked for real Stripe. Failed-event handling, retry and idempotency have local evidence. |
+| Intent cancellation, expiry cleanup, stock and coupon release, duplicate and delayed signed deliveries | Locally simulated through HTTP fixtures and the real PostgreSQL suite. Real follow-up remains blocked. Registered endpoint retries require an approved test endpoint. |
+| Sandbox refund | Blocked. A signed fixture refund was acknowledged without updating order state or inventory. Application refund accounting is not implemented. |
+| Webhook signature, amount and currency checks | Locally simulated. Invalid signatures and mismatched amounts or currencies are rejected or reconciled without creating a paid order. |
+
+Added a launcher regression that sets conflicting parent locale values and verifies the child locale, credential isolation, and surfaced PostgreSQL FATAL/HINT details. PostgreSQL safety checks remain enabled.
