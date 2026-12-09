@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/run-local.cjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
@@ -14,7 +14,10 @@
     "test:stock:postgres": "node scripts/run-stock-postgres.cjs",
     "prisma:generate": "prisma generate",
     "security:lockfile": "node scripts/check-lockfile.cjs",
-    "staging": "node scripts/staging.cjs"
+    "staging": "node scripts/staging.cjs",
+    "db:check": "node scripts/dev-database.cjs check",
+    "db:upgrade": "node scripts/dev-database.cjs upgrade",
+    "demo": "node scripts/run-local.cjs --demo"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

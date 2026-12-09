@@ -282,3 +282,10 @@ Added a launcher regression that sets conflicting parent locale values and verif
 Verification on Node 24.23.0 passed with 106 automated tests across 14 files, six production-mode Chrome journeys, and 27 integration tests on disposable Homebrew PostgreSQL 17.12. With the parent locale unset, the committed launcher applied all three migrations, passed the offline cleanup smoke, and stopped cleanly. ESLint, TypeScript, the production build, Git diff checks, and both npm audits passed. Both audits reported zero findings. The staged changes and inspected launcher log contained no configured Stripe secrets or matching credential signatures. The inspected log scope does not cover the owner's screenshots.
 
 All three hosted jobs passed on launcher checkpoint `490b8006f67dd403667b576ede70f65908638b56`, including both Prisma schema validations. This follow-up records evidence only. [Hosted CI](https://github.com/Rishabh-377/SHOP/actions/runs/48202418947)
+
+## Phase 5E.1 commercial demo
+
+- Verified the Phase 5E base and branched from `2e2f889`. The pre-existing `next-env.d.ts` change remains local.
+- Repaired the actual `prisma/dev.db` using the existing additive SQLite Phase 5B and 5C SQL after a verified private backup. Prisma diff identified missing checkout tables, stock columns and indexes. All original table rows compared equal to the backup, including seven products and three users, before credential rotation. Integrity and foreign key checks passed.
+- Rotated the sole local administrator in place after a separate verified backup. The retained staff account ID preserves audit linkage. The previous email can no longer match the session or login lookup.
+- Commercial demo, functional repairs, browser evidence and final verification are in progress. Real Stripe verification still requires replacement sandbox credentials.

@@ -1,0 +1,90 @@
+const { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join, resolve } = require("node:path");
+const { backup, DatabaseSync } = require("node:sqlite");
+
+const root = resolve(__dirname, "..");
+const target = join(root, "prisma", "dev.db");
+
+function milestones(db) {
+  const table = (name) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
+  const column = (table, name) => !!db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").get(table, name);
+  const index = (name) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?").get(name);
+  if (!table("products") || !table("users") || !table("orders")) throw new Error("Expected an initialized SHOP database.");
+  const pricing = [table("checkout_attempts"), table("payment_reconciliations"), index("checkout_attempts_payment_intent_id_key")];
+  const stock = [column("products", "reserved_count"), table("stock_reservations"),
+    ...["cleanup_after", "cleanup_error", "reservation_expires_at"].map((name) => column("checkout_attempts", name)),
+    ...["stock_reservations_product_id_status_idx", "stock_reservations_status_expires_at_idx",
+      "checkout_attempts_status_reservation_expires_at_cleanup_after_idx"].map(index)];
+  if ([pricing, stock].some((bits) => bits.some(Boolean) && !bits.every(Boolean)) || (stock[0] && !pricing[0])) {
+    throw new Error("Partial checkout migration detected. Inspect the schema and recover from a verified backup before continuing.");
+  }
+  if (stock[0]) {
+    const definition = db.prepare("SELECT sql FROM sqlite_schema WHERE name = ?").get("products").sql;
+    const reservation = db.prepare("SELECT sql FROM sqlite_schema WHERE name = ?").get("stock_reservations").sql;
+    if (!definition.includes("2147483647") || !reservation.includes("stock_reservation_valid")) {
+      throw new Error("Stock constraints are missing. Inspect the schema before using this database.");
+    }
+  }
+  return { pricing: pricing[0], stock: stock[0] };
+}
+
+function integrity(db) {
+  if (db.prepare("PRAGMA integrity_check").all().some((row) => row.integrity_check !== "ok") ||
+      db.prepare("PRAGMA foreign_key_check").all().length) {
+    throw new Error("Database integrity or referential integrity check failed.");
+  }
+}
+
+async function main() {
+  const action = process.argv[2];
+  if (!["check", "upgrade"].includes(action)) throw new Error("Use npm run db:check or npm run db:upgrade.");
+  if (!existsSync(target) || realpathSync(target) !== join(realpathSync(root), "prisma", "dev.db")) {
+    throw new Error("Expected prisma/dev.db as a regular local database. Initialize a new demo with npm run demo.");
+  }
+  const db = new DatabaseSync(target, { readOnly: action === "check" });
+  try {
+    db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
+    const current = milestones(db);
+    if (current.stock) {
+      integrity(db);
+      console.log("Local SQLite checkout schema and integrity checks passed.");
+      return;
+    }
+    if (action === "check") throw new Error("Local SQLite is missing checkout migrations. Stop the dev server and run npm run db:upgrade.");
+    const directory = mkdtempSync(join(tmpdir(), "shop-db-backup-"));
+    chmodSync(directory, 0o700);
+    const file = join(directory, "dev.db");
+    await backup(db, file);
+    chmodSync(file, 0o600);
+    const copy = new DatabaseSync(file, { readOnly: true });
+    try { integrity(copy); } finally { copy.close(); }
+    console.log(`Verified pre-upgrade backup: ${file}`);
+
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const locked = milestones(db);
+      if (!locked.pricing) db.exec(readFileSync(join(root, "prisma", "checkout_financial_integrity_sqlite.sql"), "utf8"));
+      if (!locked.stock) {
+        const sql = readFileSync(join(root, "prisma", "stock_reservations_sqlite.sql"), "utf8");
+        const transaction = /^PRAGMA foreign_keys=ON;\s*BEGIN;([\s\S]*)COMMIT;\s*$/.exec(sql);
+        if (!transaction) throw new Error("Unexpected stock migration format.");
+        db.exec(transaction[1]);
+      }
+      milestones(db);
+      integrity(db);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    console.log("Local SQLite checkout migrations applied.");
+  } finally {
+    db.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

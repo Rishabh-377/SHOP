@@ -10,5 +10,6 @@ const offlineStaging = process.env.SHOP_ENV === "local-staging" && process.env.S
 export const stripe = new Stripe(stripeSecretKey, {
   apiVersion: "2025-01-27.acacia" as any,
   typescript: true,
-  ...(offlineStaging ? { host: "127.0.0.1", port: 1, protocol: "http", maxNetworkRetries: 0 } : {}),
+  ...(offlineStaging || process.env.SHOP_DISABLE_PAYMENTS === "1"
+    ? { host: "127.0.0.1", port: 1, protocol: "http", maxNetworkRetries: 0 } : {}),
 });

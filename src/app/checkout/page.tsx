@@ -19,6 +19,7 @@ interface Quote {
 }
 
 export default function CheckoutPage() {
+  const paymentDisabled = process.env.NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS === "1";
   const [isMounted, setIsMounted] = useState(false);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -241,9 +242,10 @@ export default function CheckoutPage() {
                     Check payment status
                   </Link>
                 )}
-                <button type="button" disabled={!quote || holdExpired} onClick={startPayment}
+                {paymentDisabled && <p role="status" className="mb-3 text-sm text-slate-600">Online payment is unavailable in this local store. You can review your cart and discounts.</p>}
+                <button type="button" disabled={paymentDisabled || !quote || holdExpired} onClick={startPayment}
                   className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
-                  {quote ? "Continue to payment" : "Calculating total…"}
+                  {paymentDisabled ? "Payment unavailable" : quote ? "Continue to payment" : "Calculating total…"}
                 </button>
               </div>
             )}

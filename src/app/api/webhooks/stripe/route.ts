@@ -5,6 +5,9 @@ import { processPaymentEvent } from "@/lib/payment-reconciliation";
 import { stripe } from "@/lib/stripe";
 
 export async function POST(request: Request) {
+  if (process.env.SHOP_DISABLE_PAYMENTS === "1") {
+    return NextResponse.json({ error: "Online payment is unavailable in this environment." }, { status: 503 });
+  }
   const signature = request.headers.get("stripe-signature");
   if (!signature) return NextResponse.json({ error: "Missing signature" }, { status: 400 });
 

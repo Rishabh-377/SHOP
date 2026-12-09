@@ -17,6 +17,9 @@ const inputSchema = checkoutCart.extend({
 });
 
 export async function POST(request: Request) {
+  if (process.env.SHOP_DISABLE_PAYMENTS === "1") {
+    return NextResponse.json({ error: "Online payment is unavailable in this environment." }, { status: 503 });
+  }
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return NextResponse.json({ error: "Expected a JSON request" }, { status: 415 });
   }
