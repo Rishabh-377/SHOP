@@ -1,5 +1,5 @@
 import { staffAllowed } from "./staff-permissions";
-import type { Prisma, Refund } from "@prisma/client";
+import type { Prisma, Refund } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { localCommercialDemo } from "./local-demo-mode";
 import { logger } from "./logger";

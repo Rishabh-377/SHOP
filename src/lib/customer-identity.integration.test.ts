@@ -1,10 +1,11 @@
+import { createDatabaseAdapter } from "../../scripts/prisma-adapter.cjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@/generated/prisma/client";
 import bcrypt from "bcryptjs";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { customerEmail, findCustomerByEmail, issueCustomerToken, redeemCustomerToken } from "./customer-identity";
@@ -50,12 +51,12 @@ beforeAll(async () => {
     const db = join(directory, "test.db");
     target = `file:${db}`;
     writeFileSync(db, "", { flag: "wx" });
-    execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate"], {
+    execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--config", "prisma7.config.ts"], {
       env: { ...process.env, DATABASE_URL: target }, stdio: "ignore",
     });
   }
-  fixture.db = new Client({ datasourceUrl: target });
-  second = new Client({ datasourceUrl: target });
+  fixture.db = new Client({ adapter: createDatabaseAdapter(target) });
+  second = new Client({ adapter: createDatabaseAdapter(target) });
   initialHash = await bcrypt.hash(syntheticPassword, 4);
 });
 afterAll(async () => {

@@ -1,4 +1,5 @@
-const { PrismaClient } = require("@prisma/client");
+const { PrismaClient } = require("../src/generated/prisma/client.ts");
+const { createDatabaseAdapter } = require("./prisma-adapter.cjs");
 const bcrypt = require("bcryptjs");
 const { createInterface } = require("node:readline");
 const { z } = require("zod");
@@ -23,7 +24,7 @@ async function main() {
     throw new Error("Supply a unique password with at least 16 characters and at most 72 bytes.");
   }
 
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({ adapter: createDatabaseAdapter(process.env.DATABASE_URL) });
   try {
     const passwordHash = await bcrypt.hash(password, 12);
     await prisma.user.create({ data: { email, passwordHash, role: "ADMIN", staffRole: "OWNER" } });

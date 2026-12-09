@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 export const staffRoles = ["OWNER", "MANAGER", "CATALOG", "FULFILLMENT", "SUPPORT", "FINANCE", "ANALYST"] as const;
 export type StaffRole = typeof staffRoles[number];

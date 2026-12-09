@@ -9,21 +9,20 @@
     "lint": "next lint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "seed": "tsx prisma/seed.ts",
+    "seed": "prisma db seed --config prisma7.config.ts",
     "test:e2e": "node scripts/run-auth-e2e.cjs",
     "test:stock:postgres": "node scripts/run-stock-postgres.cjs",
-    "prisma:generate": "prisma generate",
+    "prisma:generate": "prisma generate --config prisma7.config.ts",
     "security:lockfile": "node scripts/check-lockfile.cjs",
     "staging": "node scripts/staging.cjs",
     "db:check": "node scripts/dev-database.cjs check",
     "db:upgrade": "node scripts/dev-database.cjs upgrade",
     "demo": "node scripts/run-local.cjs --demo"
   },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
-  },
   "dependencies": {
-    "@prisma/client": "6.19.3",
+    "@prisma/adapter-better-sqlite3": "7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@sentry/nextjs": "10.78.0",
     "@stripe/react-stripe-js": "^6.8.2",
     "@stripe/stripe-js": "^9.14.0",
@@ -33,7 +32,7 @@
     "lucide-react": "^1.34.0",
     "next": "15.5.29",
     "postcss": "^8.5.26",
-    "prisma": "6.19.3",
+    "prisma": "7.10.1",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "stripe": "^22.5.0",
@@ -56,12 +55,11 @@
     "next": {
       "postcss": "8.5.26"
     },
-    "@prisma/config": {
-      "deepmerge-ts": "8.0.0",
-      "effect": "3.22.1"
-    },
     "@sentry/bundler-plugins": {
       "glob": "14.0.6"
+    },
+    "@prisma/config": {
+      "effect": "3.22.1"
     }
   },
   "engines": {

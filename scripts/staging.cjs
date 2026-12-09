@@ -12,7 +12,7 @@ const root = resolve(__dirname, "..");
 const endpoint = "/api/internal/reservations/cleanup";
 const prismaCommand = "node_modules/prisma/build/index.js";
 const nextCommand = "node_modules/next/dist/bin/next";
-const schema = "prisma/schema.postgresql.prisma";
+const prismaConfig = "prisma.postgresql.config.ts";
 const randomSecret = () => randomBytes(24).toString("hex");
 const baseEnv = { HOME: process.env.HOME, PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
   TMPDIR: tmpdir(), NEXT_TELEMETRY_DISABLED: "1" };
@@ -50,8 +50,9 @@ function copyCheckout(destination) {
 }
 
 function loadClient(directory, databaseUrl) {
-  const { PrismaClient } = require(join(directory, "app/node_modules/@prisma/client"));
-  return new PrismaClient({ datasourceUrl: validateDatabaseUrl(databaseUrl) });
+  const { PrismaClient } = require(join(directory, "app/src/generated/prisma/client.ts"));
+  const { createDatabaseAdapter } = require(join(directory, "app/scripts/prisma-adapter.cjs"));
+  return new PrismaClient({ adapter: createDatabaseAdapter(validateDatabaseUrl(databaseUrl)) });
 }
 
 async function seed(directory, settings) {
@@ -145,8 +146,8 @@ async function start(fixture) {
     delete env.SHOP_STAGE_CUSTOMER_PASSWORD;
     await run(process.execPath, ["scripts/check-lockfile.cjs"], { cwd: app });
     await run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--include=dev"], { cwd: app });
-    await run(process.execPath, [prismaCommand, "generate", "--schema", schema], { env, cwd: app });
-    await run(process.execPath, [prismaCommand, "migrate", "deploy", "--schema", schema], { env, cwd: app });
+    await run(process.execPath, [prismaCommand, "generate", "--config", prismaConfig], { env, cwd: app });
+    await run(process.execPath, [prismaCommand, "migrate", "deploy", "--config", prismaConfig], { env, cwd: app });
     await seed(directory, settings);
     await run(process.execPath, [nextCommand, "build"], { env, cwd: app });
     writeFileSync(sessionFile, Object.entries(settings).map(([key, value]) => `${key}=${JSON.stringify(value)}\n`).join(""),

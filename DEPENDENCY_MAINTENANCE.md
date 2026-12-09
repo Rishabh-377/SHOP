@@ -38,3 +38,26 @@ The npm and Actions version-update jobs use the default branch, currently `main`
 GitHub reports no open Dependabot PRs. The closed Prisma PRs #7 and #8 each upgraded one package and targeted the obsolete Phase 5D branch. Older merged PRs #3–#6 targeted that branch and should not be treated as maintenance PRs pending against main. [CLI PR #7](https://github.com/Rishabh-377/SHOP/pull/7) · [Client PR #8](https://github.com/Rishabh-377/SHOP/pull/8)
 
 GitHub reported automatic security fixes disabled, and its alert status endpoint returned 404. Ask the owner to verify the Dependency graph and enable Dependabot alerts and security updates in repository settings. The checked-in CI uses read-only contents permissions, fixture services, and no deploy jobs. The repository reported zero environments, webhooks and deployments. GitHub reports `main` unprotected, and rules inspection returned a plan-related 403. For the private repository, prefer required PR review and these three CI checks, conversation resolution, and protections against force pushes and deletion on an eligible plan. Until then, use owner review and check the exact PR head manually. [GitHub branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+
+
+## Prisma 7 checkpoint
+
+Phase 7.2 adopted stable Prisma 7.10.1 for CLI, client and both driver adapters. The vendor's transitive engine build identifier has its own versioning. The CLI and client are stable v7. The existing `effect` override remains necessary. Removing it reproduced high-severity npm audit findings through `@prisma/config`; restoring 3.22.1 cleared them. The obsolete `deepmerge-ts` override was removed. The PostCSS and Sentry scope-specific overrides remain in place. See the [runtime and operations notes](ARCHITECTURE.md#prisma-7-runtime).
+
+### Prisma 6 vs 7 fixture comparison
+
+Measured on the same Apple Silicon Mac with Node 24.24.0, equivalent SQLite demo fixture copies and production Next builds. Timings exclude Stripe and remote infrastructure. The app was started once per version and sampled after 12 warm storefront requests. The driver probe used three fresh processes per version. The query figures are representative local workloads and use the median of three runs per version. Inventory figures measure four requests to one SQLite client and exclude cross-process contention.
+
+| Measurement | Prisma 6.19.3 | Prisma 7.10.1 |
+| --- | ---: | ---: |
+| Next startup to first storefront response | 1,412 ms | 1,477 ms |
+| Warm Next process RSS | 277 MiB | 409 MiB |
+| Driver load and connection, median | 21 ms | 118 ms |
+| First successful driver query from process start, median | 24 ms | 145 ms |
+| Product checkout-style serializable read and write, p50/p95 | 0.85 / 1.35 ms | 0.74 / 0.97 ms |
+| Merchant aggregate SQL, p50/p95 | 0.05 / 0.09 ms | 0.04 / 0.05 ms |
+| Batch of four same-process inventory transactions, p50/p95 | 11.29 / 24.11 ms | 2.58 / 3.55 ms |
+| Build server output | 29,347,176 B | 30,928,068 B |
+| Build public static output | 1,374,943 B | 1,374,937 B |
+
+The fixture showed higher warm RSS and slower initial driver connection. Local warmed transaction numbers do not establish a change in hosted or PostgreSQL throughput. The PostgreSQL fixture suites verified concurrent locks and transaction retry correctness. Measure connection saturation and process memory in the deployment topology before release.

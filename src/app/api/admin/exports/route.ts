@@ -1,5 +1,5 @@
 import { getMerchantSettings } from "@/lib/merchant-settings";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { getCurrentAdmin } from "@/lib/auth";
 import { encodeCsv } from "@/lib/csv";
 import { merchantAnalytics, reportOrderScope } from "@/lib/merchant-analytics";

@@ -1,10 +1,11 @@
+import { createDatabaseAdapter } from "../../scripts/prisma-adapter.cjs";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@/generated/prisma/client";
 import Stripe from "stripe";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/webhooks/stripe/route";
@@ -24,15 +25,15 @@ const stripe = new Stripe("sk_test_reconciliation_fixture");
 beforeAll(async () => {
   if (postgresUrl && postgresClient) {
     const Client = createRequire(import.meta.url)(postgresClient).PrismaClient as typeof PrismaClient;
-    fixture.db = new Client({ datasourceUrl: postgresUrl });
-    secondConnection = new Client({ datasourceUrl: postgresUrl });
+    fixture.db = new Client({ adapter: createDatabaseAdapter(postgresUrl) });
+    secondConnection = new Client({ adapter: createDatabaseAdapter(postgresUrl) });
     return;
   }
   writeFileSync(file, "", { flag: "wx" });
-  execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate"], {
+  execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--config", "prisma7.config.ts"], {
     env: { ...process.env, DATABASE_URL: `file:${file}` }, stdio: "ignore",
   });
-  fixture.db = new PrismaClient({ datasourceUrl: `file:${file}` });
+  fixture.db = new PrismaClient({ adapter: createDatabaseAdapter(`file:${file}`) });
 });
 
 afterAll(async () => {

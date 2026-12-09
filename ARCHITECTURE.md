@@ -199,3 +199,14 @@ Merchant activity reads an allowlisted view of the audit table and the historica
 ### Phase 7 local recovery
 
 Stop the affected SHOP launcher before changing either SQLite database. Back up each local database to a private directory using the SQLite backup API and verify integrity and foreign keys before applying migrations. Run `npm run db:upgrade` and `npm run db:check` for development. The demo launcher applies the same commerce changes before building. Backups of the two local databases from immediately before the ledger and merchant settings migrations are in `~/.local/share/shop-demo/backups/phase7-before-ledger-and-settings`. The original records and values matched their backups immediately after migration. To roll back, select the matching code checkpoint and keep the newer database as a separate protected recovery copy before restoring a verified backup. Restore only with owner approval after accounting for writes made after the backup. Never use schema reset as a rollback.
+
+
+## Prisma 7 runtime
+
+The paired CLI, generated client and adapters use stable Prisma 7.10.1. The SQLite CLI reads `prisma7.config.ts` and PostgreSQL reads `prisma.postgresql.config.ts`. CLI database commands take an explicitly provided `DATABASE_URL`. The local launchers force their separate SQLite paths and staging provides a fresh loopback PostgreSQL URL. Generating either client produces the selected provider's ignored `src/generated/prisma` output. Reinstall from the lock and generate the correct provider before building the app.
+
+SQLite uses `better-sqlite3` with the existing Unix-millisecond timestamp format. Rebuild that single locked native addon from source after a scripts-disabled npm install. Keep SQLite for local development and demo. A connection-local queue keeps normal statements from joining another request's interactive transaction. A 100 ms synchronous busy timeout limits blocking between processes. Existing serializable transaction and retry policies remain in effect.
+
+PostgreSQL uses `pg`. Each client owns a pool with a limit of ten connections, five-second connect timeout and ten-second idle timeout. The driver sets the validated schema as the connection search path for existing raw SQL and uses UTC. Factor the number of running app processes into the deployment connection budget. Before hosted release, verify pool sizing and trusted TLS against the approved infrastructure. Operator, test and staging clients disconnect after use.
+
+The Prisma change requires no database reset or data rewrite. Keep the original migration files. Check [deployment rollback](DEPLOYMENT.md#prisma-7-rollback) and [dependency status](DEPENDENCY_MAINTENANCE.md#prisma-7-checkpoint).

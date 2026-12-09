@@ -4,7 +4,8 @@ const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const bcrypt = require("bcryptjs");
-const { PrismaClient } = require("@prisma/client");
+const { PrismaClient } = require("../src/generated/prisma/client.ts");
+const { createDatabaseAdapter } = require("./prisma-adapter.cjs");
 
 const directory = mkdtempSync(join(tmpdir(), "shop-auth-e2e-"));
 const databaseFile = join(directory, "auth.db");
@@ -40,7 +41,7 @@ function run(args, options = {}) {
 
 async function main() {
   writeFileSync(databaseFile, "", { flag: "wx" });
-  run(["node_modules/prisma/build/index.js", "db", "push", "--skip-generate"]);
+  run(["node_modules/prisma/build/index.js", "db", "push", "--config", "prisma7.config.ts"]);
   run(["scripts/provision-admin.cjs", adminEmail], {
     input: `${adminPassword}\n`,
     stdio: ["pipe", "inherit", "inherit"],
@@ -51,7 +52,7 @@ async function main() {
     stdio: ["pipe", "inherit", "inherit"],
   });
 
-  const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
+  const prisma = new PrismaClient({ adapter: createDatabaseAdapter(env.DATABASE_URL) });
   try {
     await prisma.product.createMany({
       data: [

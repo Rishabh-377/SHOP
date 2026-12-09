@@ -1,4 +1,4 @@
-import type { CheckoutAttempt, Prisma } from "@prisma/client";
+import type { CheckoutAttempt, Prisma } from "@/generated/prisma/client";
 import type { CheckoutSnapshot } from "./checkout-pricing";
 import { recordInventory } from "./inventory-movements";
 import { PricingError } from "./checkout-pricing";

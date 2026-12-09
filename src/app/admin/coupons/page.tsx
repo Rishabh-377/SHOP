@@ -1,4 +1,4 @@
-import type { Coupon } from "@prisma/client";
+import type { Coupon } from "@/generated/prisma/client";
 import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { saveCoupon } from "@/app/admin/catalog-actions";

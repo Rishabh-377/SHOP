@@ -32,24 +32,10 @@ Set the following environment variables in your production hosting dashboard:
 
 ## 3. Database Migration Path (SQLite &rarr; PostgreSQL)
 
-When switching from local SQLite to production PostgreSQL:
+Use the checked-in PostgreSQL schema and config. Confirm the target from the operator environment before applying migrations.
 
-1. **Update Datasource Provider**:
-   In `prisma/schema.prisma`:
-   ```prisma
-   datasource db {
-     provider = "postgresql"
-     url      = env("DATABASE_URL")
-   }
-   ```
-
-2. **Deploy Database Schema**:
-   In your CI/CD deployment pipeline or terminal:
-   ```bash
-   npx prisma db push
-   # Or using migrations:
-   # npx prisma migrate deploy
-   ```
+1. **Generate the client** with `npx --no-install prisma generate --config prisma.postgresql.config.ts`.
+2. **Deploy checked-in migrations** through `scripts/deploy-migrations.sh` after backup and release approval. Configure a direct PostgreSQL connection for migrations and consider the deployment connection budget for the application pool.
 
 3. **Provision administrators** using the [trusted operator procedure](ARCHITECTURE.md#administrator-provisioning-and-session-cutover). The demo seed is restricted to local SQLite development.
 
@@ -121,7 +107,7 @@ For a configured PostgreSQL staging build, run the following with disposable dat
 ```sh
 npm run security:lockfile
 npm ci --ignore-scripts --no-audit --no-fund
-npm run prisma:generate -- --schema prisma/schema.postgresql.prisma
+npx --no-install prisma generate --config prisma.postgresql.config.ts
 npm run build
 ```
 
@@ -140,3 +126,8 @@ Stop both local launchers before adding the SQLite ledger tables. Verify owner-o
 Keep `SHOP_ENABLE_STRIPE_TEST_REFUNDS=0` until rotated sandbox credentials and the two-administrator approval flow are verified. Merchant refund execution accepts sandbox credentials only in this phase. Subscribe the staged Stripe endpoint to `refund.created`, `refund.updated` and `refund.failed`. Validate both external-dashboard and application-initiated refunds before real deployment. [Stripe event types](https://docs.stripe.com/api/events/types)
 
 For an approved private rehearsal configure `SHOP_OPERATIONS_TOKEN` with at least 32 characters. Call `POST /api/internal/commerce/maintenance` with its bearer token and monitor the same path with `GET`. The heartbeat is stale after five minutes without a successful run. Alert independently of the scheduled worker. Keep the token in private runtime configuration. No scheduler is started by the application. Local staging generates an isolated operator token and the fixture disables external payment calls.
+
+
+## Prisma 7 rollback
+
+Phase 7.2 adds no schema migration. To roll back, redeploy the complete Phase 7.1 application and its lockfile from `207f059f497ea0c083c2c4c2c8530602ea17d324`, reinstall with scripts disabled and explicitly generate the v6 client for the selected provider. Use the Phase 7.1 commands and keep the database in place. SQLite uses the existing millisecond timestamp format. Test the rollback on a protected copy first. If database repair becomes necessary, preserve the current database and all new financial and identity records before considering a reviewed restore. Prisma 6 is out of vendor support. Keep a rollback temporary. [Adapter details](ARCHITECTURE.md#prisma-7-runtime)

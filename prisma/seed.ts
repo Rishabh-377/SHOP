@@ -1,7 +1,8 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { createDatabaseAdapter } from "../scripts/prisma-adapter.cjs";
 import bcrypt from "bcryptjs";
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: createDatabaseAdapter(process.env.DATABASE_URL) });
 
 async function main() {
   if (process.env.NODE_ENV === "production" || !process.env.DATABASE_URL?.startsWith("file:")) {

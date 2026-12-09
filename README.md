@@ -19,6 +19,7 @@ Use `nvm install` if needed, then select the Node 24 LTS patch pinned in `.nvmrc
 nvm use
 npm run security:lockfile
 npm ci --ignore-scripts
+npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
 npm run prisma:generate
 cp .env.example .env
 ```
@@ -34,15 +35,15 @@ Edit `.env` before starting the app. Generate `AUTH_SECRET` with `openssl rand -
 | `LOG_LEVEL` | Optional. |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional monitoring configuration. Leave blank for local development. |
 
-Initialize the local schema and start the development server.
+Start development with an existing SHOP SQLite database at `prisma/dev.db`. Use `npm run demo` for a fresh synthetic storefront.
 
 ```sh
-test -e prisma/dev.db || touch prisma/dev.db
-npx prisma db push --schema prisma/schema.prisma
+npm run db:upgrade
+npm run db:check
 npm run dev
 ```
 
-The app opens at [localhost:3000](http://localhost:3000). The database starts empty. The optional demo seed uses `tsx`, which the lockfile does not currently provide. See the [seed issue](BUGS.md#shop-001--fresh-setup-cannot-run-the-seed-command). Provision a staff identity through the [operator procedure](ARCHITECTURE.md#administrator-provisioning-and-session-cutover), then visit [admin sign-in](http://localhost:3000/admin/login).
+The app opens at [localhost:3000](http://localhost:3000). The demo uses a separate database for its seeded records. Provision a staff identity through the [operator procedure](ARCHITECTURE.md#administrator-provisioning-and-session-cutover), then visit [admin sign-in](http://localhost:3000/admin/login).
 
 ## Verification and production-mode commands
 

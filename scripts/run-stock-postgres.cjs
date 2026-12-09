@@ -14,7 +14,8 @@ url.searchParams.set("schema", `stock_${randomBytes(8).toString("hex")}`);
 
 const directory = mkdtempSync(join(tmpdir(), "shop-stock-postgres-"));
 const schema = join(directory, "schema.prisma");
-const client = join(directory, "client");
+const client = join(directory, "client", "client.ts");
+const config = join(directory, "prisma7.config.ts");
 const migrationDirectory = join(directory, "migrations");
 const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations", "20261209060000_staff", "20261209070000_inventory_ledger", "20261209080000_merchant_settings"];
 
@@ -34,14 +35,17 @@ try {
   symlinkSync(resolve("node_modules"), join(directory, "node_modules"), "dir");
   mkdirSync(migrationDirectory);
   writeFileSync(schema, readFileSync("prisma/schema.postgresql.prisma", "utf8")
-    .replace('provider = "prisma-client-js"', 'provider = "prisma-client-js"\n  output = "./client"'));
+    .replace("../src/generated/prisma", "./client"));
+  writeFileSync(config, `import { defineConfig } from "prisma/config";
+    export default defineConfig({ schema: "./schema.prisma", migrations: { path: "./migrations" },
+      datasource: { url: process.env.DATABASE_URL } });`);
   const entries = readdirSync("prisma/migrations");
   for (const entry of entries.filter((name) => !deferred.includes(name))) {
     cpSync(join("prisma/migrations", entry), join(migrationDirectory, entry), { recursive: true });
   }
   const prisma = "node_modules/prisma/build/index.js";
-  run([prisma, "migrate", "deploy", "--schema", schema]);
-  run([prisma, "db", "execute", "--stdin", "--schema", schema], `
+  run([prisma, "migrate", "deploy", "--config", config]);
+  run([prisma, "db", "execute", "--stdin", "--config", config], `
     INSERT INTO users (id, email, role, password_hash, updated_at)
     VALUES ('migration-owner', 'owner-migration@example.test', 'ADMIN', 'unusable-migration-fixture', CURRENT_TIMESTAMP);
     INSERT INTO orders (id, order_number, customer_email, total_amount, updated_at)
@@ -50,8 +54,8 @@ try {
     VALUES ('migration-attempt', 'fixture', '{}', 'usd', 1200);
   `);
   for (const migration of deferred) cpSync(join("prisma/migrations", migration), join(migrationDirectory, migration), { recursive: true });
-  run([prisma, "migrate", "deploy", "--schema", schema]);
-  run([prisma, "generate", "--schema", schema]);
+  run([prisma, "migrate", "deploy", "--config", config]);
+  run([prisma, "generate", "--config", config]);
   run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts", "src/lib/commerce.integration.test.ts"]);
 } finally {
   rmSync(directory, { recursive: true, force: true });

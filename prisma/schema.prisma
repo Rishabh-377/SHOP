@@ -1,12 +1,14 @@
 // Prisma Schema configured for local development and PostgreSQL production
 
 generator client {
-  provider = "prisma-client-js"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = "ts"
 }
 
 datasource db {
   provider = "sqlite" // Switch to "postgresql" for Neon/Supabase in production
-  url      = env("DATABASE_URL")
 }
 
 model User {

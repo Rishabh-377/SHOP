@@ -1,4 +1,4 @@
-import type { CheckoutAttempt } from "@prisma/client";
+import type { CheckoutAttempt } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { resolveCheckoutIntent } from "./checkout-intent";
 import { reconcilePaymentIntent } from "./payment-reconciliation";
