@@ -311,5 +311,16 @@ Commercial demo startup, a synthetic retail catalog, six customer identities, an
 - [x] Verified no changes to pre-existing values across 13 tables in each upgraded local SQLite database before QA writes. Both backups and upgraded databases passed integrity and foreign-key checks.
 - [x] Ran locked Node 24 verification. `npm run security:lockfile`, `npm ci --ignore-scripts`, Prisma generation and validation, lint, TypeScript, 121 Vitest tests, eight Chrome regressions, 40 PostgreSQL tests, and both npm audit scopes passed. The production-mode SQLite build and disposable PostgreSQL staging build passed. Existing Next.js, Sentry, Vite and Prisma toolchain deprecations remain.
 - [x] Verified actual development registration, private mail capture, verification, mobile profile, shipping address editing, cross-browser wishlist and reset revocation in Chrome. Verified demo order history and customer isolation, and scoped guest transfer and replay denial in disposable PostgreSQL staging.
-- [ ] Record hosted CI for the final implementation checkpoint.
+- [x] Implementation commit `367f9257d8a789fe974685509003837cd9b810f5` matched GitHub. All three [hosted CI jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48209864569) passed. This handoff update changes documentation only.
 - [ ] Verify hosted mail delivery, ingress configuration and real Stripe tests before release. Continue with a validated evidence model before enabling historical guest claims.
+
+### Phase 5F release gates
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| Customer identity, account resources, and shared database throttling | VERIFIED | Locked tests and synthetic Chrome scenarios, including independent PostgreSQL connections. Captured new-mailbox confirmation and the old-mailbox security notification. |
+| SQLite upgrades and commercial demo | VERIFIED | Protected pre-upgrade copies, row comparisons, integrity and foreign keys; 56 active products, eight categories, six seeded customers, and eight sample orders. |
+| Scoped guest code | VERIFIED | Disposable PostgreSQL and Chrome transfer, wrong-order denial and replay denial. |
+| Production mail and ingress | IMPLEMENTED BUT UNVERIFIED | Requires a synthetic test on the configured HTTPS mail adapter and trusted ingress. Review mail delivery failure and retry operationally. |
+| Saved shipping address in live Stripe sandbox | BLOCKED | Use replacement sandbox credentials before verifying a real payment with the address selector. |
+| Legacy guest claims and billing defaults | NOT IMPLEMENTED | Require independent evidence and an audited staff procedure for legacy claims. The current model supports shipping defaults. |
