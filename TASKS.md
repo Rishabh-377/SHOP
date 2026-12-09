@@ -348,7 +348,7 @@ Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merg
 
 - [x] 7A Staff permissions, provisioning and revocation. Privileged MFA remains gated.
 - [x] 7B Analytics and scoped CSV exports. Verified 142 automated tests, 55 PostgreSQL tests and the production Chrome analytics and download scenario.
-- [ ] 7C Catalog import, stock thresholds and inventory ledger.
+- [x] 7C Catalog import, stock thresholds and inventory ledger. Verified 145 automated tests, 57 real PostgreSQL tests, three focused production Chrome checks and SQLite migration on protected copies. Apply and verify both actual databases after 7E.
 - [ ] 7D Customer directory, segments and order support.
 - [ ] 7E Store settings, audit activity, demo and final integration.
 - Baseline audit: `src/lib/auth.ts` checked the ADMIN role and email but lacked a revocation version. Merchant pages and mutations broadly trusted that role, with separate actor checks in refunds, fulfillment, returns and reconciliation. Existing hosted payment, mail and monitoring gates remain open.
@@ -359,5 +359,5 @@ Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merg
 - Added owner-only staff creation, activation, disable/reactivate, role changes and revocation. Temporary passwords require rotation before merchant access. Added separately protected synthetic staff fixtures.
 - Verified 138 locked automated, 11 Chrome, and 54 PostgreSQL tests, including stale or disabled sessions, independent demo and sandbox refund approval, and concurrent owner deactivation. Lint, TypeScript, schema validation, SQLite and PostgreSQL fixture builds and both npm audits passed.
 - Backed up both local SQLite databases in `~/.local/share/shop-demo/backups/phase7a-pre-upgrade-*.db`. Verified that the original columns and rows of all 26 tables per database were identical after additive migration. Integrity and foreign keys passed. The subsequent demo seed created five synthetic staff in a separate protected credential file and preserved the existing owner credentials.
-- All three [hosted 7A jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48333128739) passed for `233e275`. Continue 7C inventory and product import from the reporting checkpoint.
+- All three [hosted 7A jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48333128739) passed for `233e275`. All three [hosted 7B jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48334366000) also passed for `3799912`.
 - Privileged TOTP and recovery codes remain a production release gate.

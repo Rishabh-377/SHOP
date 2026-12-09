@@ -166,7 +166,7 @@ test("shows held stock as unavailable publicly and permits a staff stock adjustm
   await expect(page).toHaveURL(/\/admin\/products$/);
   const row = page.getByRole("row").filter({ hasText: "Fixture Reserved Item" });
   await expect(row.getByText("1 on hand · 1 reserved")).toBeVisible();
-  await row.getByRole("spinbutton").fill("2");
+  await row.getByRole("spinbutton", { name: "On hand for Fixture Reserved Item" }).fill("2");
   await row.getByRole("button", { name: "Update stock" }).click();
   await expect(row.getByText("2 on hand · 1 reserved")).toBeVisible();
   await page.goto("/products/fixture-reserved");
@@ -363,4 +363,29 @@ test("merchant analytics filters the captured ledger and exports date-filtered C
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toContain("no-store");
   expect(await readFile((await download.path())!, "utf8")).toContain('"gross_minor"');
+});
+
+test("owner previews, imports and finds a listing by SKU and low-stock threshold", async ({ page }) => {
+  await page.goto("/admin/products/import");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/products\/import$/);
+  await page.getByLabel("CSV file").setInputFiles({ name: "fixture.csv", mimeType: "text/csv", buffer: Buffer.from(
+    "sku,slug,title,description,price_minor,available_stock,category_slug,image_path,active\r\n" +
+    "STOCK-CSV,browser-import-stock,CSV stock fixture,Synthetic listing,1500,7,,/demo/kettle.webp,true\r\n",
+  ) });
+  await page.getByRole("button", { name: "Preview CSV" }).click();
+  await expect(page.getByRole("heading", { name: "Review 1 records" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm import" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 product records applied" })).toBeVisible();
+  await page.goto("/admin/products?q=STOCK-CSV");
+  const row = page.getByRole("row").filter({ hasText: "CSV stock fixture" });
+  await row.getByLabel("Low-stock threshold for CSV stock fixture").fill("8");
+  await row.getByRole("button", { name: "Save threshold" }).click();
+  await expect(row.getByText("Low Stock (7)")).toBeVisible();
+  await page.goto("/admin/products?q=STOCK-CSV&filter=low");
+  await expect(page.getByText("CSV stock fixture", { exact: true })).toBeVisible();
+  await page.goto("/admin/inventory");
+  await expect(page.getByText("CSV product creation", { exact: true })).toBeVisible();
 });

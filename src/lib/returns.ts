@@ -1,3 +1,4 @@
+import { recordInventory } from "./inventory-movements";
 import { staffAllowed, type Permission } from "./staff-permissions";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -125,6 +126,8 @@ export async function restockReturnItem(input: { id: string; itemId: string; act
         WHERE id = ${item.orderItem.productId} AND inventory_count >= 0 AND reserved_count >= 0
         AND inventory_count + reserved_count <= ${2147483647 - item.received}`;
       if (adjusted !== 1) return false;
+      await recordInventory(tx, { productId: item.orderItem.productId, type: "RETURN", availableDelta: item.received,
+        reservedDelta: 0, actorId: input.actor, reference: item.id, reason: input.reason });
       await tx.returnRestock.create({ data: { returnItemId: item.id, actorId: input.actor, quantity: item.received, reason: input.reason } });
       await tx.returnEvent.create({ data: { returnId: request.id, actorId: input.actor, action: "STOCK_RESTORED" } });
       return true;

@@ -1,0 +1,39 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getCurrentAdmin } from "@/lib/auth";
+import { staffAllowed } from "@/lib/staff-permissions";
+import { stockTransaction } from "@/lib/stock-transaction";
+
+export async function saveLowStockThreshold(form: FormData) {
+  const operator = await getCurrentAdmin("inventory.write");
+  const id = form.get("productId");
+  const threshold = form.get("threshold");
+  if (!operator || typeof id !== "string" || !/^[\w-]{1,128}$/.test(id) ||
+      typeof threshold !== "string" || (threshold !== "" && !/^\d{1,6}$/.test(threshold))) return;
+  await stockTransaction(async tx => {
+    if (!await staffAllowed(tx, operator.userId, "inventory.write")) return;
+    const changed = await tx.product.updateMany({ where: { id }, data: { lowStockThreshold: threshold === "" ? null : Number(threshold) } });
+    if (changed.count) await tx.auditLog.create({ data: { userId: operator.userId, action: "STOCK_THRESHOLD_UPDATED", targetId: id } });
+  });
+  revalidatePath("/admin/products");
+  revalidatePath("/admin/inventory");
+}
+
+export async function setBulkProductStatus(form: FormData) {
+  const operator = await getCurrentAdmin("products.write");
+  const idList = [...new Set(form.getAll("productId"))];
+  const status = form.get("status");
+  if (!operator || !idList.length || idList.length > 25 || !idList.every(id => typeof id === "string" && /^[\w-]{1,128}$/.test(id)) ||
+      (status !== "activate" && status !== "archive") || form.get("confirm") !== "yes") redirect("/admin/products?bulk=invalid");
+  await stockTransaction(async tx => {
+    if (!await staffAllowed(tx, operator.userId, "products.write")) return;
+    const ids = idList.map(String);
+    const result = await tx.product.updateMany({ where: { id: { in: ids }, isActive: status !== "activate" }, data: { isActive: status === "activate" } });
+    if (result.count) await tx.auditLog.create({ data: { userId: operator.userId, action: status === "activate" ? "CATALOG_BULK_ACTIVATED" : "CATALOG_BULK_ARCHIVED",
+      details: JSON.stringify({ ids, changed: result.count }) } });
+  });
+  revalidatePath("/");
+  redirect("/admin/products?bulk=updated");
+}

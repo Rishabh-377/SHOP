@@ -1,5 +1,6 @@
 import type { CheckoutAttempt, Prisma } from "@prisma/client";
 import type { CheckoutSnapshot } from "./checkout-pricing";
+import { recordInventory } from "./inventory-movements";
 import { PricingError } from "./checkout-pricing";
 
 const byProductId = (a: { productId: string }, b: { productId: string }) =>
@@ -23,6 +24,8 @@ export async function reserveStock(tx: Prisma.TransactionClient, attemptId: stri
       data: { inventoryCount: { decrement: line.quantity }, reservedCount: { increment: line.quantity } },
     });
     if (!result.count) throw new PricingError("Stock changed before it could be reserved. Review your cart.", 409);
+    await recordInventory(tx, { productId: line.productId, type: "RESERVE", availableDelta: -line.quantity,
+      reservedDelta: line.quantity, reference: attemptId, reason: "Checkout hold" });
   }
   await tx.stockReservation.createMany({
     data: snapshot.lines.map(({ productId, quantity }) => ({ attemptId, productId, quantity, expiresAt })),
@@ -38,6 +41,8 @@ export async function captureStock(tx: Prisma.TransactionClient, attempt: Checko
         data: { inventoryCount: { decrement: line.quantity } },
       });
       if (!result.count) throw new StockUnavailable();
+      await recordInventory(tx, { productId: line.productId, type: "CAPTURE", availableDelta: -line.quantity,
+        reservedDelta: 0, reference: attempt.id, reason: "Legacy checkout capture" });
     }
     return;
   }
@@ -52,6 +57,8 @@ export async function captureStock(tx: Prisma.TransactionClient, attempt: Checko
       data: { reservedCount: { decrement: quantity } },
     });
     if (!result.count) throw new StockUnavailable();
+    await recordInventory(tx, { productId, type: "CAPTURE", availableDelta: 0,
+      reservedDelta: -quantity, reference: attempt.id, reason: "Verified payment capture" });
   }
   await tx.stockReservation.updateMany({
     where: { attemptId: attempt.id, status: { in: holdStates } },
@@ -69,6 +76,8 @@ export async function releaseStock(tx: Prisma.TransactionClient, attemptId: stri
       data: { reservedCount: { decrement: quantity }, inventoryCount: { increment: quantity } },
     });
     if (!result.count) throw new Error("Reservation counters are inconsistent");
+    await recordInventory(tx, { productId, type: "RELEASE", availableDelta: quantity,
+      reservedDelta: -quantity, reference: attemptId, reason: "Verified payment cancellation" });
   }
   await tx.stockReservation.updateMany({
     where: { attemptId, status: { in: holdStates } },

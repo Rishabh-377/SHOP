@@ -1,3 +1,4 @@
+import { lowStockWhere } from "./inventory-queries";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { syntheticCommerce } from "./refunds";
@@ -79,7 +80,7 @@ export async function merchantAnalytics(window: ReportingPeriod) {
       tx.refund.count({ where: { source: sample ? "DEMO" : "SHOP", createdAt: dates } }),
       tx.user.count({ where: { role: "CUSTOMER" } }),
       tx.product.count({ where: { isActive: true } }),
-      tx.product.count({ where: { isActive: true, inventoryCount: { gt: 0, lte: 5 } } }),
+      tx.product.count({ where: lowStockWhere() }),
       tx.product.count({ where: { isActive: true, inventoryCount: 0 } }),
     ]);
     const currencies = [...new Set([...sales, ...refunds].map(row => row.currency))].sort();

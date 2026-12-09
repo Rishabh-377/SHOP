@@ -71,7 +71,7 @@ async function main() {
             where: { slug: key, imageUrl: "/demo/image-unavailable.webp" },
             data: { imageUrl: `/demo/${image}.webp` },
           });
-          products.push(await tx.product.upsert({ where: { slug: key }, update: {},
+          const product = await tx.product.upsert({ where: { slug: key }, update: {},
             create: { slug: key, categoryId: category.id, title, priceInCents,
               description: `${details} ${categoryDescription}`,
               specifications: JSON.stringify({ Collection: name, Notes: details }),
@@ -79,7 +79,12 @@ async function main() {
               inventoryCount: [18, 32, 11, 24, 4, 0, 16][i],
               compareAtCents: i === 2 ? priceInCents + 1400 : null,
               isFeatured: i === 0,
-            } }));
+            } });
+          if (!await tx.inventoryMovement.findFirst({ where: { productId: product.id }, select: { id: true } })) {
+            await tx.inventoryMovement.create({ data: { id: `opening:${product.id}`, productId: product.id, type: "OPENING",
+              availableDelta: product.inventoryCount, reservedDelta: product.reservedCount, reason: "Synthetic demo stock balance" } });
+          }
+          products.push(product);
         }
       }
       await tx.coupon.upsert({ where: { code: "DEMO5" }, update: {},

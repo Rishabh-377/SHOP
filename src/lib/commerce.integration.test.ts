@@ -389,3 +389,41 @@ it("separates captured sales and recorded refunds by period with accurate produc
   expect(empty.metrics).toMatchObject({ orders: 0, paid: 0 });
   expect(empty.totals).toEqual([]);
 });
+
+it("imports validated catalog rows once and preserves reserved and available stock during updates", async () => {
+  const { catalogColumns, importCatalog, previewCatalog } = await import("./catalog-import");
+  const { encodeCsv } = await import("./csv");
+  const sku = `TEST-${randomUUID()}`;
+  const slug = `listing-${randomUUID()}`;
+  const csv = (stock: string, title = "Fixture import") => encodeCsv([catalogColumns,
+    [sku, slug, title, 'Fixture with "quotes", commas.', 1750, stock, "", "/demo/kettle.webp", true]]);
+  expect((await importCatalog(csv("8"), "create", customer)).count).toBe(0);
+  expect((await previewCatalog(csv("8"), "create")).errors).toEqual([]);
+  expect((await importCatalog(csv("8"), "create", admin)).count).toBe(1);
+  expect((await importCatalog(csv("8"), "create", admin)).errors[0]).toMatch(/already exists/);
+  expect((await importCatalog(csv("9"), "update", admin)).errors[0]).toMatch(/stock differs/);
+  const listing = await independent.product.findUniqueOrThrow({ where: { slug } });
+  await fixture.client.product.update({ where: { id: listing.id }, data: { inventoryCount: 6, reservedCount: 2 } });
+  expect((await importCatalog(csv("", "Updated fixture"), "update", admin)).count).toBe(1);
+  expect(await independent.product.findUnique({ where: { slug } })).toMatchObject({ title: "Updated fixture", inventoryCount: 6, reservedCount: 2 });
+  expect(await independent.inventoryMovement.count({ where: { productId: listing.id, type: "INITIAL", availableDelta: 8 } })).toBe(1);
+});
+
+it("guards concurrent staff stock corrections and applies the per-product low-stock threshold", async () => {
+  const { updateOnHandStock } = await import("./admin-stock");
+  const { lowStockWhere } = await import("./inventory-queries");
+  const { product } = await returnFixture();
+  const results = await Promise.allSettled([
+    updateOnHandStock(product.id, 5, admin, "Fixture count one", 7),
+    updateOnHandStock(product.id, 6, reviewer, "Fixture count two", 7),
+  ]);
+  expect(results.filter(result => result.status === "fulfilled" && result.value)).toHaveLength(1);
+  const changed = await independent.product.findUniqueOrThrow({ where: { id: product.id } });
+  expect(changed.reservedCount).toBe(2);
+  expect(await independent.inventoryMovement.count({ where: { productId: product.id, type: "ADJUSTMENT" } })).toBe(1);
+  await fixture.client.product.update({ where: { id: product.id }, data: { lowStockThreshold: 1 } });
+  expect(await independent.product.count({ where: { ...lowStockWhere(), id: product.id } })).toBe(0);
+  await fixture.client.product.update({ where: { id: product.id }, data: { lowStockThreshold: 10 } });
+  // The threshold predicate uses the active connector's field reference.
+  expect(await fixture.client.product.count({ where: { ...lowStockWhere(), id: product.id } })).toBe(1);
+});

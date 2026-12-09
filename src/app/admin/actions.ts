@@ -16,6 +16,9 @@ import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
 import { AdminLoginSchema, CreateProductSchema, UpdateProductSchema } from "@/lib/validation";
 import { attachExpiredCheckoutIntent, cleanExpiredReservations } from "@/lib/reservation-cleanup";
 import type { FulfillmentStatus } from "@/types/enums";
+import { recordInventory } from "@/lib/inventory-movements";
+import { stockTransaction } from "@/lib/stock-transaction";
+import { staffAllowed } from "@/lib/staff-permissions";
 import { recordFulfillment } from "@/lib/fulfillment";
 
 const invalidAdminCredentials = { error: "Invalid email or administrative password." };
@@ -146,17 +149,15 @@ export async function createProduct(prevState: any, formData: FormData) {
 
     const priceInCents = price;
 
-    const product = await prisma.product.create({
-      data: {
-        title,
-        slug: uniqueSlug,
-        description,
-        priceInCents,
-        inventoryCount,
-        imageUrl,
-        isActive: true,
-      },
+    const product = await stockTransaction(async tx => {
+      if (!await staffAllowed(tx, admin.userId, "products.write") || !await staffAllowed(tx, admin.userId, "inventory.write")) return null;
+      const listing = await tx.product.create({ data: { title, slug: uniqueSlug, description,
+        priceInCents, inventoryCount, imageUrl, isActive: true } });
+      await recordInventory(tx, { productId: listing.id, type: "INITIAL", availableDelta: inventoryCount,
+        reservedDelta: 0, actorId: admin.userId, reason: "New merchant listing" });
+      return listing;
     });
+    if (!product) return { error: "Unauthorized" };
 
     await logAuditEvent({
       userId: admin.userId,
@@ -254,7 +255,7 @@ export async function deleteProduct(productId: string) {
       };
     }
 
-    if (await prisma.stockReservation.count({ where: { productId } })) {
+    if (await prisma.inventoryMovement.count({ where: { productId } }) || await prisma.stockReservation.count({ where: { productId } })) {
       return { error: "This product has reservation history. Archive the product instead." };
     }
     await prisma.product.delete({ where: { id: productId } });
@@ -313,8 +314,12 @@ export async function updateInventoryOnHand(form: FormData) {
   if (typeof id !== "string" || typeof raw !== "string" || !/^\d{1,10}$/.test(raw) || Number(raw) > 2147483647) {
     redirect("/admin/products?stock=invalid");
   }
-  if (!(await updateOnHandStock(id, Number(raw)))) redirect("/admin/products?stock=conflict");
-  await logAuditEvent({ userId: admin.userId, action: "STOCK_ON_HAND_UPDATED", targetId: id, details: { onHand: Number(raw) } });
+  const expected = form.get("expected");
+  const reason = form.get("reason");
+  if (typeof expected !== "string" || !/^\d{1,10}$/.test(expected) ||
+      !(await updateOnHandStock(id, Number(raw), admin.userId, typeof reason === "string" && reason.trim() ? reason.trim() : "Merchant count", Number(expected)))) {
+    redirect("/admin/products?stock=conflict");
+  }
   revalidatePath("/admin/products");
   revalidatePath("/");
   redirect("/admin/products?stock=updated");

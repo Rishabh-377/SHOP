@@ -69,6 +69,8 @@ model Category {
 }
 
 model Product {
+  lowStockThreshold Int? @map("low_stock_threshold")
+  inventoryMovements InventoryMovement[]
   id             String         @id @default(cuid())
   title          String
   slug           String         @unique
@@ -494,4 +496,22 @@ model OperationalHeartbeat {
   result      String?
 
   @@map("operational_heartbeats")
+}
+
+model InventoryMovement {
+  id             String   @id @default(cuid())
+  productId      String   @map("product_id")
+  type           String
+  availableDelta Int      @map("available_delta")
+  reservedDelta  Int      @map("reserved_delta")
+  actorId        String?  @map("actor_id")
+  reference      String?
+  reason         String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
+  @@map("inventory_movements")
 }
