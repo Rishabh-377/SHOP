@@ -208,6 +208,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
           <h2 className="text-lg font-semibold">Recorded shipment history</h2>
           <ul>{order.fulfillmentEvents.map(event => <li key={event.id}>
             {event.status.toLowerCase().replaceAll("_", " ")} · {event.createdAt.toLocaleDateString("en-US")}
+            {event.tracking && ` · ${event.carrier ?? "Carrier not recorded"} · ${event.tracking}`}
           </li>)}</ul>
         </section>}
         {!!order.refunds.length && <section className="rounded-2xl border bg-white p-5">

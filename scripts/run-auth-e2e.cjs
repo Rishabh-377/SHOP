@@ -81,6 +81,21 @@ async function main() {
         customerEmail: owner.email, totalAmount: 1200, paymentStatus: "PAID",
       },
     ] });
+    const item = await prisma.product.findUniqueOrThrow({ where: { slug: "fixture-cart" } });
+    for (const [id, orderNumber, status] of [
+      ["fixture-return-order", "RETURN-BROWSER", "DELIVERED"],
+      ["fixture-ship-order", "SHIP-BROWSER", "UNFULFILLED"],
+    ]) {
+      const paymentIntentId = `pi_${id}`;
+      await prisma.checkoutAttempt.create({ data: { id, paymentIntentId, quoteHash: "fixture", snapshot: "{}", currency: "usd",
+        totalAmount: 1200, status: "PAID" } });
+      await prisma.order.create({ data: { id, orderNumber, userId: owner.id, customerEmail: owner.email, fulfillmentStatus: status,
+        paymentStatus: "PAID", paymentIntentId, totalAmount: 1200,
+        items: { create: { productId: item.id, priceAtPurchase: 1200, quantity: 1 } } } });
+    }
+    await prisma.paymentReconciliation.create({ data: { paymentIntentId: "pi_browser_case", eventId: "evt_browser_case",
+      reason: "BROWSER_REVIEW_FIXTURE", currency: "usd", receivedAmount: 100 } });
+
   } finally {
     await prisma.$disconnect();
   }

@@ -479,3 +479,15 @@ model ReconciliationReviewEvent {
   @@index([reviewKey, createdAt])
   @@map("reconciliation_review_events")
 }
+
+model OperationalHeartbeat {
+  job         String    @id
+  lease       String?
+  leaseUntil  DateTime? @map("lease_until")
+  startedAt   DateTime? @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+  succeededAt DateTime? @map("succeeded_at")
+  result      String?
+
+  @@map("operational_heartbeats")
+}

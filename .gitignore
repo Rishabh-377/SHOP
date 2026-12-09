@@ -52,6 +52,7 @@ dumps/
 !/prisma/refunds_sqlite.sql
 !/prisma/returns_sqlite.sql
 !/prisma/fulfillment_sqlite.sql
+!/prisma/operations_sqlite.sql
 !/prisma/stock_reservations_sqlite.sql
 !/prisma/migrations/**/migration.sql
 *.sql.gz

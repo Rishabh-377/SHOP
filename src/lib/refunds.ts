@@ -1,5 +1,6 @@
 import type { Prisma, Refund } from "@prisma/client";
 import type Stripe from "stripe";
+import { localCommercialDemo } from "./local-demo-mode";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 import { stockTransaction } from "./stock-transaction";
@@ -8,11 +9,7 @@ export const committedRefunds = ["REQUESTED", "PENDING", "SUCCEEDED"];
 export const refundReasons = ["CUSTOMER_REQUEST", "DUPLICATE", "ORDER_ADJUSTMENT", "RETURN"] as const;
 type RefundReason = typeof refundReasons[number];
 
-export function syntheticCommerce() {
-  return process.env.SHOP_ENV === "commercial-demo" && process.env.SHOP_DISABLE_PAYMENTS === "1" &&
-    !process.env.VERCEL_ENV && process.env.NEXT_PUBLIC_APP_URL === "http://127.0.0.1:3100" &&
-    process.env.DATABASE_URL === "file:./commercial-demo.db";
-}
+export const syntheticCommerce = localCommercialDemo;
 
 export async function lockOrder(tx: Prisma.TransactionClient, id: string) {
   // Serialize commerce operations without touching the order's financial snapshot or timestamps.
@@ -90,6 +87,19 @@ export async function approveRefund(id: string, actor: string) {
   });
 }
 
+export async function rejectRefund(id: string, actor: string, note: string) {
+  if (note.length < 3 || note.length > 300 || /[\u0000-\u001f\u007f]/.test(note)) return false;
+  return stockTransaction(async tx => {
+    if (!await tx.user.findFirst({ where: { id: actor, role: "ADMIN" }, select: { id: true } })) return false;
+    const refund = await tx.refund.findUnique({ where: { id } });
+    if (!refund || (refund.source === "DEMO") !== syntheticCommerce() || !await lockOrder(tx, refund.orderId)) return false;
+    const result = await tx.refund.updateMany({ where: { id, status: "REQUESTED" }, data: { status: "REJECTED" } });
+    if (result.count !== 1) return false;
+    await tx.auditLog.create({ data: { userId: actor, action: "REFUND_REQUEST_REJECTED", targetId: id, details: note } });
+    return true;
+  });
+}
+
 const stripeId = (value: { id: string } | string | null | undefined) => typeof value === "string" ? value : value?.id;
 export function verifiedCharge(intent: Stripe.PaymentIntent) {
   const charge = intent.latest_charge;
@@ -151,10 +161,11 @@ export async function claimRefundExecution(id: string, now: Date) {
     const refund = await tx.refund.findUnique({ where: { id } });
     if (!refund || refund.source !== "SHOP" || refund.status !== "PENDING" ||
         !refund.approvedBy || !refund.paymentIntentId || !await lockOrder(tx, refund.orderId)) return null;
-    if (await hasUnresolvedRefundException(tx, refund.orderId)) return null;
+    const blocked = await hasUnresolvedRefundException(tx, refund.orderId);
     const result = await tx.refund.updateMany({ where: { id, status: "PENDING", OR: [{ retryAfter: null }, { retryAfter: { lte: now } }] },
-      data: { firstAttemptAt: refund.firstAttemptAt ?? now, retryAfter: new Date(now.getTime() + 120_000) } });
-    return result.count === 1 ? tx.refund.findUnique({ where: { id } }) : null;
+      data: { firstAttemptAt: blocked ? refund.firstAttemptAt : refund.firstAttemptAt ?? now,
+        retryAfter: new Date(now.getTime() + (blocked ? 900_000 : 120_000)) } });
+    return result.count === 1 && !blocked ? tx.refund.findUnique({ where: { id } }) : null;
   });
 }
 

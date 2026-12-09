@@ -5,7 +5,7 @@ import { financialSummary } from "@/lib/financial-summary";
 import { prisma } from "@/lib/prisma";
 import { committedAmount, hasUnresolvedRefundException, paymentEvidence, refundReasons, syntheticCommerce } from "@/lib/refunds";
 import { refundExecutionEnabled } from "@/lib/stripe-refunds";
-import { confirmRefund, submitRefund } from "./actions";
+import { confirmRefund, declineRefund, submitRefund } from "./actions";
 
 export default async function RefundsPage({ searchParams }: {
   searchParams: Promise<{ order?: string }>;
@@ -62,6 +62,13 @@ export default async function RefundsPage({ searchParams }: {
           <IdentityForm action={confirmRefund} submit={summary.sample ? "Confirm synthetic refund" : "Approve sandbox refund"}>
             <input type="hidden" name="refundId" value={record.id} />
             <label><input type="checkbox" name="confirm" value="yes" required /> Approve this exact amount</label>
+          </IdentityForm>
+        </details>}
+        {record.status === "REQUESTED" && <details className="mt-2"><summary>Decline this request</summary>
+          <IdentityForm action={declineRefund} submit="Decline refund request">
+            <input type="hidden" name="refundId" value={record.id} />
+            <label className="grid">Private reason<input name="note" maxLength={300} className="rounded border p-2" required /></label>
+            <label><input type="checkbox" name="confirm" value="yes" required /> Release this commitment</label>
           </IdentityForm>
         </details>}
       </li>)}</ul>

@@ -198,3 +198,98 @@ test("admin can edit a listing and its storefront price without resetting stock"
   await expect(page.getByText("$15.00", { exact: true })).toBeVisible();
   await expect(page.getByText("Only 3 units remaining", { exact: true })).toBeVisible();
 });
+
+test("customer return and merchant disposition preserve private order access", async ({ page, context, browser, baseURL }) => {
+  await page.goto("/login");
+  await page.locator('[name=email]').fill("order-owner@example.test");
+  await page.locator('[name=password]').fill("fixture-owner-browser-password");
+  await page.locator('button[type=submit]').click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/orders/fixture-return-order");
+  await page.getByText("Request a return", { exact: true }).click();
+  await page.getByRole("button", { name: "Submit return request" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "ineligible" })).toBeVisible();
+  await page.getByRole("spinbutton").fill("1");
+  await page.getByRole("button", { name: "Submit return request" }).click();
+  await expect(page.getByText("Return request received for merchant review.")).toBeVisible();
+  await page.goto("/admin/returns");
+  await expect(page).toHaveURL(/\/admin\/login/);
+
+  const outsider = await browser.newContext({ baseURL });
+  try {
+    const outsidePage = await outsider.newPage();
+    expect((await outsidePage.goto("/orders/fixture-return-order"))?.status()).toBe(404);
+  } finally { await outsider.close(); }
+
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/returns$/);
+  const row = page.locator("article").filter({ hasText: "RETURN-BROWSER" });
+  for (const status of ["approved", "awaiting return", "received"]) {
+    const details = row.locator("details").filter({ has: page.getByText("Record a decision", { exact: true }) });
+    if (await details.getAttribute("open") === null) await details.locator("summary").click();
+    await details.locator('input[name=reason]').fill("Fixture merchant decision");
+    await details.getByRole("button", { name: "Save decision" }).click();
+    await expect(row.getByRole("heading")).toContainText(status);
+  }
+  await row.getByText("Inspect item", { exact: true }).click();
+  await row.getByLabel("Received units").fill("1");
+  await row.getByLabel("Disposition").selectOption("RESELLABLE");
+  await row.getByLabel("Staff inspection reason").fill("Unopened fixture");
+  await row.getByRole("button", { name: "Save inspection" }).click();
+  await expect(row.getByText(/1 received/)).toBeVisible();
+  const decision = row.locator("details").filter({ has: page.getByText("Record a decision", { exact: true }) });
+  if (await decision.getAttribute("open") === null) await decision.locator("summary").click();
+  await decision.locator('input[name=reason]').fill("Inspection complete");
+  await decision.getByRole("button", { name: "Save decision" }).click();
+  await expect(row.getByRole("heading")).toContainText("inspected");
+  await row.getByText("Approve stock restoration", { exact: true }).click();
+  await row.getByLabel("Reason", { exact: true }).fill("Resellable fixture");
+  await row.getByLabel("Restore 1 available units").check();
+  await row.getByRole("button", { name: "Restore received units" }).click();
+  await expect(row.getByText("1 units restored")).toBeVisible();
+  expect((await context.cookies()).some(cookie => cookie.name === "shop_admin_session_v2")).toBe(true);
+});
+
+test("merchant dispatch and case acknowledgment expose only customer-safe history", async ({ page }) => {
+  await page.goto("/admin/orders?q=SHIP-BROWSER");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/orders$/);
+  await page.goto("/admin/orders?q=SHIP-BROWSER");
+  const row = page.getByRole("row").filter({ hasText: "SHIP-BROWSER" });
+  for (const [value, status] of [["PROCESSING", "processing"], ["READY_TO_SHIP", "ready to ship"], ["SHIPPED", "shipped"]]) {
+    const editor = row.locator("details").filter({ has: page.getByText("Change fulfillment", { exact: true }) });
+    if (await editor.getAttribute("open") === null) await editor.locator("summary").click();
+    await editor.getByLabel("Next status").selectOption(value);
+    await editor.getByLabel("Private staff note").fill("Private browser fixture note");
+    if (value === "SHIPPED") {
+      await editor.getByLabel("Carrier").selectOption("UPS");
+      await editor.getByLabel("Tracking reference").fill("TEST-BROWSER-TRACK");
+    }
+    await editor.getByLabel("Confirm change").check();
+    await editor.getByRole("button", { name: "Save fulfillment" }).click();
+    await expect(row.getByText(status, { exact: true })).toBeVisible();
+  }
+  await page.goto("/admin/reconciliation");
+  const review = page.locator("article").filter({ hasText: "pi_browser_case" });
+  await review.getByText("Review case", { exact: true }).click();
+  await review.getByLabel("Private review note").fill("Acknowledged browser fixture");
+  await review.getByRole("button", { name: "Save case decision" }).click();
+  await expect(review.getByRole("heading")).toContainText("acknowledged");
+  await page.goto("/admin/refunds");
+  await expect(page.getByRole("columnheader", { name: "Net captured" })).toBeVisible();
+
+  await page.goto("/login");
+  await page.locator('[name=email]').fill("order-owner@example.test");
+  await page.locator('[name=password]').fill("fixture-owner-browser-password");
+  await page.locator('button[type=submit]').click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.goto("/orders/fixture-ship-order");
+  await expect(page.getByRole("heading", { name: "Recorded shipment history" })).toBeVisible();
+  await expect(page.getByText(/UPS · TEST-BROWSER-TRACK/)).toBeVisible();
+  await expect(page.getByText("Private browser fixture note")).toHaveCount(0);
+});

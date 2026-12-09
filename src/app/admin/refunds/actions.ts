@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentAdmin } from "@/lib/auth";
-import { approveRefund, refundReasons, requestRefund, syntheticCommerce } from "@/lib/refunds";
+import { approveRefund, rejectRefund, refundReasons, requestRefund, syntheticCommerce } from "@/lib/refunds";
 import { executeRefund, refundExecutionEnabled } from "@/lib/stripe-refunds";
 
 const requestSchema = z.object({
@@ -39,5 +39,20 @@ export async function confirmRefund(_state: { message?: string; error?: string }
     return { message: refund.source === "DEMO" ? "Synthetic refund confirmed." : "Refund approved. Check the ledger for provider confirmation." };
   } catch {
     return { error: "Unable to approve this refund. Check the ledger before retrying." };
+  }
+}
+
+export async function declineRefund(_state: { message?: string; error?: string } | null, form: FormData) {
+  const operator = await getCurrentAdmin();
+  const parsed = z.object({ refundId: z.string().min(1).max(128), note: z.string().trim().min(3).max(300),
+    confirm: z.literal("yes") }).safeParse(Object.fromEntries(form));
+  const refused = { error: "Only outstanding requests can be declined." };
+  if (!operator || !parsed.success) return refused;
+  try {
+    if (!await rejectRefund(parsed.data.refundId, operator.userId, parsed.data.note)) return refused;
+    revalidatePath("/admin/refunds");
+    return { message: "Refund request declined and its commitment released." };
+  } catch {
+    return refused;
   }
 }

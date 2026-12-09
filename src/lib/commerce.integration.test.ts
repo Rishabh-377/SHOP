@@ -7,14 +7,16 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import type Stripe from "stripe";
 import { afterAll, beforeAll, afterEach, expect, it, vi } from "vitest";
-import { approveRefund, claimRefundExecution, reconcileRefund, requestRefund } from "./refunds";
+import { approveRefund, claimRefundExecution, reconcileRefund, rejectRefund, requestRefund } from "./refunds";
 import { executeRefund, processRefundEvent } from "./stripe-refunds";
 
 const fixture = vi.hoisted(() => ({
   client: null as unknown as PrismaClient,
+  cleanup: vi.fn(),
   provider: { paymentIntents: { retrieve: vi.fn() }, refunds: { retrieve: vi.fn(), list: vi.fn(), create: vi.fn() } },
 }));
 vi.mock("./prisma", () => ({ get prisma() { return fixture.client; } }));
+vi.mock("./reservation-cleanup", () => ({ cleanExpiredReservations: fixture.cleanup }));
 vi.mock("./stripe", () => ({ stripe: fixture.provider }));
 const directory = mkdtempSync(join(tmpdir(), "shop-commerce-test-"));
 let independent: PrismaClient;
@@ -80,6 +82,9 @@ it("reserves only available funds and deduplicates the same staff request", asyn
   expect(await requested(order.id, admin, 501)).toBeNull();
   expect(await requested(order.id, customer, 1)).toBeNull();
   expect(await independent.refund.count({ where: { orderId: order.id } })).toBe(1);
+  expect(await rejectRefund(refund!.id, customer, "Invalid actor")).toBe(false);
+  expect(await rejectRefund(refund!.id, reviewer, "Approved cancellation of request")).toBe(true);
+  expect(await requested(order.id, admin, 1200)).not.toBeNull();
 });
 
 it("serializes competing commitments and requires a second administrator", async () => {
@@ -267,4 +272,35 @@ it("acknowledges immutable evidence without marking funds corrected and requires
   expect(await decide("RESOLVED", reviewer)).toBe(true);
   expect(await independent.order.findUnique({ where: { id: order.id } })).toMatchObject({ totalAmount: order.totalAmount });
   expect(await independent.paymentReconciliation.findUnique({ where: { paymentIntentId: intent.id } })).toEqual(original);
+});
+
+it("protects scheduled maintenance, leases concurrent work and recovers a failed run", async () => {
+  const { GET, POST } = await import("@/app/api/internal/commerce/maintenance/route");
+  const token = randomUUID();
+  vi.stubEnv("SHOP_OPERATIONS_TOKEN", token);
+  const endpoint = "http://127.0.0.1/api/internal/commerce/maintenance";
+  const request = () => new Request(endpoint, { headers: { authorization: `Bearer ${token}` } });
+  expect((await POST(new Request(endpoint))).status).toBe(404);
+  expect((await GET(request())).status).toBe(503);
+  let release!: () => void;
+  const deferred = new Promise<void>(resolve => { release = resolve; });
+  fixture.cleanup.mockImplementationOnce(async () => { await deferred; return []; });
+  const first = POST(request());
+  try {
+    await expect.poll(() => fixture.cleanup.mock.calls.length).toBe(1);
+    const concurrent = await POST(request());
+    expect(await concurrent.json()).toMatchObject({ status: "BUSY" });
+  } finally { release(); }
+  expect(await (await first).json()).toMatchObject({ status: "COMPLETED" });
+  expect((await GET(request())).status).toBe(200);
+  fixture.cleanup.mockRejectedValueOnce(new Error("private-test-error-data"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect((await POST(request())).status).toBe(503);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private-test-error-data");
+  } finally { log.mockRestore(); }
+  fixture.cleanup.mockResolvedValueOnce([]);
+  expect(await (await POST(request())).json()).toMatchObject({ status: "COMPLETED" });
+  expect(await independent.operationalHeartbeat.findUnique({ where: { job: "commerce" } }))
+    .toMatchObject({ result: "COMPLETED", lease: null, succeededAt: expect.any(Date) });
 });

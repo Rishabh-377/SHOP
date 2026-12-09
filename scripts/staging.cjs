@@ -99,7 +99,7 @@ async function start(fixture) {
     SHOP_STAGING_FIXTURE: fixture ? "1" : "0",
     SHOP_ENABLE_STRIPE_TEST_REFUNDS: !fixture && config.SHOP_ENABLE_STRIPE_TEST_REFUNDS === "1" ? "1" : "0",
     DATABASE_URL: `postgresql://${role}:${password}@127.0.0.1:${postgresPort}/${database}`,
-    NEXT_PUBLIC_APP_URL: origin, AUTH_SECRET: randomSecret(), STOCK_CLEANUP_TOKEN: randomSecret(),
+    NEXT_PUBLIC_APP_URL: origin, AUTH_SECRET: randomSecret(), STOCK_CLEANUP_TOKEN: randomSecret(), SHOP_OPERATIONS_TOKEN: randomSecret(),
     STOCK_RESERVATION_MINUTES: "15", LOG_LEVEL: "info",
     SENTRY_DSN: config.SENTRY_DSN || "", NEXT_PUBLIC_SENTRY_DSN: config.NEXT_PUBLIC_SENTRY_DSN || "",
     SENTRY_AUTH_TOKEN: "",

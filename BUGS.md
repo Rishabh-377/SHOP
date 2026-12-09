@@ -106,3 +106,9 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 - Resolved process-local rate-limit counters at authentication, recovery, checkout and coupon boundaries. Independent PostgreSQL connections share the same counters. Hosted ingress verification remains open.
 - Native customer sign-out in Chrome requires an origin-preserving referrer policy for the Next.js form submission. Private pages retain origin-only referrers and no-store responses. Identity link codes stay in the URL fragment until captured by the form.
 - Historical guest orders without independent proof cannot be claimed. The current recovery form transfers scoped guest access from a browser already authorized for the order.
+
+## Phase 6 payment and merchant operations
+
+- The Stripe webhook previously accepted refund events without financial persistence. It now reconciles provider refund objects against the linked captured charge and records exceptions for mismatches.
+- The order queue previously loaded unbounded order and product records and allowed status changes without shipment tracking. It now uses bounded pages and records transitions and private staff notes.
+- Running dev and the old demo together started two development compilers. The demo now builds separately and serves its production-mode bundle. See the measured limitations in DEMO_GUIDE.md.

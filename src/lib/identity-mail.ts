@@ -1,13 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { lstat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { localCommercialDemo } from "./local-demo-mode";
 import { logger } from "./logger";
+
+function allowsCapture() {
+  return process.env.NODE_ENV !== "production" ||
+    (process.env.SHOP_PRIVATE_DEMO_MAIL === "1" && localCommercialDemo());
+}
 
 function applicationOrigin() {
   const url = new URL(process.env.NEXT_PUBLIC_APP_URL || "http://127.0.0.1:3000");
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
   if (url.username || url.password || (url.protocol !== "https:" &&
-      !(process.env.NODE_ENV !== "production" && loopback && url.protocol === "http:"))) {
+      !(allowsCapture() && loopback && url.protocol === "http:"))) {
     throw new Error("Identity mail requires a trusted application origin.");
   }
   return url.origin;
@@ -21,7 +27,7 @@ export function identityLink(route: "/verify-email" | "/reset-password", token: 
 
 export async function sendIdentityMail(to: string, subject: string, text: string) {
   try {
-    if (process.env.SHOP_MAIL_TRANSPORT === "capture" && process.env.NODE_ENV !== "production") {
+    if (process.env.SHOP_MAIL_TRANSPORT === "capture" && allowsCapture()) {
       const directory = process.env.SHOP_MAIL_CAPTURE_DIRECTORY;
       if (!directory) throw new Error("Capture directory not configured");
       const stats = await lstat(directory);

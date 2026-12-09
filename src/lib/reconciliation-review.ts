@@ -62,7 +62,7 @@ export async function reviewReconciliation(input: { actor: string; kind: Kind; e
       await tx.refundException.findUnique({ where: { key: input.evidenceId } });
     if (!exists || !await tx.user.findFirst({ where: { id: input.actor, role: "ADMIN" }, select: { id: true } })) return false;
     const current = await tx.reconciliationReview.findUnique({ where: { key } });
-    if (current?.updatedAt.getTime() !== previous?.updatedAt.getTime()) return false;
+    if (current?.status !== previous?.status || current?.updatedAt.getTime() !== previous?.updatedAt.getTime()) return false;
     const data = {
       status: input.decision, assigneeId: current?.assigneeId ?? input.actor,
       ...(input.decision === "APPROVED" ? { proposedBy: input.actor, evidence, reason: input.note } : {}),

@@ -83,13 +83,41 @@ async function main() {
         const product = products[i * 7];
         const amount = product.priceInCents;
         const orderNumber = `DEMO-${String(i + 1).padStart(3, "0")}`;
-        await tx.order.upsert({ where: { orderNumber }, update: {}, create: {
+        const order = await tx.order.upsert({ where: { orderNumber }, update: {}, create: {
           orderNumber, userId: `demo-${customer}`, customerEmail: saved[customer].email,
           fulfillmentStatus, paymentStatus, subtotalAmount: amount, totalAmount: amount,
           internalNotes: "Synthetic commercial demo order. No funds were collected.",
           items: { create: { productId: product.id, quantity: 1, priceAtPurchase: amount } },
         } });
+        if (order.paymentStatus !== "PAID") continue;
+        if (i === 1 || i === 2) {
+          const id = `demo-refund-${i}`;
+          if (order.totalAmount > 300) await tx.refund.upsert({ where: { id }, update: {}, create: {
+            id, orderId: order.id, requestKey: id, source: "DEMO", reason: "RETURN", amount: 300, currency: "usd",
+            status: i === 1 ? "SUCCEEDED" : "PENDING", requestedBy: "demo-administrator", approvedBy: "demo-administrator",
+            confirmedAt: i === 1 ? order.createdAt : null,
+          } });
+        }
+        if ([3, 7].includes(i) && order.fulfillmentStatus === "DELIVERED") {
+          const item = await tx.orderItem.findFirst({ where: { orderId: order.id, quantity: { gte: 1 } } });
+          const id = `demo-return-${i}`;
+          if (item) await tx.returnRequest.upsert({ where: { id }, update: {}, create: {
+            id, orderId: order.id, requestKey: id, status: i === 3 ? "REQUESTED" : "APPROVED",
+            reason: "WRONG_ITEM", comment: "Synthetic demonstration return.",
+            items: { create: { orderItemId: item.id, quantity: 1 } },
+          } });
+        }
+        if (i === 1 && ["SHIPPED", "DELIVERED"].includes(order.fulfillmentStatus)) {
+          await tx.fulfillmentEvent.upsert({ where: { id: "demo-fulfillment-1" }, update: {}, create: {
+            id: "demo-fulfillment-1", orderId: order.id, actorId: "demo-administrator", previous: "READY_TO_SHIP",
+            status: "SHIPPED", carrier: "UPS", tracking: "DEMO-SHIP-001", createdAt: order.createdAt,
+          } });
+        }
       }
+      await tx.paymentReconciliation.upsert({ where: { paymentIntentId: "pi_demo_reconciliation" }, update: {}, create: {
+        paymentIntentId: "pi_demo_reconciliation", eventId: "evt_demo_only", reason: "SYNTHETIC_AMOUNT_MISMATCH",
+        expectedAmount: 1200, receivedAmount: 1000, currency: "usd",
+      } });
     }, { timeout: 15000 });
     console.log(`Demo credentials (owner-only): ${path}`);
   } finally { await prisma.$disconnect(); }

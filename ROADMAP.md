@@ -45,3 +45,7 @@ The repaired development site and isolated commercial demo can run without payme
 ### Phase 5F handoff
 
 Customer identity and recovery now have purpose-bound challenges, database-backed throttles, session revocation and private synthetic mail verification. Before production, verify the hosted email adapter and trusted ingress configuration with synthetic accounts. Real Stripe verification still requires rotated sandbox credentials. A later phase can add audited staff review for legacy guest orders once an accepted independent proof and retention policy exist. Suggested Phase 6 scope covers refunds and reconciliation, fulfillment operations, alerting and staging recovery rehearsals.
+
+### Phase 6 handoff
+
+Verify real Stripe sandbox checkout and refunds after credential rotation. Before production, approve the return policy, staff roles and the private scheduler and alert destination. A later milestone can implement shipping-provider integrations, broader merchant permission tiers, financial exports and dispute handling after the existing staged workflows have been rehearsed.

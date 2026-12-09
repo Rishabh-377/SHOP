@@ -332,6 +332,10 @@ Working branch: `feature/phase6-commerce-operations` from verified Phase 5F `b33
 - [x] 6A: refund ledger, guarded approval, provider reconciliation and financial summaries. Five isolated SQLite scenarios and all 45 PostgreSQL integration tests passed. Stripe approval is sandbox-only and disabled by default.
 - [x] 6B: item-level customer and guest returns, protected merchant review and separate inventory disposition. Eight commerce SQLite scenarios and 48 PostgreSQL integration tests passed, including concurrent approval and restocking.
 - [x] 6C: guarded fulfillment, manual tracking and private staff notes, bounded merchant queues, and independent review of immutable reconciliation cases. Verified 38 targeted SQLite tests and 50 PostgreSQL integration tests.
-- [ ] 6D: bounded operational recovery, actual resource measurements, browser and database verification, and GitHub checkpoint.
+- [x] 6D: scheduler endpoint and heartbeat, bounded payment recovery, production-mode demo, and migrated actual local SQLite databases.
+- [x] Created verified owner-only pre-upgrade backups at `~/.local/share/shop-demo/backups/phase6-pre-upgrade-*.db`. Compared the original column values across 16 existing tables in each database before browser QA and confirmed integrity and foreign keys.
+- [x] Verified 132 locked Vitest tests, 10 Chrome browser regressions, and 51 PostgreSQL integration tests. Lint, TypeScript, both Prisma schema validations, SQLite production build, lockfile check and both npm advisory scopes passed. Production-mode local demo and development responded on loopback.
+- [ ] Verify final PostgreSQL staging build, isolated demo refund rehearsal and hosted Phase 6 CI. Confirm remote SHA and stop test-owned processes.
+- [ ] Production gates: rotated Stripe sandbox checkout and refunds, approved scheduler and external alert delivery, deployment return and staff approval policy.
 - Existing Stripe handler verifies signed events and only processes PaymentIntent lifecycle events. Orders hold immutable totals and paid stock capture. The previous schema has no refund, return, or shipment history.
 - Production remains on hold. No rotated Stripe credential evidence was supplied for this phase.

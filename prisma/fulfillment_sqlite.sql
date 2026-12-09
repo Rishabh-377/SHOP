@@ -51,4 +51,3 @@ CREATE UNIQUE INDEX "reconciliation_reviews_kind_evidence_id_key" ON "reconcilia
 
 -- CreateIndex
 CREATE INDEX "reconciliation_review_events_review_key_created_at_idx" ON "reconciliation_review_events"("review_key", "created_at");
-

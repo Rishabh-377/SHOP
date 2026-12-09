@@ -65,3 +65,10 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Share purpose-scoped database rate limits across instances. Use private synthetic local mail capture and trusted HTTPS links for hosted delivery.
 - Add customer profile and address editing, default shipping selection, persistent account wishlist and one-time scoped guest recovery.
 - Apply additive SQLite and PostgreSQL identity migrations and verify the upgraded development and commercial demo data against protected backups.
+
+### Phase 6 commerce operations
+
+- Add a durable refund ledger, dual staff approval for sandbox execution, Stripe refund reconciliation, and currency-separated captured sales and refund reporting.
+- Add private return requests, merchant inspection, and idempotent stock restoration independent of refunds.
+- Add guarded fulfillment history, carrier tracking, and independent review of payment and refund exceptions.
+- Add authenticated operational maintenance and heartbeat, strengthen database upgrade checks, and serve the isolated commercial demo in production mode.
