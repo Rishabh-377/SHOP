@@ -163,11 +163,11 @@ test("shows held stock as unavailable publicly and permits a staff stock adjustm
 
 test("catalog search filters the storefront and the public search endpoint", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("textbox", { name: "Search products" }).fill("archive");
+  await page.getByRole("textbox", { name: "Search products" }).fill("reserved");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByRole("link", { name: "View details for Fixture Archive Item" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View details for Fixture Reserved Item" })).toBeVisible();
   await expect(page.getByRole("link", { name: "View details for Fixture Cart Item" })).toHaveCount(0);
-  const response = await page.request.get("/api/products?search=archive");
+  const response = await page.request.get("/api/products?search=reserved");
   expect(response.ok()).toBe(true);
-  expect(await response.json()).toMatchObject([{ slug: "fixture-archive" }]);
+  expect(await response.json()).toMatchObject([{ slug: "fixture-reserved" }]);
 });
