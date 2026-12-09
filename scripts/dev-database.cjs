@@ -80,6 +80,32 @@ function applyIdentityMigration(db) {
   }
 }
 
+const commerceMigrations = [
+  ["refunds_sqlite.sql", ["refunds", "refund_exceptions", "refunds_provider_refund_id_key",
+    "refunds_request_key_key", "refunds_order_id_status_idx", "refunds_source_status_retry_after_idx"]],
+];
+
+function commerceState(db, names) {
+  const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?");
+  const parts = names.map(name => Boolean(exists.get(name)));
+  if (parts.some(Boolean) && !parts.every(Boolean)) throw new Error("Partial commerce migration. Review the verified backup before startup.");
+  return parts.every(Boolean);
+}
+
+function applyCommerceMigrations(db) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const [file, names] of commerceMigrations) {
+      if (!commerceState(db, names)) db.exec(readFileSync(join(root, "prisma", file), "utf8"));
+    }
+    integrity(db);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 async function main() {
   const action = process.argv[2];
   if (!["check", "upgrade"].includes(action)) throw new Error("Use npm run db:check or npm run db:upgrade.");
@@ -91,12 +117,12 @@ async function main() {
     db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
     const current = milestones(db);
     const identity = identityState(db);
-    if (current.stock && identity.tables && identity.index) {
+    if (current.stock && identity.tables && identity.index && commerceMigrations.every(([, names]) => commerceState(db, names))) {
       integrity(db);
-      console.log("Local SQLite checkout schema and integrity checks passed.");
+      console.log("Local SQLite commerce schema and integrity checks passed.");
       return;
     }
-    if (action === "check") throw new Error("Local SQLite is missing checkout or identity migrations. Stop the dev server and run npm run db:upgrade.");
+    if (action === "check") throw new Error("Local SQLite is missing checkout, identity or commerce migrations. Stop the dev server and run npm run db:upgrade.");
     const directory = mkdtempSync(join(tmpdir(), "shop-db-backup-"));
     chmodSync(directory, 0o700);
     const file = join(directory, "dev.db");
@@ -108,13 +134,14 @@ async function main() {
 
     if (!current.stock) applyCheckoutMigrations(db);
     applyIdentityMigration(db);
-    console.log("Local SQLite checkout migrations applied.");
+    applyCommerceMigrations(db);
+    console.log("Local SQLite migrations applied.");
   } finally {
     db.close();
   }
 }
 
-module.exports = { applyCheckoutMigrations, milestones, applyIdentityMigration };
+module.exports = { applyCheckoutMigrations, milestones, applyIdentityMigration, applyCommerceMigrations };
 
 if (require.main === module) main().catch((error) => {
   console.error(error.message);

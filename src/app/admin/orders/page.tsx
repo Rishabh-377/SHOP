@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { runReservationCleanup, recoverExpiredReservation } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -202,6 +203,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                           <CreditCard className="w-3 h-3" />
                           <span>{order.paymentStatus}</span>
                         </span>
+                        <Link className="mt-2 block underline" href={`/admin/refunds?order=${encodeURIComponent(order.id)}`}>Refunds</Link>
                       </td>
 
                       {/* Fulfillment Status & Action */}

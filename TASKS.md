@@ -324,3 +324,14 @@ Commercial demo startup, a synthetic retail catalog, six customer identities, an
 | Production mail and ingress | IMPLEMENTED BUT UNVERIFIED | Requires a synthetic test on the configured HTTPS mail adapter and trusted ingress. Review mail delivery failure and retry operationally. |
 | Saved shipping address in live Stripe sandbox | BLOCKED | Use replacement sandbox credentials before verifying a real payment with the address selector. |
 | Legacy guest claims and billing defaults | NOT IMPLEMENTED | Require independent evidence and an audited staff procedure for legacy claims. The current model supports shipping defaults. |
+
+## Phase 6 commerce operations
+
+Working branch: `feature/phase6-commerce-operations` from verified Phase 5F `b33f23e23646916d697f2ea558fa71c2d6e8ff40`.
+
+- [x] 6A: refund ledger, guarded approval, provider reconciliation and financial summaries. Five isolated SQLite scenarios and all 45 PostgreSQL integration tests passed. Stripe approval is sandbox-only and disabled by default.
+- [ ] 6B: item-level returns and independent inventory disposition.
+- [ ] 6C: shipment history, merchant queues, and reconciliation case review.
+- [ ] 6D: bounded operational recovery, actual resource measurements, browser and database verification, and GitHub checkpoint.
+- Existing Stripe handler verifies signed events and only processes PaymentIntent lifecycle events. Orders hold immutable totals and paid stock capture. The previous schema has no refund, return, or shipment history.
+- Production remains on hold. No rotated Stripe credential evidence was supplied for this phase.

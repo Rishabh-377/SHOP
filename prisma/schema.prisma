@@ -10,6 +10,8 @@ datasource db {
 }
 
 model User {
+  requestedRefunds Refund[] @relation("RefundRequester")
+  approvedRefunds  Refund[] @relation("RefundApprover")
   id           String      @id @default(cuid())
   email        String      @unique
   name         String?
@@ -112,6 +114,8 @@ model Coupon {
 }
 
 model Order {
+  refunds Refund[]
+  refundExceptions RefundException[]
   id                String      @id @default(cuid())
   orderNumber       String      @unique @default(cuid()) @map("order_number")
   userId            String?     @map("user_id")
@@ -306,4 +310,52 @@ model GuestRecoveryToken {
 
   @@index([expiresAt])
   @@map("guest_recovery_tokens")
+}
+
+model Refund {
+  id               String    @id @default(cuid())
+  orderId          String    @map("order_id")
+  paymentIntentId  String?   @map("payment_intent_id")
+  chargeId         String?   @map("charge_id")
+  providerRefundId String?   @unique @map("provider_refund_id")
+  requestKey       String    @unique @map("request_key")
+  amount           Int
+  currency         String
+  reason           String
+  status           String    @default("REQUESTED")
+  source           String
+  requestedBy      String?   @map("requested_by")
+  approvedBy       String?   @map("approved_by")
+  approvedAt       DateTime? @map("approved_at")
+  firstAttemptAt   DateTime? @map("first_attempt_at")
+  retryAfter       DateTime? @map("retry_after")
+  confirmedAt      DateTime? @map("confirmed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  requester User? @relation("RefundRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+  approver User? @relation("RefundApprover", fields: [approvedBy], references: [id], onDelete: Restrict)
+
+  @@index([orderId, status])
+  @@index([source, status, retryAfter])
+  @@map("refunds")
+}
+
+model RefundException {
+  key              String   @id
+  providerRefundId String   @map("provider_refund_id")
+  paymentIntentId  String?  @map("payment_intent_id")
+  orderId          String?  @map("order_id")
+  eventId          String   @map("event_id")
+  reason           String
+  amount           Int
+  currency         String
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([createdAt])
+  @@map("refund_exceptions")
 }

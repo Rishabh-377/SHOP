@@ -97,6 +97,7 @@ async function start(fixture) {
   const settings = {
     ...gateway, NODE_ENV: "production", SHOP_ENV: "local-staging", NEXT_PUBLIC_SHOP_ENV: "local-staging",
     SHOP_STAGING_FIXTURE: fixture ? "1" : "0",
+    SHOP_ENABLE_STRIPE_TEST_REFUNDS: !fixture && config.SHOP_ENABLE_STRIPE_TEST_REFUNDS === "1" ? "1" : "0",
     DATABASE_URL: `postgresql://${role}:${password}@127.0.0.1:${postgresPort}/${database}`,
     NEXT_PUBLIC_APP_URL: origin, AUTH_SECRET: randomSecret(), STOCK_CLEANUP_TOKEN: randomSecret(),
     STOCK_RESERVATION_MINUTES: "15", LOG_LEVEL: "info",

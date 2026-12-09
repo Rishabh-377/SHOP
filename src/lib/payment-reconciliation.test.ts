@@ -530,7 +530,7 @@ it("attaches an expired unlinked attempt only after the provider confirms its id
   } finally { retrieve.mockRestore(); }
 });
 
-it("acknowledges a signed refund event without changing payment or restocking", async () => {
+it("reconciles a signed refund event without changing payment totals or restocking", async () => {
   const name = "refund_observation";
   await seed(name);
   await processPaymentEvent(event(name));
@@ -540,13 +540,27 @@ it("acknowledges a signed refund event without changing payment or restocking", 
   });
   const { env } = await import("./env");
   const signature = stripe.webhooks.generateTestHeaderString({ payload: body, secret: env.STRIPE_WEBHOOK_SECRET });
-  const response = await POST(new Request("https://shop.example.test/webhook", {
-    method: "POST", headers: { "stripe-signature": signature }, body,
-  }));
-  expect(response.status).toBe(200);
-  expect(await fixture.db.order.findUniqueOrThrow({ where: { paymentIntentId: `pi_${name}` } }))
-    .toMatchObject({ paymentStatus: "PAID" });
-  await stock(name, 2, 0);
+  const { stripe: provider } = await import("./stripe");
+  const refund = vi.spyOn(provider.refunds, "retrieve").mockResolvedValue({
+    id: "re_fixture", payment_intent: `pi_${name}`, charge: "ch_fixture", status: "succeeded", amount: 1200, currency: "usd",
+  } as never);
+  const captured = vi.spyOn(provider.paymentIntents, "retrieve").mockResolvedValue({
+    ...event(name).data.object,
+    latest_charge: { id: "ch_fixture", payment_intent: `pi_${name}`, paid: true, captured: true,
+      amount_captured: 1200, currency: "usd", livemode: false },
+    livemode: false,
+  } as never);
+  try {
+    const response = await POST(new Request("https://shop.example.test/webhook", {
+      method: "POST", headers: { "stripe-signature": signature }, body,
+    }));
+    expect(response.status).toBe(200);
+    expect(await fixture.db.refund.findUniqueOrThrow({ where: { providerRefundId: "re_fixture" } }))
+      .toMatchObject({ status: "SUCCEEDED", amount: 1200 });
+    expect(await fixture.db.order.findUniqueOrThrow({ where: { paymentIntentId: `pi_${name}` } }))
+      .toMatchObject({ paymentStatus: "PAID", totalAmount: 1200 });
+    await stock(name, 2, 0);
+  } finally { refund.mockRestore(); captured.mockRestore(); }
 });
 
 it("captures multiple customer checkouts for the exact remaining quantities", async () => {

@@ -1,0 +1,155 @@
+import type { Prisma, Refund } from "@prisma/client";
+import type Stripe from "stripe";
+import { logger } from "./logger";
+import { prisma } from "./prisma";
+import { stockTransaction } from "./stock-transaction";
+
+export const committedRefunds = ["REQUESTED", "PENDING", "SUCCEEDED"];
+export const refundReasons = ["CUSTOMER_REQUEST", "DUPLICATE", "ORDER_ADJUSTMENT", "RETURN"] as const;
+type RefundReason = typeof refundReasons[number];
+
+export function syntheticCommerce() {
+  return process.env.SHOP_ENV === "commercial-demo" && process.env.SHOP_DISABLE_PAYMENTS === "1" &&
+    !process.env.VERCEL_ENV && process.env.NEXT_PUBLIC_APP_URL === "http://127.0.0.1:3100" &&
+    process.env.DATABASE_URL === "file:./commercial-demo.db";
+}
+
+export async function lockOrder(tx: Prisma.TransactionClient, id: string) {
+  // Serialize commerce operations without touching the order's financial snapshot or timestamps.
+  return (await tx.$executeRaw`UPDATE orders SET id = id WHERE id = ${id}`) === 1;
+}
+
+export async function paymentEvidence(tx: Prisma.TransactionClient, order: {
+  orderNumber: string | null; paymentIntentId: string | null; paymentStatus: string; totalAmount: number;
+}) {
+  if (order.paymentStatus !== "PAID" || order.totalAmount <= 0) return null;
+  if (syntheticCommerce()) return order.orderNumber?.startsWith("DEMO-") ? { currency: "usd", synthetic: true } : null;
+  if (process.env.SHOP_DISABLE_PAYMENTS === "1" || !order.paymentIntentId) return null;
+  const evidence = await tx.checkoutAttempt.findUnique({ where: { paymentIntentId: order.paymentIntentId } });
+  if (!evidence || evidence.status !== "PAID" || evidence.totalAmount !== order.totalAmount) return null;
+  if (await tx.paymentReconciliation.findUnique({ where: { paymentIntentId: order.paymentIntentId } })) return null;
+  return { currency: evidence.currency, synthetic: false };
+}
+
+export async function committedAmount(tx: Prisma.TransactionClient, orderId: string) {
+  const result = await tx.refund.aggregate({
+    where: { orderId, status: { in: committedRefunds } }, _sum: { amount: true },
+  });
+  return result._sum.amount ?? 0;
+}
+
+export async function requestRefund(input: { orderId: string; actor: string; amount: number; reason: RefundReason; key: string }) {
+  if (!Number.isSafeInteger(input.amount) || input.amount < 1 || input.amount > 2147483647 ||
+      !refundReasons.includes(input.reason) || !/^[a-f0-9-]{36}$/.test(input.key)) return null;
+  return stockTransaction(async (tx) => {
+    if (!await tx.user.findFirst({ where: { id: input.actor, role: "ADMIN" }, select: { id: true } }) ||
+        !await lockOrder(tx, input.orderId)) return null;
+    const prior = await tx.refund.findUnique({ where: { requestKey: input.key } });
+    if (prior) return prior.orderId === input.orderId && prior.requestedBy === input.actor &&
+      prior.amount === input.amount && prior.reason === input.reason ? prior : null;
+    const order = await tx.order.findUniqueOrThrow({ where: { id: input.orderId } });
+    const evidence = await paymentEvidence(tx, order);
+    if (!evidence || await tx.refundException.findFirst({ where: { orderId: order.id }, select: { key: true } }) ||
+        await committedAmount(tx, order.id) + input.amount > order.totalAmount) return null;
+    const refund = await tx.refund.create({ data: { orderId: order.id, paymentIntentId: order.paymentIntentId,
+      requestKey: input.key, amount: input.amount, currency: evidence.currency, reason: input.reason,
+      requestedBy: input.actor, source: evidence.synthetic ? "DEMO" : "SHOP" } });
+    await tx.auditLog.create({ data: { userId: input.actor, action: "REFUND_REQUESTED", targetId: refund.id } });
+    return refund;
+  }, true);
+}
+
+export async function approveRefund(id: string, actor: string) {
+  return stockTransaction(async (tx) => {
+    if (!await tx.user.findFirst({ where: { id: actor, role: "ADMIN" }, select: { id: true } })) return null;
+    const refund = await tx.refund.findUnique({ where: { id }, include: { order: true } });
+    if (!refund || refund.status !== "REQUESTED" || !await lockOrder(tx, refund.orderId)) return null;
+    const demo = refund.source === "DEMO" && syntheticCommerce();
+    if (!demo && (refund.source !== "SHOP" || refund.requestedBy === actor || syntheticCommerce())) return null;
+    if (!await paymentEvidence(tx, refund.order) ||
+        await tx.refundException.findFirst({ where: { orderId: refund.orderId }, select: { key: true } })) return null;
+    const now = new Date();
+    const result = await tx.refund.updateMany({ where: { id, status: "REQUESTED" }, data: {
+      approvedBy: actor, approvedAt: now, status: demo ? "SUCCEEDED" : "PENDING", confirmedAt: demo ? now : null,
+    } });
+    if (result.count !== 1) return null;
+    await tx.auditLog.create({ data: { userId: actor, action: demo ? "DEMO_REFUND_CONFIRMED" : "REFUND_APPROVED", targetId: id } });
+    return tx.refund.findUniqueOrThrow({ where: { id } });
+  });
+}
+
+const stripeId = (value: { id: string } | string | null | undefined) => typeof value === "string" ? value : value?.id;
+export function verifiedCharge(intent: Stripe.PaymentIntent) {
+  const charge = intent.latest_charge;
+  return intent.status === "succeeded" && intent.amount_received === intent.amount && intent.amount > 0 &&
+    charge && typeof charge !== "string" && charge.paid && charge.captured && charge.amount_captured === intent.amount_received &&
+    charge.currency === intent.currency && stripeId(charge.payment_intent) === intent.id && charge.livemode === intent.livemode ? charge : null;
+}
+
+export async function reconcileRefund(refund: Stripe.Refund, intent: Stripe.PaymentIntent | null, eventId: string) {
+  const reference = stripeId(refund.payment_intent) ?? intent?.id ?? null;
+  const charge = intent ? verifiedCharge(intent) : null;
+  const status = refund.status === "succeeded" ? "SUCCEEDED" :
+    refund.status === "failed" || refund.status === "canceled" ? "FAILED" :
+    refund.status === "pending" || refund.status === "requires_action" ? "PENDING" : null;
+  const issue = await stockTransaction(async (tx) => {
+    const order = reference ? await tx.order.findUnique({ where: { paymentIntentId: reference } }) : null;
+    if (order) await lockOrder(tx, order.id);
+    async function exception(reason: string) {
+      const key = `${refund.id}:${reason}`;
+      await tx.refundException.upsert({ where: { key }, update: {}, create: { key, providerRefundId: refund.id,
+        paymentIntentId: reference, orderId: order?.id, eventId, reason, amount: refund.amount, currency: refund.currency } });
+      return reason;
+    }
+    if (!order) return exception("UNKNOWN_REFUND_PAYMENT");
+    const evidence = await paymentEvidence(tx, order);
+    if (!intent || intent.id !== reference || !charge || stripeId(refund.charge) !== charge.id ||
+        !evidence || evidence.synthetic || intent.amount_received !== order.totalAmount ||
+        intent.currency !== evidence.currency || refund.currency !== intent.currency || !status ||
+        !Number.isSafeInteger(refund.amount) || refund.amount < 1 || refund.amount > order.totalAmount) {
+      return exception("REFUND_EVIDENCE_MISMATCH");
+    }
+    const byProvider = await tx.refund.findUnique({ where: { providerRefundId: refund.id } });
+    const localId = refund.metadata?.shopRefundId;
+    const local = localId ? await tx.refund.findUnique({ where: { id: localId } }) : null;
+    const previous = byProvider ?? local;
+    if ((localId && (!local || local.source !== "SHOP" || !local.approvedAt || (byProvider && byProvider.id !== local.id))) ||
+        (previous && (previous.orderId !== order.id || previous.amount !== refund.amount ||
+          previous.currency !== refund.currency || (previous.providerRefundId && previous.providerRefundId !== refund.id)))) {
+      return exception("REFUND_ASSOCIATION_MISMATCH");
+    }
+    if (previous?.status === "SUCCEEDED" || previous?.status === "FAILED") {
+      return status === "PENDING" || status === previous.status ? undefined : exception("REFUND_STATUS_CONFLICT");
+    }
+    const committed = await committedAmount(tx, order.id) - (previous?.amount ?? 0);
+    if (status !== "FAILED" && committed + refund.amount > order.totalAmount) {
+      return exception("REFUND_EXCEEDS_LOCAL_BALANCE");
+    }
+    const data = { providerRefundId: refund.id, chargeId: charge.id, status, confirmedAt: status === "PENDING" ? null : new Date() };
+    if (previous) await tx.refund.update({ where: { id: previous.id }, data });
+    else await tx.refund.create({ data: { ...data, orderId: order.id, paymentIntentId: reference, requestKey: `stripe:${refund.id}`,
+      amount: refund.amount, currency: refund.currency, reason: "EXTERNAL", source: "STRIPE" } });
+    return status === "FAILED" ? "REFUND_FAILED" : undefined;
+  }, true);
+  if (issue) logger.warn("refund_attention_required", { reason: issue });
+}
+
+export async function claimRefundExecution(id: string, now: Date) {
+  return stockTransaction(async (tx) => {
+    const refund = await tx.refund.findUnique({ where: { id } });
+    if (!refund || refund.source !== "SHOP" || refund.status !== "PENDING" ||
+        !refund.approvedBy || !refund.paymentIntentId || !await lockOrder(tx, refund.orderId)) return null;
+    if (await tx.refundException.findFirst({ where: { orderId: refund.orderId }, select: { key: true } })) return null;
+    const result = await tx.refund.updateMany({ where: { id, status: "PENDING", OR: [{ retryAfter: null }, { retryAfter: { lte: now } }] },
+      data: { firstAttemptAt: refund.firstAttemptAt ?? now, retryAfter: new Date(now.getTime() + 120_000) } });
+    return result.count === 1 ? tx.refund.findUnique({ where: { id } }) : null;
+  });
+}
+
+export async function markRefundException(refund: Refund, reason: string) {
+  const key = `${refund.id}:${reason}`;
+  await prisma.refundException.upsert({ where: { key }, update: {}, create: { key, providerRefundId: refund.providerRefundId ?? "unconfirmed",
+    paymentIntentId: refund.paymentIntentId, orderId: refund.orderId, eventId: "operator-recovery",
+    reason, amount: refund.amount, currency: refund.currency } });
+  logger.warn("refund_attention_required", { reason });
+}

@@ -3,6 +3,7 @@ import { ArrowUpRight, Boxes, CircleDollarSign, PackageCheck, ShoppingBag, Users
 import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { storeBrand } from "@/lib/store-brand";
+import { financialSummary } from "@/lib/financial-summary";
 import { formatPrice } from "@/lib/utils";
 import { CreateProductModal } from "@/components/admin/CreateProductModal";
 
@@ -11,10 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminDashboardPage() {
   await requireAdminPage("/admin");
   const [paid, orders, products, customers, pending, low, empty, recent, activity] = await Promise.all([
-    prisma.order.aggregate({ _sum: { totalAmount: true }, where: { paymentStatus: "PAID",
-      fulfillmentStatus: { not: "CANCELLED" }, ...(storeBrand.demo ? { orderNumber: { startsWith: "DEMO-" } } : {
-        paymentIntentId: { startsWith: "pi_" },
-      }) } }),
+    financialSummary(),
     prisma.order.count(), prisma.product.count(), prisma.user.count({ where: { role: "CUSTOMER" } }),
     prisma.order.count({ where: { paymentStatus: "PAID", fulfillmentStatus: { in: ["UNFULFILLED", "PROCESSING"] } } }),
     prisma.product.count({ where: { isActive: true, inventoryCount: { gt: 0, lte: 5 } } }),
@@ -23,8 +21,10 @@ export default async function AdminDashboardPage() {
       select: { orderNumber: true, totalAmount: true, paymentStatus: true, fulfillmentStatus: true } }),
     prisma.auditLog.findMany({ take: 5, orderBy: { createdAt: "desc" }, select: { id: true, action: true, createdAt: true } }),
   ]);
+  const usdCaptured = paid.totals.find(entry => entry.currency === "usd")?.gross ?? 0n;
+  const capturedDisplay = `$${(usdCaptured / 100n).toLocaleString("en-US")}.${(usdCaptured % 100n).toString().padStart(2, "0")}`;
   const metrics = [
-    [storeBrand.demo ? "Sample paid order value" : "Recorded paid order value", formatPrice(paid._sum.totalAmount ?? 0), CircleDollarSign],
+    [storeBrand.demo ? "Sample paid order value" : "Verified captured sales (USD)", capturedDisplay, CircleDollarSign],
     ["Orders", orders, ShoppingBag], ["Products", products, Boxes], ["Customers", customers, Users],
   ] as const;
 

@@ -16,7 +16,7 @@ const directory = mkdtempSync(join(tmpdir(), "shop-stock-postgres-"));
 const schema = join(directory, "schema.prisma");
 const client = join(directory, "client");
 const migrationDirectory = join(directory, "migrations");
-const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity"];
+const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds"];
 
 function run(args, input) {
   const result = spawnSync(process.execPath, args, {
@@ -50,7 +50,7 @@ try {
   for (const migration of deferred) cpSync(join("prisma/migrations", migration), join(migrationDirectory, migration), { recursive: true });
   run([prisma, "migrate", "deploy", "--schema", schema]);
   run([prisma, "generate", "--schema", schema]);
-  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts"]);
+  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts", "src/lib/commerce.integration.test.ts"]);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

@@ -5,7 +5,7 @@ const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
 const { credentialsPath, readCredentials, writeCredentials, password } = require("./local-demo-secrets.cjs");
 const { DatabaseSync } = require("node:sqlite");
-const { applyIdentityMigration } = require("./dev-database.cjs");
+const { applyIdentityMigration, applyCommerceMigrations } = require("./dev-database.cjs");
 const catalog = require("./demo-catalog.cjs");
 
 const dbFile = resolve(__dirname, "../prisma/commercial-demo.db");
@@ -31,7 +31,7 @@ async function main() {
   }
   if (!lstatSync(dbFile).isFile()) throw new Error("The demo database must be a regular local file.");
   const database = new DatabaseSync(dbFile);
-  try { applyIdentityMigration(database); } finally { database.close(); }
+  try { applyIdentityMigration(database); applyCommerceMigrations(database); } finally { database.close(); }
   const path = credentialsPath("commercial-demo.json");
   const saved = existsSync(path) ? readCredentials(path) : Object.fromEntries(identity.map(([key]) =>
     [key, { email: `shop-demo-${key}@example.test`, password: password() }]));
