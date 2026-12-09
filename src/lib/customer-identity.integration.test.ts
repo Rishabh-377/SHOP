@@ -17,6 +17,7 @@ import { updateAccountWishlist } from "@/app/actions/wishlist";
 const fixture = vi.hoisted(() => ({
   db: null as unknown as PrismaClient, email: vi.fn(), user: null as null | { userId: string; version: number },
   hasGuest: vi.fn(), grantGuest: vi.fn(),
+  deferred: [] as Array<() => Promise<void>>,
 }));
 vi.mock("./prisma", () => ({ get prisma() { return fixture.db; } }));
 vi.mock("./identity-mail", () => ({
@@ -26,6 +27,7 @@ vi.mock("./identity-mail", () => ({
 vi.mock("./auth", () => ({ getCurrentCustomer: async () => fixture.user }));
 vi.mock("./order-access", () => ({ hasGuestAccess: fixture.hasGuest, grantGuestOrderAccess: fixture.grantGuest }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/server", () => ({ after: (callback: () => Promise<void>) => fixture.deferred.push(callback) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`redirect:${path}`); } }));
 const directory = mkdtempSync(join(tmpdir(), "shop-identity-test-"));
@@ -75,12 +77,15 @@ async function challenge(user: { id: string; email: string }, purpose: string, e
 }
 
 it("normalizes email and keeps admin identities outside customer recovery", async () => {
+  fixture.email.mockClear();
   const admin = await createUser("ADMIN");
   expect(customerEmail.parse(`  ${admin.email.toUpperCase()}  `)).toBe(admin.email);
   expect(await findCustomerByEmail(admin.email)).toBeNull();
   const publicAdmin = await requestPasswordReset(null, form({ email: admin.email }));
   const nonexistent = await requestPasswordReset(null, form({ email: "missing-identity@example.test" }));
   expect(publicAdmin).toEqual(nonexistent);
+  await Promise.all(fixture.deferred.splice(0).map(callback => callback()));
+  expect(fixture.email).not.toHaveBeenCalled();
 });
 
 it("hashes verification codes and throttles resend without marking the mailbox verified", async () => {
@@ -95,7 +100,10 @@ it("hashes verification codes and throttles resend without marking the mailbox v
   expect(record?.digest).not.toBe(token);
   expect(await fixture.db.user.findUnique({ where: { id: user.id } })).toMatchObject({ emailVerifiedAt: null });
   expect(await redeemCustomerToken(token, "reset", replacementPassword)).toBe(false);
-  expect(await redeemCustomerToken(token, "verification")).toBe(true);
+  const verification = await Promise.allSettled([
+    redeemCustomerToken(token, "verification"), redeemCustomerToken(token, "verification"),
+  ]);
+  expect(verification.filter(result => result.status === "fulfilled" && result.value)).toHaveLength(1);
   expect(await redeemCustomerToken(token, "verification")).toBe(false);
 });
 
@@ -113,6 +121,8 @@ it("registers a normalized email once and keeps the duplicate response neutral",
     registerCustomer(null, form({ ...params, email: email.toUpperCase() })),
   ]);
   expect(results[0]).toEqual(results[1]);
+  expect(fixture.deferred).toHaveLength(1);
+  await Promise.all(fixture.deferred.splice(0).map(callback => callback()));
   expect(await fixture.db.user.count({ where: { email } })).toBe(1);
   expect(await fixture.db.user.findUnique({ where: { email } })).toMatchObject({ emailVerifiedAt: null });
 });
@@ -209,12 +219,15 @@ it("keeps a single default shipping address under overlapping updates", async ()
   const shipping = { name: "Fixture Customer", street: "123 Fixture Street", city: "Fixture City", state: "CA", postalCode: "90210" };
   const first = await fixture.db.address.create({ data: { ...shipping, userId: user.id } });
   const secondAddress = await fixture.db.address.create({ data: { ...shipping, userId: user.id } });
+  const order = await fixture.db.order.create({ data: { userId: user.id, customerEmail: user.email, totalAmount: 900,
+    shippingAddress: shipping.street, shippingCity: shipping.city, shippingState: shipping.state, shippingPostal: shipping.postalCode } });
   fixture.user = { userId: user.id, version: user.updatedAt.getTime() };
   try {
     const changes = await Promise.all([first, secondAddress].map(({ id }) =>
-      addCustomerAddress(null, form({ ...shipping, addressId: id, isDefault: "true" }))));
+      addCustomerAddress(null, form({ ...shipping, street: "456 Fixture Street", addressId: id, isDefault: "true" }))));
     expect(changes.some(result => result.success)).toBe(true);
     expect(await second.address.count({ where: { userId: user.id, isDefault: true } })).toBe(1);
+    expect(await second.order.findUnique({ where: { id: order.id } })).toMatchObject({ shippingAddress: shipping.street });
   } finally { fixture.user = null; }
 });
 

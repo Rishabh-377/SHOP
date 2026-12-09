@@ -15,6 +15,7 @@ import {
 import { headers } from "next/headers";
 import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
 import { logAuditEvent } from "@/lib/audit";
+import { after } from "next/server";
 import { customerEmail, customerPassword, findCustomerByEmail, issueCustomerToken } from "@/lib/customer-identity";
 import { logger } from "@/lib/logger";
 import { stockTransaction } from "@/lib/stock-transaction";
@@ -69,7 +70,13 @@ export async function registerCustomer(prevState: any, formData: FormData) {
   try {
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.user.create({ data: { name, email, phone, passwordHash, role: "CUSTOMER" } });
-    await issueCustomerToken(user.id, "VERIFY");
+    after(async () => {
+      try {
+        await issueCustomerToken(user.id, "VERIFY");
+      } catch {
+        logger.warn("customer_verification_request_failed");
+      }
+    });
   } catch {
     // An existing mailbox and a delivery failure have the same public response.
   }

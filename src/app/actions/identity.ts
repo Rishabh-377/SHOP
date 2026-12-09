@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { getCurrentCustomer, setCustomerSessionCookie, signUserToken } from "@/lib/auth";
@@ -21,12 +22,14 @@ async function requestMail(form: FormData, purpose: "VERIFY" | "RESET"): Promise
   const origin = trustedClient(await headers());
   if (!await takeLimit(`${purpose}-origin`, origin, 30, 300) ||
       !await takeLimit(`${purpose}-account`, email.data, 3, 900)) return neutral;
-  try {
-    const customer = await findCustomerByEmail(email.data);
-    if (customer) await issueCustomerToken(customer.id, purpose);
-  } catch {
-    // Keep duplicate, unavailable and ineligible requests indistinguishable.
-  }
+  after(async () => {
+    try {
+      const customer = await findCustomerByEmail(email.data);
+      if (customer) await issueCustomerToken(customer.id, purpose);
+    } catch {
+      // Keep duplicate, unavailable and ineligible requests indistinguishable.
+    }
+  });
   return neutral;
 }
 

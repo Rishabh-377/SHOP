@@ -308,5 +308,8 @@ Commercial demo startup, a synthetic retail catalog, six customer identities, an
 - [x] Implement customer verification, recovery, profile and security settings, shared throttling, saved address editing, account wishlist and scoped guest recovery.
 - [x] Stop both local launchers, verify owner-only pre-migration SQLite backups, and apply the additive development migration.
 - [x] Verify PostgreSQL migration and concurrent limits with independent database connections.
-- [ ] Finish Chrome and database preservation checks, run final regressions from the locked dependencies, and verify the pushed checkpoint and hosted CI.
+- [x] Verified no changes to pre-existing values across 13 tables in each upgraded local SQLite database before QA writes. Both backups and upgraded databases passed integrity and foreign-key checks.
+- [x] Ran locked Node 24 verification. `npm run security:lockfile`, `npm ci --ignore-scripts`, Prisma generation and validation, lint, TypeScript, 121 Vitest tests, eight Chrome regressions, 40 PostgreSQL tests, and both npm audit scopes passed. The production-mode SQLite build and disposable PostgreSQL staging build passed. Existing Next.js, Sentry, Vite and Prisma toolchain deprecations remain.
+- [x] Verified actual development registration, private mail capture, verification, mobile profile, shipping address editing, cross-browser wishlist and reset revocation in Chrome. Verified demo order history and customer isolation, and scoped guest transfer and replay denial in disposable PostgreSQL staging.
+- [ ] Record hosted CI for the final implementation checkpoint.
 - [ ] Verify hosted mail delivery, ingress configuration and real Stripe tests before release. Continue with a validated evidence model before enabling historical guest claims.

@@ -7,7 +7,7 @@ interface TelemetryEvent {
   breadcrumbs?: Breadcrumb[];
 }
 
-const privatePath = /^\/(?:checkout|account|orders|wishlist|verify-email|reset-password|forgot-password|api\/(?:checkout|webhooks\/stripe|internal\/reservations)|admin\/orders)(?:\/|$)/;
+const privatePath = /^\/(?:checkout|account|orders|wishlist|login|register|verify-email|reset-password|forgot-password|api\/(?:checkout|webhooks\/stripe|internal\/reservations)|admin\/(?:orders|login))(?:\/|$)/;
 
 export function isPrivateTelemetryUrl(value: unknown): boolean {
   if (typeof value !== "string") return false;

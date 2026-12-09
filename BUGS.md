@@ -99,3 +99,10 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 | DEMO-04 | P1 | Account address link had no route | Added an authorized page and owner-scoped controls. Default-address writes now run in one transaction. |
 | DEMO-05 | P1 | Admin coupon view implied editing but had no controls | Added validated admin actions and forms, preserving current usage and rejecting limits below existing reservations. |
 | DEMO-06 | P2 | Mismatched images and unverified shipping, review, and support claims | Serve a labeled neutral fallback for known mismatches. Product rating uses stored reviews. Removed unsupported claims and fake support submission. |
+
+## Phase 5F identity and recovery
+
+- Resolved the browser-only wishlist mismatch. Signed-in customers now read and write their own database-backed list and see the active-item count in their account.
+- Resolved process-local rate-limit counters at authentication, recovery, checkout and coupon boundaries. Independent PostgreSQL connections share the same counters. Hosted ingress verification remains open.
+- Native customer sign-out in Chrome requires an origin-preserving referrer policy for the Next.js form submission. Private pages retain origin-only referrers and no-store responses. Identity link codes stay in the URL fragment until captured by the form.
+- Historical guest orders without independent proof cannot be claimed. The current recovery form transfers scoped guest access from a browser already authorized for the order.

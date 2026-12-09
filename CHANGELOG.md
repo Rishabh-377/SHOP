@@ -58,3 +58,10 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Add isolated local demo startup, generated synthetic identities, catalog and order fixtures, and truthful payment-unavailable behavior.
 - Repair legacy development SQLite checkout schema and add a startup check and verified backup upgrade command.
 - Refresh storefront and merchant dashboard, fix search and unsupported marketing claims, and add protected coupon, category and saved-address workflows.
+
+### Phase 5F customer accounts
+
+- Add mailbox verification, password recovery and change, confirmed email change, security notifications and database-validated session revocation.
+- Share purpose-scoped database rate limits across instances. Use private synthetic local mail capture and trusted HTTPS links for hosted delivery.
+- Add customer profile and address editing, default shipping selection, persistent account wishlist and one-time scoped guest recovery.
+- Apply additive SQLite and PostgreSQL identity migrations and verify the upgraded development and commercial demo data against protected backups.

@@ -41,3 +41,7 @@ The subsequent customer account security phase should add mailbox verification a
 ### Phase 5E.1 handoff
 
 The repaired development site and isolated commercial demo can run without payment credentials. The demo includes private account and merchant workflows with synthetic data, and the admin listing, stock, category and coupon tools are available. Use [the demo guide](DEMO_GUIDE.md) for local startup and presentation. Resume real Stripe verification after confirmed credential rotation, then schedule the account-security and recovery work described above. Production deployment remains on hold.
+
+### Phase 5F handoff
+
+Customer identity and recovery now have purpose-bound challenges, database-backed throttles, session revocation and private synthetic mail verification. Before production, verify the hosted email adapter and trusted ingress configuration with synthetic accounts. Real Stripe verification still requires rotated sandbox credentials. A later phase can add audited staff review for legacy guest orders once an accepted independent proof and retention policy exist. Suggested Phase 6 scope covers refunds and reconciliation, fulfillment operations, alerting and staging recovery rehearsals.
