@@ -367,3 +367,25 @@ it("keeps demo refund approval independent of the requester", async () => {
   expect(await approveRefund(draft!.id, admin)).toBeNull();
   expect(await approveRefund(draft!.id, reviewer)).toMatchObject({ status: "SUCCEEDED", source: "DEMO" });
 });
+
+it("separates captured sales and recorded refunds by period with accurate product and category totals", async () => {
+  const { merchantAnalytics } = await import("./merchant-analytics");
+  const { reportingPeriod } = await import("./reporting-period");
+  const now = new Date("2025-01-15T12:00:00Z");
+  const { order, item, product } = await returnFixture();
+  const category = await fixture.client.category.create({ data: { name: "Fixture category", slug: `report-${randomUUID()}` } });
+  await fixture.client.product.update({ where: { id: product.id }, data: { categoryId: category.id } });
+  await fixture.client.order.update({ where: { id: order.id }, data: { createdAt: now } });
+  await fixture.client.order.create({ data: { createdAt: now, customerEmail: "fixture@example.test", totalAmount: 5000 } });
+  await fixture.client.refund.create({ data: { orderId: order.id, source: "STRIPE", status: "SUCCEEDED", reason: "EXTERNAL",
+    amount: 300, currency: "usd", requestKey: randomUUID(), confirmedAt: now, createdAt: now } });
+  const report = await merchantAnalytics(reportingPeriod({ period: "today" }, now)!);
+  expect(report.metrics).toMatchObject({ orders: 2, paid: 1 });
+  expect(report.totals).toEqual([{ currency: "usd", gross: 1200n, paid: 1, refunded: 300n, net: 900n, average: 1200n }]);
+  expect(report.categories[0]?.name).toBe(category.name);
+  expect(Number(report.categories[0]?.units)).toBe(item.quantity);
+  expect(Number(report.categories[0]?.amount)).toBe(item.priceAtPurchase * item.quantity);
+  const empty = await merchantAnalytics(reportingPeriod({ period: "custom", start: "2025-01-13", end: "2025-01-14" }, now)!);
+  expect(empty.metrics).toMatchObject({ orders: 0, paid: 0 });
+  expect(empty.totals).toEqual([]);
+});

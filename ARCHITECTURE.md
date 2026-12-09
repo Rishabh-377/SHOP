@@ -157,3 +157,9 @@ Staff permissions come from the current database role, active state, password ac
 Owners re-enter their current password to provision, change roles, suspend, enable or revoke other staff accounts. Staff replace temporary passwords before gaining merchant access. The same transaction records the change and advances the session version. A staff member cannot suspend or demote their own account. The service checks owner status and protects the final active owner during concurrent changes. Refund and reconciliation still require distinct participants where provider funds or resolution are involved.
 
 Privileged TOTP enrollment and recovery remain a production release gate. This phase preserves bcrypt password authentication, rate limits, the existing signed cookie boundary and database-backed session revocation.
+
+## Phase 7B merchant reporting
+
+Analytics accepts preset periods or a validated inclusive custom date range of up to 90 days in UTC. Captured sales require both a paid order and a matching paid checkout ledger entry. The isolated commercial demo separately reports only sample orders and refunds. Confirmed refunds use the ledger confirmation date, so a reporting period may include refunds for earlier sales. Currency groups are independent and money is represented in integer minor units. Top products and category value use purchase-line snapshot prices. Category names are current catalog categories, and merchandise value is before discounts, shipping and refunds. Recorded delivery dates are used for delivery volume. Older delivered orders without a recorded date remain visible in order history.
+
+CSV exports require both the export permission and the data permission for each report. Exports are private, audited, limited to 1,000 records, and omit customer emails, addresses, and payment references. Text capable of starting a spreadsheet formula is escaped.

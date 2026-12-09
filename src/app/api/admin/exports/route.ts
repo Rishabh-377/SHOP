@@ -1,0 +1,70 @@
+import type { Prisma } from "@prisma/client";
+import { getCurrentAdmin } from "@/lib/auth";
+import { encodeCsv } from "@/lib/csv";
+import { merchantAnalytics, reportOrderScope } from "@/lib/merchant-analytics";
+import { prisma } from "@/lib/prisma";
+import { reportingPeriod } from "@/lib/reporting-period";
+import { syntheticCommerce } from "@/lib/refunds";
+import { takeLimit } from "@/lib/shared-rate-limit";
+import type { Permission } from "@/lib/staff-permissions";
+
+const allowed = {
+  orders: "orders.read", products: "products.read", inventory: "inventory.read",
+  sales: "finance.read", refunds: "refunds.read", customers: "customers.read",
+} satisfies Record<string, Permission>;
+const maxRows = 1000;
+const privateHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" };
+
+export async function GET(request: Request) {
+  const query = new URL(request.url).searchParams;
+  const type = Object.keys(allowed).find(key => key === query.get("type")) as keyof typeof allowed | undefined;
+  const staff = await getCurrentAdmin("exports.read");
+  if (!type || !staff?.permissions.includes(allowed[type])) return new Response(null, { status: 404, headers: privateHeaders });
+  if (!await takeLimit("staff-exports", staff.userId, 12, 60)) return new Response(null, { status: 429, headers: privateHeaders });
+  const window = reportingPeriod(Object.fromEntries(query));
+  if (!window) return new Response("Choose a valid date range.", { status: 400, headers: privateHeaders });
+  const scope = syntheticCommerce();
+  const where = { createdAt: { gte: window.from, lt: window.until } };
+  const take = maxRows + 1;
+  const orderBy = [{ createdAt: "desc" }, { id: "desc" }] as const;
+  let report;
+  try {
+    if (type === "sales") {
+      const { totals } = await merchantAnalytics(window);
+      report = [["currency", "gross_minor", "refunds_minor", "net_minor", "paid_orders", "sample"],
+        ...totals.map(row => [row.currency, row.gross, row.refunded, row.net, row.paid, scope])];
+    } else if (type === "orders") {
+      const list = await prisma.order.findMany({ where: { ...where, ...reportOrderScope(scope) }, take, orderBy: [...orderBy],
+        select: { orderNumber: true, paymentStatus: true, fulfillmentStatus: true, totalAmount: true, createdAt: true } });
+      report = [["reference", "payment_status", "fulfillment_status", "amount_minor", "created_at"],
+        ...list.map(row => [row.orderNumber, row.paymentStatus, row.fulfillmentStatus, row.totalAmount, row.createdAt.toISOString()])];
+    } else if (type === "refunds") {
+      const list = await prisma.refund.findMany({ where: { ...where, source: scope ? "DEMO" : { not: "DEMO" } }, take, orderBy: [...orderBy],
+        select: { amount: true, status: true, currency: true, createdAt: true, order: { select: { orderNumber: true } } } });
+      report = [["order", "amount_minor", "currency", "status", "requested_at", "sample"],
+        ...list.map(row => [row.order.orderNumber, row.amount, row.currency, row.status, row.createdAt.toISOString(), scope])];
+    } else if (type === "customers") {
+      const list = await prisma.user.findMany({ where: { ...where, role: "CUSTOMER" }, take, orderBy: [...orderBy],
+        select: { id: true, emailVerifiedAt: true, createdAt: true, _count: { select: { orders: true } } } });
+      report = [["customer_id", "registered_at", "verified", "orders"],
+        ...list.map(row => [row.id, row.createdAt.toISOString(), row.emailVerifiedAt !== null, row._count.orders])];
+    } else {
+      const productWhere: Prisma.ProductWhereInput = query.has("period") ? where : {};
+      const list = await prisma.product.findMany({ where: productWhere, take, orderBy: [...orderBy],
+        select: { title: true, slug: true, sku: true, description: true, priceInCents: true, inventoryCount: true, reservedCount: true,
+          imageUrl: true, isActive: true, category: { select: { slug: true } } } });
+      report = type === "inventory" ? [["slug", "sku", "available", "reserved", "on_hand"],
+        ...list.map(row => [row.slug, row.sku, row.inventoryCount, row.reservedCount, row.inventoryCount + row.reservedCount])] :
+        [["sku", "slug", "title", "description", "price_minor", "available_stock", "category_slug", "image_path", "active"],
+          ...list.map(row => [row.sku, row.slug, row.title, row.description, row.priceInCents, row.inventoryCount,
+            row.category?.slug, row.imageUrl.startsWith("/") && !row.imageUrl.startsWith("//") ? row.imageUrl : "", row.isActive])];
+    }
+    if (report.length > maxRows + 1) return new Response("Refine the date range to at most 1,000 records.", { status: 422, headers: privateHeaders });
+    await prisma.auditLog.create({ data: { userId: staff.userId, action: "BUSINESS_DATA_EXPORTED",
+      details: JSON.stringify({ type, start: window.start, end: window.end, rows: report.length - 1 }) } });
+    return new Response(encodeCsv(report), { headers: { ...privateHeaders, "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="shop-${type}.csv"` } });
+  } catch {
+    return new Response("Export unavailable.", { status: 503, headers: privateHeaders });
+  }
+}

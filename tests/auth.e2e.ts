@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
@@ -342,4 +343,24 @@ test("owner provisions a restricted staff account and revokes its browser", asyn
     await portal.goto("/admin");
     await expect(portal).toHaveURL(/\/admin\/login/);
   } finally { await restricted.close(); }
+});
+
+test("merchant analytics filters the captured ledger and exports date-filtered CSV", async ({ page }) => {
+  await page.goto("/admin/analytics");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/analytics$/);
+  await expect(page.getByRole("heading", { name: "Captured sales and refunds · minor units" })).toBeVisible();
+  await page.getByLabel("Period").selectOption("today");
+  await page.getByRole("button", { name: "Apply range" }).click();
+  await expect(page).toHaveURL(/period=today/);
+  const [response, download] = await Promise.all([
+    page.waitForResponse(r => r.url().includes("/api/admin/exports")),
+    page.waitForEvent("download", { timeout: 8000 }),
+    page.getByRole("link", { name: "Export Sales" }).click(),
+  ]);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(await readFile((await download.path())!, "utf8")).toContain('"gross_minor"');
 });

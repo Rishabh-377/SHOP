@@ -247,3 +247,13 @@ it("limits first-login staff to credential activation", async () => {
   expect(await getCurrentAdmin(undefined, true)).toHaveProperty("mustChangePassword", true);
   await expect(requireAdminPage("/admin/orders", "orders.read")).rejects.toThrow("redirect:/admin/staff/security");
 });
+
+it("denies restricted or customer CSV requests at the route entry point", async () => {
+  const { GET } = await import("@/app/api/admin/exports/route");
+  const url = "http://127.0.0.1/api/admin/exports?type=customers";
+  expect((await GET(new Request(url))).status).toBe(404);
+  await activateAdminSession();
+  mocks.findUser.mockResolvedValue({ ...admin, staffRole: "ANALYST" });
+  expect((await GET(new Request(url))).status).toBe(404);
+  expect((await GET(new Request("http://127.0.0.1/api/admin/exports?type=sales&period=99"))).status).toBe(400);
+});

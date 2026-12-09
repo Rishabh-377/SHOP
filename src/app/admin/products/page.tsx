@@ -12,7 +12,7 @@ import { Package, AlertCircle, CheckCircle2, Archive } from "lucide-react";
 export const dynamic = "force-dynamic";
 
 export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ stock?: string; filter?: string; q?: string }> }) {
-  await requireAdminPage("/admin/products", "products.read");
+  const staff = await requireAdminPage("/admin/products", "products.read");
   const { stock, filter, q } = await searchParams;
   const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
   const products = await prisma.product.findMany({
@@ -41,7 +41,11 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
             Manage live listings, adjust pricing, update inventory, and control archive visibility.
           </p>
         </div>
-        <CreateProductModal />
+        <div className="flex flex-wrap items-center gap-3">
+          {staff.permissions.includes("exports.read") && <a className="underline" href="/api/admin/exports?type=products">Export products</a>}
+          {staff.permissions.includes("exports.read") && staff.permissions.includes("inventory.read") && <a className="underline" href="/api/admin/exports?type=inventory">Export inventory</a>}
+          {staff.permissions.includes("products.write") && <CreateProductModal />}
+        </div>
       </div>
 
       <form className="flex flex-wrap items-end gap-3">
@@ -61,7 +65,11 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
             <p className="text-xs text-slate-500 mt-1 mb-4">
               Add your first product to populate your storefront.
             </p>
-            <CreateProductModal />
+            <div className="flex flex-wrap items-center gap-3">
+          {staff.permissions.includes("exports.read") && <a className="underline" href="/api/admin/exports?type=products">Export products</a>}
+          {staff.permissions.includes("exports.read") && staff.permissions.includes("inventory.read") && <a className="underline" href="/api/admin/exports?type=inventory">Export inventory</a>}
+          {staff.permissions.includes("products.write") && <CreateProductModal />}
+        </div>
           </div>
         ) : (
           <div className="overflow-x-auto">

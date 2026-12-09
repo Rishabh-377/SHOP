@@ -347,7 +347,7 @@ Working branch: `feature/phase6-commerce-operations` from verified Phase 5F `b33
 Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merge into main at `1d28fc802815dd9c56a84b85f8ad74c9f5848a2a`.
 
 - [x] 7A Staff permissions, provisioning and revocation. Privileged MFA remains gated.
-- [ ] 7B Analytics and scoped CSV exports.
+- [x] 7B Analytics and scoped CSV exports. Verified 142 automated tests, 55 PostgreSQL tests and the production Chrome analytics and download scenario.
 - [ ] 7C Catalog import, stock thresholds and inventory ledger.
 - [ ] 7D Customer directory, segments and order support.
 - [ ] 7E Store settings, audit activity, demo and final integration.
@@ -359,5 +359,5 @@ Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merg
 - Added owner-only staff creation, activation, disable/reactivate, role changes and revocation. Temporary passwords require rotation before merchant access. Added separately protected synthetic staff fixtures.
 - Verified 138 locked automated, 11 Chrome, and 54 PostgreSQL tests, including stale or disabled sessions, independent demo and sandbox refund approval, and concurrent owner deactivation. Lint, TypeScript, schema validation, SQLite and PostgreSQL fixture builds and both npm audits passed.
 - Backed up both local SQLite databases in `~/.local/share/shop-demo/backups/phase7a-pre-upgrade-*.db`. Verified that the original columns and rows of all 26 tables per database were identical after additive migration. Integrity and foreign keys passed. The subsequent demo seed created five synthetic staff in a separate protected credential file and preserved the existing owner credentials.
-- Run hosted CI on the 7A branch checkpoint. Next implement 7B date-scoped captured sales, operational metrics and permission-scoped CSV exports.
+- All three [hosted 7A jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48333128739) passed for `233e275`. Continue 7C inventory and product import from the reporting checkpoint.
 - Privileged TOTP and recovery codes remain a production release gate.
