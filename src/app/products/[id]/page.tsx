@@ -9,7 +9,8 @@ import { AddToCartButton } from "@/components/AddToCartButton";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductImageGallery } from "@/components/ProductImageGallery";
 import { ProductReviewsSection } from "@/components/ProductReviewsSection";
-import { ShieldCheck, Truck, RotateCcw, ArrowLeft, Star, Clock } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { catalogImage, catalogPlaceholder } from "@/lib/catalog-images";
 
 interface ProductDetailPageProps {
   params: Promise<{ id: string }>;
@@ -20,6 +21,7 @@ export async function generateMetadata({
 }: ProductDetailPageProps): Promise<Metadata> {
   const { id } = await params;
   const product = await prisma.product.findFirst({
+    omit: { reservedCount: true },
     where: {
       OR: [{ id }, { slug: id }],
       isActive: true,
@@ -44,13 +46,13 @@ export async function generateMetadata({
       description: product.description,
       url: productUrl,
       type: "website",
-      images: [{ url: product.imageUrl, width: 800, height: 800, alt: product.title }],
+      images: [{ url: catalogImage(product.slug, product.imageUrl), width: 800, height: 800, alt: product.title }],
     },
     twitter: {
       card: "summary_large_image",
       title: `${product.title} | SHOP`,
       description: product.description,
-      images: [product.imageUrl],
+      images: [catalogImage(product.slug, product.imageUrl)],
     },
   };
 }
@@ -62,6 +64,7 @@ export default async function ProductDetailPage({
   if (!id) notFound();
 
   const product = await prisma.product.findFirst({
+    omit: { reservedCount: true },
     where: {
       OR: [{ id }, { slug: id }],
       isActive: true,
@@ -78,6 +81,7 @@ export default async function ProductDetailPage({
   if (!product) notFound();
 
   const relatedProducts = await prisma.product.findMany({
+    omit: { reservedCount: true },
     where: {
       id: { not: product.id },
       isActive: true,
@@ -102,7 +106,7 @@ export default async function ProductDetailPage({
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(generateProductJsonLd(product)),
+          __html: JSON.stringify(generateProductJsonLd({ ...product, imageUrl: catalogImage(product.slug, product.imageUrl) })).replace(/</g, "\\u003c"),
         }}
       />
 
@@ -140,8 +144,8 @@ export default async function ProductDetailPage({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-start">
           {/* Left Column: Image Gallery */}
           <ProductImageGallery
-            mainImage={product.imageUrl}
-            galleryUrls={product.galleryUrls}
+            mainImage={catalogImage(product.slug, product.imageUrl)}
+            galleryUrls={catalogImage(product.slug, product.imageUrl) === catalogPlaceholder ? null : product.galleryUrls}
             title={product.title}
           />
 
@@ -167,21 +171,16 @@ export default async function ProductDetailPage({
                 )}
               </div>
 
-              <h1 className="mt-2 text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+              <h1 className="shop-display mt-2 text-3xl sm:text-5xl tracking-tight text-slate-900">
                 {product.title}
               </h1>
 
-              {/* Star Rating Preview */}
-              <div className="mt-2 flex items-center gap-2">
-                <div className="flex text-amber-400">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <span className="text-xs text-slate-500 font-semibold">
-                  5.0 ({product.reviews.length} reviews)
-                </span>
-              </div>
+              {product.reviews.length > 0 && (
+                <p className="mt-2 text-sm text-slate-600">
+                  {(product.reviews.reduce((total, review) => total + review.rating, 0) / product.reviews.length).toFixed(1)} / 5
+                  from {product.reviews.length} customer reviews
+                </p>
+              )}
 
               {/* Price & MSRP comparison */}
               <div className="mt-4 flex items-baseline gap-3">
@@ -237,29 +236,12 @@ export default async function ProductDetailPage({
                   description: product.description,
                   priceInCents: product.priceInCents,
                   inventoryCount: product.inventoryCount,
-                  imageUrl: product.imageUrl,
+                  imageUrl: catalogImage(product.slug, product.imageUrl),
                 }}
               />
             </div>
 
-            {/* Value Proposition Badges */}
-            <div className="grid grid-cols-3 gap-2 pt-6 border-t border-slate-100 text-center">
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                <Truck className="w-4 h-4 mx-auto text-indigo-600 mb-1" />
-                <span className="text-[11px] font-bold text-slate-800 block">Free Express Delivery</span>
-                <span className="text-[10px] text-slate-500">2-4 business days</span>
-              </div>
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                <RotateCcw className="w-4 h-4 mx-auto text-indigo-600 mb-1" />
-                <span className="text-[11px] font-bold text-slate-800 block">30-Day Returns</span>
-                <span className="text-[10px] text-slate-500">100% money back</span>
-              </div>
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                <ShieldCheck className="w-4 h-4 mx-auto text-indigo-600 mb-1" />
-                <span className="text-[11px] font-bold text-slate-800 block">Encrypted Checkout</span>
-                <span className="text-[10px] text-slate-500">Stripe PCI-DSS</span>
-              </div>
-            </div>
+            <Link href="/faq" className="text-sm underline underline-offset-4">Delivery and order information</Link>
           </div>
         </div>
 

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { logger } from "@/lib/logger";
 
 export interface LogAuditParams {
   userId?: string;
@@ -29,8 +30,7 @@ export async function logAuditEvent(params: LogAuditParams) {
         ipAddress: params.ipAddress,
       },
     });
-  } catch (error) {
-    // Non-blocking failure: log to server stdout/stderr
-    console.error("[AuditLog Error] Failed to write audit record:", error);
+  } catch {
+    logger.error("audit_write_failed", { action: params.action });
   }
 }

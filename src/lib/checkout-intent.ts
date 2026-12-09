@@ -1,0 +1,16 @@
+import type { CheckoutAttempt } from "@prisma/client";
+import { stripe } from "./stripe";
+
+export function resolveCheckoutIntent(attempt: CheckoutAttempt, cleanup = false) {
+  const options = cleanup ? { timeout: 4000, maxNetworkRetries: 0 } : {};
+  if (attempt.paymentIntentId) return stripe.paymentIntents.retrieve(attempt.paymentIntentId, {}, options);
+  // Stripe retains idempotency keys for at least 24 hours. Never replay outside that window.
+  if (Date.now() - attempt.createdAt.getTime() > 23 * 60 * 60 * 1000) {
+    throw new Error("Unlinked intent requires staff review");
+  }
+  return stripe.paymentIntents.create({
+    amount: attempt.totalAmount, currency: attempt.currency,
+    automatic_payment_methods: { enabled: true },
+    metadata: { checkoutAttemptId: attempt.id },
+  }, { ...options, idempotencyKey: `shop-checkout-${attempt.id}` });
+}

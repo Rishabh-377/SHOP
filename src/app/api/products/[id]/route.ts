@@ -20,6 +20,7 @@ export async function GET(
 
     // Support lookup by either ID or Slug
     const product = await prisma.product.findFirst({
+      omit: { reservedCount: true },
       where: {
         OR: [{ id }, { slug: id }],
         isActive: true,
@@ -36,7 +37,7 @@ export async function GET(
     return NextResponse.json(product, {
       status: 200,
       headers: {
-        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        "Cache-Control": "no-store",
       },
     });
   } catch (error: any) {

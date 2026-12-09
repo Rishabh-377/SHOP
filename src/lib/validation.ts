@@ -29,12 +29,24 @@ export const CheckoutRequestSchema = z.object({
   shippingInfo: ShippingInfoSchema.optional(),
 });
 
+const productPrice = z.union([z.string().trim(), z.number().transform(String)])
+  .pipe(z.string().regex(/^\d{1,6}(?:\.\d{1,2})?$/, "Enter a price in dollars with at most two decimal places"))
+  .transform((value) => {
+    const [dollars, cents = ""] = value.split(".");
+    return Number(dollars) * 100 + Number(cents.padEnd(2, "0"));
+  })
+  .refine((cents) => cents > 0, "Price must be greater than 0");
+
 export const CreateProductSchema = z.object({
   title: z.string().min(2, "Title must be at least 2 characters").max(150),
   description: z.string().min(10, "Description must be at least 10 characters"),
-  price: z.coerce.number().positive("Price must be greater than 0"),
-  inventoryCount: z.coerce.number().int().min(0, "Inventory cannot be negative"),
-  imageUrl: z.string().url("Image URL must be a valid HTTPS web address"),
+  price: productPrice,
+  inventoryCount: z.coerce.number().int().min(0, "Inventory cannot be negative").max(2147483647),
+  imageUrl: z.string().max(2048).refine((value) => {
+    if (/^\/demo\/[a-z-]+\.webp$/.test(value)) return true;
+    try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; }
+    catch { return false; }
+  }, "Use an HTTPS image URL or a local demo image"),
   slug: z.string().optional(),
 });
 
@@ -44,7 +56,6 @@ export const UpdateProductSchema = CreateProductSchema.extend({
 });
 
 export const AdminLoginSchema = z.object({
-  email: z.string().email("Please enter a valid email address").optional(),
-  password: z.string().min(6, "Password or passphrase required"),
-  from: z.string().optional(),
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  password: z.string().min(1).refine((value) => new TextEncoder().encode(value).length <= 72),
 });

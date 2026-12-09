@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Elements } from "@stripe/react-stripe-js";
@@ -10,71 +10,135 @@ import { formatPrice } from "@/lib/utils";
 import { CheckoutPaymentForm } from "@/components/CheckoutPaymentForm";
 import { ShoppingBag, ArrowLeft, Loader2, ShieldCheck } from "lucide-react";
 
+interface Quote {
+  items: Array<{ productId: string; priceInCents: number; quantity: number }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  quoteHash: string;
+}
+
 export default function CheckoutPage() {
+  const paymentDisabled = process.env.NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS === "1";
   const [isMounted, setIsMounted] = useState(false);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
-  const [verifiedTotal, setVerifiedTotal] = useState<number | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [couponCode, setCouponCode] = useState("");
+  const [couponDraft, setCouponDraft] = useState("");
   const [isInitializing, setIsInitializing] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
-
+  const [heldUntil, setHeldUntil] = useState<string | null>(null);
+  const [paymentReference, setPaymentReference] = useState<string | null>(null);
+  const [holdExpired, setHoldExpired] = useState(false);
+  const [notice, setNotice] = useState(false);
+  const lock = useRef(false);
   const { items, getSubtotalInCents } = useCartStore();
+  const cart = JSON.stringify(items.map(({ product, quantity }) => ({ productId: product.id, quantity })));
 
   useEffect(() => {
+    const saved = sessionStorage.getItem("shop-coupon") ?? "";
+    setCouponCode(saved);
+    setCouponDraft(saved);
+    try {
+      const savedPayment = JSON.parse(sessionStorage.getItem("shop-checkout-payment") ?? "null");
+      if (savedPayment?.reference) setPaymentReference(savedPayment.reference);
+    } catch {
+      sessionStorage.removeItem("shop-checkout-payment");
+    }
     setIsMounted(true);
   }, []);
 
-  // Fetch clientSecret from /api/checkout once cart items are loaded
   useEffect(() => {
-    if (!isMounted || items.length === 0) return;
-
-    let isSubscribed = true;
-
-    async function initCheckout() {
-      try {
-        setIsInitializing(true);
-        setInitError(null);
-
-        const response = await fetch("/api/checkout", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            items: items.map((item) => ({
-              productId: item.product.id,
-              quantity: item.quantity,
-            })),
-          }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || "Failed to initialize payment session");
-        }
-
-        if (isSubscribed) {
-          setClientSecret(data.clientSecret);
-          setVerifiedTotal(data.totalAmount);
-        }
-      } catch (err: any) {
-        if (isSubscribed) {
-          console.error("Checkout initialization failed:", err);
-          setInitError(err.message || "Failed to contact payment gateway");
-        }
-      } finally {
-        if (isSubscribed) {
-          setIsInitializing(false);
-        }
+    if (!isMounted || cart === "[]") return;
+    let disposed = false;
+    setClientSecret(null);
+    setQuote(null);
+    setInitError(null);
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("shop-checkout-attempt") ?? "null");
+      if (saved?.cart === cart && saved.couponCode === couponCode && saved.quote) {
+        setQuote(saved.quote);
+        return;
       }
+    } catch {
+      sessionStorage.removeItem("shop-checkout-attempt");
     }
+    async function requestQuote() {
+      const response = await fetch("/api/cart/verify", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: JSON.parse(cart), couponCode: couponCode || undefined }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not review checkout.");
+      return data as Quote;
+    }
+    requestQuote().then((data) => {
+      if (!disposed) setQuote(data);
+    }).catch((error: Error) => {
+      if (!disposed) setInitError(error.message);
+    });
+    return () => { disposed = true; };
+  }, [isMounted, cart, couponCode]);
 
-    initCheckout();
+  useEffect(() => {
+    if (!heldUntil) return;
+    const timer = setTimeout(() => {
+      setHoldExpired(true);
+      setClientSecret(null);
+      setInitError("Your stock hold expired. Check payment status before starting again.");
+    }, Math.max(0, Date.parse(heldUntil) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [heldUntil]);
 
-    return () => {
-      isSubscribed = false;
-    };
-  }, [isMounted, items]);
+  async function startPayment() {
+    if (!quote || lock.current) return;
+    lock.current = true;
+    setIsInitializing(true);
+    setNotice(false);
+    setInitError(null);
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("shop-checkout-attempt") ?? "null");
+      const attemptId = saved?.hash === quote.quoteHash ? saved.id : crypto.randomUUID();
+      sessionStorage.setItem("shop-checkout-attempt", JSON.stringify({ hash: quote.quoteHash, id: attemptId, cart, couponCode, quote }));
+      const response = await fetch("/api/checkout", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: JSON.parse(cart), couponCode: couponCode || undefined, quoteHash: quote.quoteHash, attemptId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (data.restartAllowed) {
+          sessionStorage.removeItem("shop-checkout-attempt");
+          sessionStorage.removeItem("shop-checkout-payment");
+          window.location.reload();
+          return;
+        }
+        if (data.paymentIntentId) setPaymentReference(data.paymentIntentId);
+        if (data.quote) {
+          sessionStorage.removeItem("shop-checkout-attempt");
+          setQuote(data.quote);
+          setNotice(true);
+          return;
+        }
+        throw new Error(data.error || "Unable to initialize payment.");
+      }
+      sessionStorage.setItem("shop-checkout-payment", JSON.stringify({ reference: data.paymentIntentId, cart }));
+      const currentCart = JSON.stringify(useCartStore.getState().items.map(
+        ({ product, quantity }) => ({ productId: product.id, quantity }),
+      ));
+      if (currentCart === cart) {
+        setPaymentReference(data.paymentIntentId);
+        setHeldUntil(data.reservationExpiresAt);
+        setClientSecret(data.clientSecret);
+      }
+    } catch (error) {
+      setInitError(error instanceof Error ? error.message : "Unable to initialize payment.");
+    } finally {
+      lock.current = false;
+      setIsInitializing(false);
+    }
+  }
 
   if (!isMounted) {
     return null;
@@ -102,7 +166,8 @@ export default function CheckoutPage() {
     );
   }
 
-  const estimatedSubtotal = verifiedTotal ?? getSubtotalInCents();
+  const estimatedSubtotal = quote?.subtotal ?? getSubtotalInCents();
+  const total = quote?.total ?? estimatedSubtotal;
 
   return (
     <div className="min-h-screen bg-slate-50 py-8 sm:py-12">
@@ -134,7 +199,7 @@ export default function CheckoutPage() {
                   Connecting directly to Stripe Elements
                 </p>
               </div>
-            ) : initError ? (
+            ) : initError && !quote ? (
               <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700 shadow-sm">
                 <h3 className="text-base font-bold">Checkout Initialization Error</h3>
                 <p className="text-sm mt-1">{initError}</p>
@@ -165,9 +230,25 @@ export default function CheckoutPage() {
                   },
                 }}
               >
-                <CheckoutPaymentForm totalAmountInCents={estimatedSubtotal} />
+                {heldUntil && <p className="mb-3 text-sm">Stock held until {new Date(heldUntil).toLocaleTimeString()}.</p>}
+                <CheckoutPaymentForm totalAmountInCents={total} />
               </Elements>
-            ) : null}
+            ) : (
+              <div className="rounded-2xl border bg-white p-6 space-y-4">
+                {notice && <p role="status">Prices changed. Review the updated total before continuing.</p>}
+                {initError && <p role="alert">{initError}</p>}
+                {initError && paymentReference && (
+                  <Link className="block underline" href={`/checkout/success?payment_intent=${encodeURIComponent(paymentReference)}`}>
+                    Check payment status
+                  </Link>
+                )}
+                {paymentDisabled && <p role="status" className="mb-3 text-sm text-slate-600">Online payment is unavailable in this local store. You can review your cart and discounts.</p>}
+                <button type="button" disabled={paymentDisabled || !quote || holdExpired} onClick={startPayment}
+                  className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                  {paymentDisabled ? "Payment unavailable" : quote ? "Continue to payment" : "Calculating total…"}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Right Column (Span 5): Order Summary */}
@@ -179,7 +260,9 @@ export default function CheckoutPage() {
 
               {/* Items List */}
               <ul className="divide-y divide-slate-100 max-h-[320px] overflow-y-auto pr-1">
-                {items.map(({ product, quantity }) => (
+                {items.map(({ product, quantity }) => {
+                  const unitPrice = quote?.items.find((item) => item.productId === product.id)?.priceInCents ?? product.priceInCents;
+                  return (
                   <li key={product.id} className="py-3.5 flex items-center gap-4">
                     <div className="relative h-16 w-16 flex-shrink-0 rounded-xl bg-slate-100 overflow-hidden border border-slate-200/60">
                       <Image
@@ -195,16 +278,33 @@ export default function CheckoutPage() {
                         {product.title}
                       </h4>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Qty: {quantity} &times; {formatPrice(product.priceInCents)}
+                        Qty: {quantity} &times; {formatPrice(unitPrice)}
                       </p>
                     </div>
                     <div className="text-sm font-bold text-slate-900">
-                      {formatPrice(product.priceInCents * quantity)}
+                      {formatPrice(unitPrice * quantity)}
                     </div>
                   </li>
-                ))}
+                ); })}
               </ul>
 
+              {!clientSecret && !isInitializing && (
+                <form aria-label="Checkout coupon" className="flex gap-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  const code = couponDraft.trim();
+                  sessionStorage.setItem("shop-coupon", code);
+                  setCouponCode(code);
+                }}>
+                  <input aria-label="Coupon code" value={couponDraft} onChange={(event) => setCouponDraft(event.target.value)}
+                    className="min-w-0 flex-1 rounded border px-2 py-1" placeholder="Coupon code" />
+                  <button type="submit" className="text-sm font-semibold">Apply</button>
+                  {couponCode && <button type="button" className="text-sm underline" onClick={() => {
+                    sessionStorage.removeItem("shop-coupon");
+                    setCouponCode("");
+                    setCouponDraft("");
+                  }}>Remove coupon</button>}
+                </form>
+              )}
               {/* Calculations Breakdown */}
               <div className="space-y-3 pt-4 border-t border-slate-100 text-sm">
                 <div className="flex justify-between text-slate-600">
@@ -218,13 +318,16 @@ export default function CheckoutPage() {
                   <span className="font-semibold text-emerald-600">FREE</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Estimated Tax</span>
+                  <span>Tax</span>
                   <span className="font-semibold text-slate-900">$0.00</span>
                 </div>
+                {Boolean(quote?.discount) && (
+                  <div className="flex justify-between text-emerald-700"><span>Discount</span><span>−{formatPrice(quote!.discount)}</span></div>
+                )}
                 <div className="pt-3 border-t border-slate-100 flex justify-between text-base font-extrabold text-slate-900">
                   <span>Total Due</span>
                   <span className="text-xl text-indigo-600">
-                    {formatPrice(estimatedSubtotal)}
+                    {formatPrice(total)}
                   </span>
                 </div>
               </div>

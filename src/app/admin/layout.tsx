@@ -1,7 +1,8 @@
+import { storeBrand } from "@/lib/store-brand";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 
 export const metadata = {
-  title: "Admin Dashboard | SHOP",
+  title: `Admin Dashboard | ${storeBrand.name}`,
   description: "Secure e-commerce administrative management portal",
 };
 
@@ -11,9 +12,10 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col md:flex-row">
+    <div className="min-h-screen bg-[#f4f6f1] flex flex-col md:flex-row">
       <AdminSidebar />
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+        {storeBrand.demo && <p className="bg-amber-100 px-5 py-2 text-sm text-amber-950">Local demo · Synthetic orders · Payments disabled</p>}
         {children}
       </div>
     </div>

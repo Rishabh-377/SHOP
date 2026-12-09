@@ -1,0 +1,306 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PrismaClient } from "@prisma/client";
+import type Stripe from "stripe";
+import { afterAll, beforeAll, afterEach, expect, it, vi } from "vitest";
+import { approveRefund, claimRefundExecution, reconcileRefund, rejectRefund, requestRefund } from "./refunds";
+import { executeRefund, processRefundEvent } from "./stripe-refunds";
+
+const fixture = vi.hoisted(() => ({
+  client: null as unknown as PrismaClient,
+  cleanup: vi.fn(),
+  provider: { paymentIntents: { retrieve: vi.fn() }, refunds: { retrieve: vi.fn(), list: vi.fn(), create: vi.fn() } },
+}));
+vi.mock("./prisma", () => ({ get prisma() { return fixture.client; } }));
+vi.mock("./reservation-cleanup", () => ({ cleanExpiredReservations: fixture.cleanup }));
+vi.mock("./stripe", () => ({ stripe: fixture.provider }));
+const directory = mkdtempSync(join(tmpdir(), "shop-commerce-test-"));
+let independent: PrismaClient;
+let admin: string;
+let reviewer: string;
+let customer: string;
+
+beforeAll(async () => {
+  const pgTarget = process.env.SHOP_PHASE5C_POSTGRES_URL;
+  const target = pgTarget || `file:${join(directory, "commerce.db")}`;
+  const Client = pgTarget && process.env.SHOP_PHASE5C_POSTGRES_CLIENT
+    ? createRequire(import.meta.url)(process.env.SHOP_PHASE5C_POSTGRES_CLIENT).PrismaClient as typeof PrismaClient
+    : PrismaClient;
+  if (!pgTarget) {
+    writeFileSync(join(directory, "commerce.db"), "", { flag: "wx" });
+    execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate"], {
+      env: { ...process.env, DATABASE_URL: target }, stdio: ["ignore", "ignore", "inherit"],
+    });
+  }
+  fixture.client = new Client({ datasourceUrl: target });
+  independent = new Client({ datasourceUrl: target });
+  const identities = await Promise.all(["ADMIN", "ADMIN", "CUSTOMER"].map(role => fixture.client.user.create({
+    data: { email: `commerce-${randomUUID()}@example.test`, passwordHash: "unusable-test-fixture", role },
+  })));
+  [admin, reviewer, customer] = identities.map(user => user.id);
+});
+afterEach(() => vi.unstubAllEnvs());
+afterAll(async () => {
+  await fixture.client?.$disconnect();
+  await independent?.$disconnect();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+async function orderFixture(totalAmount = 1200) {
+  const paymentIntentId = `pi_${randomUUID()}`;
+  await fixture.client.checkoutAttempt.create({ data: {
+    id: randomUUID(), paymentIntentId, status: "PAID", totalAmount, currency: "usd", quoteHash: "fixture", snapshot: "{}",
+  } });
+  const order = await fixture.client.order.create({ data: {
+    paymentIntentId, totalAmount, paymentStatus: "PAID", customerEmail: "commerce-guest@example.test", userId: customer,
+  } });
+  const intent = { id: paymentIntentId, status: "succeeded", amount: totalAmount, amount_received: totalAmount, currency: "usd",
+    livemode: false, latest_charge: { id: `ch_${randomUUID()}`, paid: true, captured: true, amount_captured: totalAmount,
+      currency: "usd", payment_intent: paymentIntentId, livemode: false } } as Stripe.PaymentIntent;
+  return { order, intent };
+}
+
+const requested = (orderId: string, actor: string, amount: number, key = randomUUID()) =>
+  requestRefund({ orderId, actor, amount, reason: "CUSTOMER_REQUEST", key });
+
+function outcome(intent: Stripe.PaymentIntent, data: Partial<Stripe.Refund> = {}) {
+  return { id: `re_${randomUUID()}`, amount: 300, currency: "usd", status: "succeeded", payment_intent: intent.id,
+    charge: (intent.latest_charge as Stripe.Charge).id, metadata: {}, ...data } as Stripe.Refund;
+}
+
+it("reserves only available funds and deduplicates the same staff request", async () => {
+  const { order } = await orderFixture();
+  const key = randomUUID();
+  const refund = await requested(order.id, admin, 700, key);
+  expect(refund?.amount).toBe(700);
+  expect((await requested(order.id, admin, 700, key))?.id).toBe(refund?.id);
+  expect(await requested(order.id, admin, 600, key)).toBeNull();
+  expect(await requested(order.id, admin, 501)).toBeNull();
+  expect(await requested(order.id, customer, 1)).toBeNull();
+  expect(await independent.refund.count({ where: { orderId: order.id } })).toBe(1);
+  expect(await rejectRefund(refund!.id, customer, "Invalid actor")).toBe(false);
+  expect(await rejectRefund(refund!.id, reviewer, "Approved cancellation of request")).toBe(true);
+  expect(await requested(order.id, admin, 1200)).not.toBeNull();
+});
+
+it("serializes competing commitments and requires a second administrator", async () => {
+  const { order } = await orderFixture();
+  const outcomes = await Promise.allSettled([requested(order.id, admin, 800), requested(order.id, reviewer, 800)]);
+  const accepted = outcomes.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
+  expect(accepted).toHaveLength(1);
+  const refund = accepted[0];
+  expect(await approveRefund(refund.id, refund.requestedBy!)).toBeNull();
+  expect(await approveRefund(refund.id, customer)).toBeNull();
+  const approved = await approveRefund(refund.id, refund.requestedBy === admin ? reviewer : admin);
+  expect(approved?.status).toBe("PENDING");
+  const leases = await Promise.allSettled([claimRefundExecution(refund.id, new Date()), claimRefundExecution(refund.id, new Date())]);
+  expect(leases.filter(entry => entry.status === "fulfilled" && entry.value)).toHaveLength(1);
+});
+
+it("reconciles full refunds once and keeps the original purchase and stock separate", async () => {
+  const { order, intent } = await orderFixture();
+  const refund = await requested(order.id, admin, order.totalAmount);
+  await approveRefund(refund!.id, reviewer);
+  const settled = outcome(intent, { amount: order.totalAmount, metadata: { shopRefundId: refund!.id } });
+  await reconcileRefund(settled, intent, "event-success");
+  await reconcileRefund(settled, intent, "event-duplicate");
+  await reconcileRefund({ ...settled, status: "pending" }, intent, "event-older");
+  expect(await independent.refund.findUnique({ where: { id: refund!.id } })).toMatchObject({ status: "SUCCEEDED" });
+  expect(await independent.order.findUnique({ where: { id: order.id } })).toMatchObject({ totalAmount: order.totalAmount, paymentStatus: "PAID" });
+  expect(await requested(order.id, admin, 1)).toBeNull();
+});
+
+it("imports partial external refunds, releases failed commitments and records mismatches", async () => {
+  const { order, intent } = await orderFixture();
+  await reconcileRefund(outcome(intent), intent, "external");
+  const refund = await requested(order.id, admin, 900);
+  expect(refund).not.toBeNull();
+  await approveRefund(refund!.id, reviewer);
+  await reconcileRefund(outcome(intent, { status: "failed", amount: 900, metadata: { shopRefundId: refund!.id } }), intent, "failed");
+  expect(await requested(order.id, admin, 900)).not.toBeNull();
+  const mismatch = outcome(intent, { currency: "eur" });
+  await reconcileRefund(mismatch, intent, "bad-currency");
+  await reconcileRefund(mismatch, intent, "duplicate-bad-currency");
+  await reconcileRefund(outcome(intent, { payment_intent: "pi_unknown" }), null, "no-order");
+  expect(await independent.refundException.findMany({ where: { providerRefundId: mismatch.id } })).toHaveLength(1);
+  expect(await independent.refundException.count({ where: { paymentIntentId: "pi_unknown", reason: "UNKNOWN_REFUND_PAYMENT" } })).toBe(1);
+});
+
+it("retries an uncertain provider response without issuing a second refund after reconciliation", async () => {
+  vi.stubEnv("SHOP_ENABLE_STRIPE_TEST_REFUNDS", "1");
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture_only");
+  const { order, intent } = await orderFixture();
+  const refund = await requested(order.id, admin, 300);
+  await approveRefund(refund!.id, reviewer);
+  const settled = outcome(intent, { metadata: { shopRefundId: refund!.id } });
+  fixture.provider.paymentIntents.retrieve.mockResolvedValue(intent);
+  fixture.provider.refunds.list.mockResolvedValueOnce({ has_more: false, data: [] })
+    .mockResolvedValueOnce({ has_more: false, data: [settled] });
+  fixture.provider.refunds.create.mockRejectedValueOnce(new Error("fixture timeout after execution"));
+  const now = new Date();
+  await executeRefund(refund!.id, now);
+  expect(await independent.refund.findUnique({ where: { id: refund!.id } })).toMatchObject({ status: "PENDING" });
+  await executeRefund(refund!.id, new Date(now.getTime() + 125_000));
+  expect(fixture.provider.refunds.create).toHaveBeenCalledTimes(1);
+  expect(fixture.provider.refunds.create.mock.calls[0][1]).toMatchObject({ idempotencyKey: `shop-refund-${refund!.id}` });
+  expect(await independent.refund.findUnique({ where: { id: refund!.id } })).toMatchObject({ status: "SUCCEEDED" });
+  fixture.provider.refunds.retrieve.mockResolvedValue(settled);
+  const event = { id: "evt_fixture", type: "refund.created", livemode: false,
+    data: { object: { ...settled, status: "pending" } } } as Stripe.Event;
+  expect(await processRefundEvent(event)).toBe(true);
+  expect(await independent.refund.count({ where: { orderId: order.id, status: "SUCCEEDED" } })).toBe(1);
+});
+
+async function returnFixture() {
+  const { order } = await orderFixture();
+  const product = await fixture.client.product.create({ data: { slug: `return-${randomUUID()}`, title: "Return fixture",
+    description: "Synthetic item", imageUrl: "/demo/image-unavailable.webp", priceInCents: 1200, inventoryCount: 5, reservedCount: 2 } });
+  const item = await fixture.client.orderItem.create({ data: { orderId: order.id, productId: product.id, quantity: 2, priceAtPurchase: 600 } });
+  return { order, product, item };
+}
+
+it("requires eligible ownership and prevents overlapping item claims", async () => {
+  const { requestReturn } = await import("./returns");
+  const { order, item } = await returnFixture();
+  const submit = (quantity: number, customerId = customer, key = randomUUID()) => requestReturn({
+    orderId: order.id, access: { customerId }, key, reason: "DAMAGED", items: [{ itemId: item.id, quantity }],
+  });
+  expect(await submit(1)).toBeNull();
+  await fixture.client.order.update({ where: { id: order.id }, data: { fulfillmentStatus: "DELIVERED" } });
+  expect(await submit(1, admin)).toBeNull();
+  expect(await submit(3)).toBeNull();
+  const claims = await Promise.allSettled([submit(2), submit(2)]);
+  expect(claims.filter(entry => entry.status === "fulfilled" && entry.value)).toHaveLength(1);
+  expect(await independent.returnRequest.count({ where: { orderId: order.id } })).toBe(1);
+});
+
+it("serializes review and restores only inspected resellable units once", async () => {
+  const { requestReturn, reviewReturn, inspectReturnItem, restockReturnItem } = await import("./returns");
+  const { order, item, product } = await returnFixture();
+  await fixture.client.order.update({ where: { id: order.id }, data: { fulfillmentStatus: "DELIVERED" } });
+  const created = await requestReturn({ orderId: order.id, access: { customerId: customer }, key: randomUUID(),
+    reason: "WRONG_ITEM", items: [{ itemId: item.id, quantity: 2 }] });
+  const id = created!.id;
+  const returnItem = await independent.returnItem.findFirstOrThrow({ where: { returnId: id } });
+  const review = (stage: Parameters<typeof reviewReturn>[0]["stage"], actor = admin) =>
+    reviewReturn({ id, actor, stage, reason: "Synthetic decision" });
+  expect(await review("RECEIVE")).toBe(false);
+  expect(await review("APPROVE", customer)).toBe(false);
+  const approvals = await Promise.allSettled([review("APPROVE"), review("APPROVE", reviewer)]);
+  expect(approvals.filter(entry => entry.status === "fulfilled" && entry.value)).toHaveLength(1);
+  expect(await review("AWAIT_RETURN")).toBe(true);
+  expect(await review("RECEIVE")).toBe(true);
+  expect(await review("COMPLETE_INSPECTION")).toBe(false);
+  expect(await inspectReturnItem({ id, actor: admin, received: 3, itemId: returnItem.id,
+    disposition: "RESELLABLE", reason: "Over quantity" })).toBe(false);
+  expect(await inspectReturnItem({ id, actor: admin, received: 1, itemId: returnItem.id,
+    disposition: "RESELLABLE", reason: "Approved inspection" })).toBe(true);
+  expect(await review("COMPLETE_INSPECTION")).toBe(true);
+  const restore = (actor: string) => restockReturnItem({ id, actor, itemId: returnItem.id, reason: "Received in sellable condition" });
+  const restored = await Promise.allSettled([restore(admin), restore(reviewer)]);
+  expect(restored.filter(entry => entry.status === "fulfilled" && entry.value)).toHaveLength(1);
+  expect(await independent.product.findUnique({ where: { id: product.id } })).toMatchObject({ inventoryCount: 6, reservedCount: 2 });
+  expect(await independent.returnRestock.count({ where: { returnItemId: returnItem.id } })).toBe(1);
+  expect(await review("RESOLVE")).toBe(true);
+});
+
+it("keeps damaged items out of available stock after inspection", async () => {
+  const { requestReturn, reviewReturn, inspectReturnItem, restockReturnItem } = await import("./returns");
+  const { order, item, product } = await returnFixture();
+  await fixture.client.order.update({ where: { id: order.id }, data: { fulfillmentStatus: "DELIVERED" } });
+  const request = await requestReturn({ orderId: order.id, access: { customerId: customer }, key: randomUUID(),
+    reason: "DAMAGED", items: [{ itemId: item.id, quantity: 1 }] });
+  const id = request!.id;
+  for (const stage of ["APPROVE", "AWAIT_RETURN", "RECEIVE"] as const) {
+    expect(await reviewReturn({ id, actor: admin, stage, reason: "Fixture workflow" })).toBe(true);
+  }
+  const row = await independent.returnItem.findFirstOrThrow({ where: { returnId: id } });
+  expect(await inspectReturnItem({ id, itemId: row.id, actor: admin, received: 1, disposition: "DAMAGED", reason: "Damage visible" })).toBe(true);
+  expect(await reviewReturn({ id, actor: admin, stage: "COMPLETE_INSPECTION", reason: "Fixture inspected" })).toBe(true);
+  expect(await restockReturnItem({ id, itemId: row.id, actor: admin, reason: "Invalid stock disposition" })).toBe(false);
+  expect(await independent.product.findUnique({ where: { id: product.id } })).toMatchObject({ inventoryCount: 5, reservedCount: 2 });
+});
+
+it("records a guarded shipment and blocks conflicting or exceptional changes", async () => {
+  const { recordFulfillment } = await import("./fulfillment");
+  const { order } = await orderFixture();
+  const move = (status: Parameters<typeof recordFulfillment>[0]["status"], actor = admin) =>
+    recordFulfillment({ orderId: order.id, actor, status, carrier: "UPS", tracking: "TEST1234", note: "Private dispatch fixture" });
+  expect(await move("PROCESSING", customer)).toBe(false);
+  expect(await move("SHIPPED")).toBe(false);
+  expect(await move("PROCESSING")).toBe(true);
+  expect(await move("READY_TO_SHIP")).toBe(true);
+  const results = await Promise.allSettled([move("SHIPPED"), move("SHIPPED", reviewer)]);
+  expect(results.some(result => result.status === "fulfilled" && result.value)).toBe(true);
+  expect(await independent.fulfillmentEvent.count({ where: { orderId: order.id, status: "SHIPPED" } })).toBe(1);
+  expect(await independent.order.findUnique({ where: { id: order.id } })).toMatchObject({
+    paymentStatus: "PAID", trackingNumber: "TEST1234", trackingCarrier: "UPS",
+  });
+  expect(await move("DELIVERED")).toBe(true);
+  expect(await independent.order.findUnique({ where: { id: order.id } })).toHaveProperty("deliveredAt", expect.any(Date));
+  const unpaid = await orderFixture();
+  await fixture.client.order.update({ where: { id: unpaid.order.id }, data: { paymentStatus: "PENDING" } });
+  expect(await recordFulfillment({ orderId: unpaid.order.id, actor: admin, status: "PROCESSING" })).toBe(false);
+  const exceptional = await orderFixture();
+  await fixture.client.paymentReconciliation.create({ data: { paymentIntentId: exceptional.intent.id, eventId: "fixture",
+    reason: "AMOUNT_MISMATCH", currency: "usd", receivedAmount: 200 } });
+  expect(await recordFulfillment({ orderId: exceptional.order.id, actor: admin, status: "PROCESSING" })).toBe(false);
+});
+
+it("acknowledges immutable evidence without marking funds corrected and requires independent review", async () => {
+  const { reviewReconciliation } = await import("./reconciliation-review");
+  const { order, intent } = await orderFixture();
+  const attempt = await fixture.client.checkoutAttempt.findUniqueOrThrow({ where: { paymentIntentId: intent.id } });
+  const original = await fixture.client.paymentReconciliation.create({ data: { paymentIntentId: intent.id,
+    attemptId: attempt.id, eventId: "evidence_fixture", reason: "AMOUNT_MISMATCH", currency: "usd", receivedAmount: 200 } });
+  const decide = (decision: Parameters<typeof reviewReconciliation>[0]["decision"], actor = admin) => reviewReconciliation({
+    actor, kind: "PAYMENT", evidenceId: intent.id, decision, note: "Synthetic provider review",
+  });
+  expect(await decide("ACKNOWLEDGED", customer)).toBe(false);
+  expect(await decide("RESOLVED")).toBe(false);
+  expect(await decide("ACKNOWLEDGED")).toBe(true);
+  expect(await decide("INVESTIGATING")).toBe(true);
+  fixture.provider.paymentIntents.retrieve.mockResolvedValueOnce({ ...intent, amount_received: 200 });
+  expect(await decide("APPROVED")).toBe(false);
+  fixture.provider.paymentIntents.retrieve.mockResolvedValue({ ...intent, metadata: { checkoutAttemptId: attempt.id } });
+  expect(await decide("APPROVED")).toBe(true);
+  expect(await decide("RESOLVED")).toBe(false);
+  expect(await decide("RESOLVED", reviewer)).toBe(true);
+  expect(await independent.order.findUnique({ where: { id: order.id } })).toMatchObject({ totalAmount: order.totalAmount });
+  expect(await independent.paymentReconciliation.findUnique({ where: { paymentIntentId: intent.id } })).toEqual(original);
+});
+
+it("protects scheduled maintenance, leases concurrent work and recovers a failed run", async () => {
+  const { GET, POST } = await import("@/app/api/internal/commerce/maintenance/route");
+  const token = randomUUID();
+  vi.stubEnv("SHOP_OPERATIONS_TOKEN", token);
+  const endpoint = "http://127.0.0.1/api/internal/commerce/maintenance";
+  const request = () => new Request(endpoint, { headers: { authorization: `Bearer ${token}` } });
+  expect((await POST(new Request(endpoint))).status).toBe(404);
+  expect((await GET(request())).status).toBe(503);
+  let release!: () => void;
+  const deferred = new Promise<void>(resolve => { release = resolve; });
+  fixture.cleanup.mockImplementationOnce(async () => { await deferred; return []; });
+  const first = POST(request());
+  try {
+    await expect.poll(() => fixture.cleanup.mock.calls.length).toBe(1);
+    const concurrent = await POST(request());
+    expect(await concurrent.json()).toMatchObject({ status: "BUSY" });
+  } finally { release(); }
+  expect(await (await first).json()).toMatchObject({ status: "COMPLETED" });
+  expect((await GET(request())).status).toBe(200);
+  fixture.cleanup.mockRejectedValueOnce(new Error("private-test-error-data"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect((await POST(request())).status).toBe(503);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private-test-error-data");
+  } finally { log.mockRestore(); }
+  fixture.cleanup.mockResolvedValueOnce([]);
+  expect(await (await POST(request())).json()).toMatchObject({ status: "COMPLETED" });
+  expect(await independent.operationalHeartbeat.findUnique({ where: { job: "commerce" } }))
+    .toMatchObject({ result: "COMPLETED", lease: null, succeededAt: expect.any(Date) });
+});

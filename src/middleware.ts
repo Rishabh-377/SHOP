@@ -1,18 +1,22 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
-import { verifyAdminToken } from "@/lib/auth";
-
-export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+import { NextRequest, NextResponse } from "next/server";
+export function middleware(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
-
-  // 1. Create response and add Security Headers
   const response = NextResponse.next();
-  
+
+  const path = request.nextUrl.pathname;
+  if (["/account", "/orders", "/admin", "/checkout/success", "/verify-email", "/reset-password", "/forgot-password", "/wishlist"].some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  )) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Referrer-Policy", "strict-origin");
+  } else {
+    response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  }
+
   // Existing security headers
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set(
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=(), browsing-topics=()"
@@ -47,30 +51,6 @@ export async function middleware(request: NextRequest) {
   ].join("; ");
 
   response.headers.set("Content-Security-Policy", csp);
-
-  // 2. Protect all /admin routes except /admin/login
-  if (pathname.startsWith("/admin")) {
-    const isLoginPage = pathname === "/admin/login";
-    const token = request.cookies.get("shop_admin_jwt")?.value;
-
-    let isAuthenticated = false;
-    if (token) {
-      const session = await verifyAdminToken(token);
-      if (session && session.role === "ADMIN") {
-        isAuthenticated = true;
-      }
-    }
-
-    if (isAuthenticated && isLoginPage) {
-      return NextResponse.redirect(new URL("/admin", request.url));
-    }
-
-    if (!isAuthenticated && !isLoginPage) {
-      const loginUrl = new URL("/admin/login", request.url);
-      loginUrl.searchParams.set("from", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-  }
 
   return response;
 }

@@ -1,0 +1,28 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    target-branch: feature/phase5d-dependency-security
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      framework:
+        patterns: ["next", "eslint-config-next", "react", "react-dom", "@types/react*"]
+        update-types: ["minor", "patch"]
+      database:
+        patterns: ["prisma", "@prisma/*"]
+        update-types: ["minor", "patch"]
+      testing:
+        patterns: ["vitest", "vite", "@vitejs/*", "@playwright/*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: feature/phase5d-dependency-security
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]

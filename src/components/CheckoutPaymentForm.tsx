@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   PaymentElement,
   useStripe,
   useElements,
 } from "@stripe/react-stripe-js";
 import { Lock, Loader2 } from "lucide-react";
+import { getSavedShippingAddresses } from "@/app/actions/customer";
 import { formatPrice } from "@/lib/utils";
 
 interface CheckoutPaymentFormProps {
@@ -23,6 +24,13 @@ export function CheckoutPaymentForm({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Shipping Form State
+  const submission = useRef(false);
+  const [saved, setSaved] = useState<Awaited<ReturnType<typeof getSavedShippingAddresses>>>([]);
+  useEffect(() => {
+    let current = true;
+    getSavedShippingAddresses().then((addresses) => { if (current) setSaved(addresses); }).catch(() => {});
+    return () => { current = false; };
+  }, []);
   const [shippingData, setShippingData] = useState({
     name: "",
     email: "",
@@ -40,11 +48,12 @@ export function CheckoutPaymentForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!stripe || !elements) {
+    if (!stripe || !elements || submission.current) {
       // Stripe.js has not loaded yet
       return;
     }
 
+    submission.current = true;
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -65,7 +74,7 @@ export function CheckoutPaymentForm({
           },
         },
       },
-    });
+    }).catch(() => ({ error: { type: "request_failure", message: "" } }));
 
     // This code will only execute if an immediate error occurs (e.g. card declined)
     if (error) {
@@ -74,6 +83,7 @@ export function CheckoutPaymentForm({
       } else {
         setErrorMessage("An unexpected payment error occurred. Please try again.");
       }
+      submission.current = false;
       setIsLoading(false);
     }
   };
@@ -85,6 +95,18 @@ export function CheckoutPaymentForm({
         <h2 className="text-lg font-bold text-slate-900 mb-5">
           1. Shipping Information
         </h2>
+
+        {saved.length > 0 && <label className="mb-4 grid gap-1 text-sm">Saved shipping address
+          <select defaultValue="" className="rounded-lg border p-2" onChange={(event) => {
+            const address = saved.find((item) => item.id === event.target.value);
+            if (address) setShippingData((previous) => ({ ...previous, name: address.name,
+              address: address.street, city: address.city, state: address.state, postalCode: address.postalCode }));
+            else setShippingData((previous) => ({ ...previous, name: "", address: "", city: "", state: "", postalCode: "" }));
+          }}>
+            <option value="">Enter an address</option>
+            {saved.map((address) => <option key={address.id} value={address.id}>{address.street}, {address.city}</option>)}
+          </select>
+        </label>}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Full Name */}

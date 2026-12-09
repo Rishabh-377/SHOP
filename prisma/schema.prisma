@@ -10,6 +10,8 @@ datasource db {
 }
 
 model User {
+  requestedRefunds Refund[] @relation("RefundRequester")
+  approvedRefunds  Refund[] @relation("RefundApprover")
   id           String      @id @default(cuid())
   email        String      @unique
   name         String?
@@ -18,6 +20,9 @@ model User {
   role         String      @default("CUSTOMER") // ADMIN or CUSTOMER
   createdAt    DateTime    @default(now()) @map("created_at")
   updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  identityTokens IdentityToken[]
 
   addresses    Address[]
   orders       Order[]
@@ -66,7 +71,8 @@ model Product {
   description    String
   priceInCents   Int            @map("price_in_cents")
   compareAtCents Int?           @map("compare_at_cents") // Original MSRP for savings display
-  inventoryCount Int            @default(0) @map("inventory_count")
+  inventoryCount Int            @default(0) @map("inventory_count") // available units
+  reservedCount  Int            @default(0) @map("reserved_count")
   imageUrl       String         @map("image_url")
   galleryUrls    String?        @map("gallery_urls") // JSON array of image URLs
   categoryId     String?        @map("category_id")
@@ -79,6 +85,7 @@ model Product {
 
   category       Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   orderItems     OrderItem[]
+  reservations   StockReservation[]
   reviews        Review[]
   wishlistItems  WishlistItem[]
 
@@ -107,6 +114,11 @@ model Coupon {
 }
 
 model Order {
+  fulfillmentEvents FulfillmentEvent[]
+  returns ReturnRequest[]
+  deliveredAt DateTime? @map("delivered_at")
+  refunds Refund[]
+  refundExceptions RefundException[]
   id                String      @id @default(cuid())
   orderNumber       String      @unique @default(cuid()) @map("order_number")
   userId            String?     @map("user_id")
@@ -132,6 +144,7 @@ model Order {
   createdAt         DateTime    @default(now()) @map("created_at")
   updatedAt         DateTime    @updatedAt @map("updated_at")
 
+  recoveryToken GuestRecoveryToken?
   user              User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   coupon            Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
   items             OrderItem[]
@@ -145,6 +158,7 @@ model Order {
 }
 
 model OrderItem {
+  returns ReturnItem[]
   id              String   @id @default(cuid())
   orderId         String   @map("order_id")
   productId       String   @map("product_id")
@@ -210,4 +224,270 @@ model AuditLog {
   @@index([action])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model CheckoutAttempt {
+  id                   String   @id
+  userId               String?  @map("user_id")
+  couponId             String?  @map("coupon_id")
+  quoteHash            String   @map("quote_hash")
+  snapshot             String
+  currency             String
+  totalAmount          Int      @map("total_amount")
+  paymentIntentId      String?  @unique @map("payment_intent_id")
+  status               String   @default("OPEN")
+  failedAt             DateTime? @map("failed_at")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  reservationExpiresAt DateTime? @map("reservation_expires_at")
+  cleanupAfter         DateTime? @map("cleanup_after")
+  cleanupError         String?   @map("cleanup_error")
+  reservations         StockReservation[]
+
+  @@index([status, reservationExpiresAt, cleanupAfter])
+  @@map("checkout_attempts")
+}
+
+model PaymentReconciliation {
+  paymentIntentId String   @id @map("payment_intent_id")
+  attemptId       String?  @map("attempt_id")
+  eventId         String   @map("event_id")
+  reason          String
+  receivedAmount  Int      @map("received_amount")
+  expectedAmount  Int?     @map("expected_amount")
+  currency        String
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("payment_reconciliations")
+}
+
+model StockReservation {
+  attemptId     String    @map("attempt_id")
+  productId     String    @map("product_id")
+  quantity      Int
+  status        String    @default("ACTIVE")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  expiresAt     DateTime  @map("expires_at")
+  capturedAt    DateTime? @map("captured_at")
+  releasedAt    DateTime? @map("released_at")
+  releaseReason String?   @map("release_reason")
+
+  attempt CheckoutAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  product Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([attemptId, productId])
+  @@index([productId, status])
+  @@index([status, expiresAt])
+  @@map("stock_reservations")
+}
+
+
+model IdentityToken {
+  digest    String   @id
+  userId    String   @map("user_id")
+  purpose   String
+  target    String?
+  issuedAt  DateTime @map("issued_at")
+  expiresAt DateTime @map("expires_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, purpose])
+  @@index([expiresAt])
+  @@map("identity_tokens")
+}
+
+model RequestLimit {
+  key       String @id
+  count     Int
+  expiresAt Int    @map("expires_at")
+
+  @@index([expiresAt])
+  @@map("request_limits")
+}
+
+
+model GuestRecoveryToken {
+  digest    String   @id
+  orderId   String   @unique @map("order_id")
+  expiresAt DateTime @map("expires_at")
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("guest_recovery_tokens")
+}
+
+model Refund {
+  id               String    @id @default(cuid())
+  orderId          String    @map("order_id")
+  paymentIntentId  String?   @map("payment_intent_id")
+  chargeId         String?   @map("charge_id")
+  providerRefundId String?   @unique @map("provider_refund_id")
+  requestKey       String    @unique @map("request_key")
+  amount           Int
+  currency         String
+  reason           String
+  status           String    @default("REQUESTED")
+  source           String
+  requestedBy      String?   @map("requested_by")
+  approvedBy       String?   @map("approved_by")
+  approvedAt       DateTime? @map("approved_at")
+  firstAttemptAt   DateTime? @map("first_attempt_at")
+  retryAfter       DateTime? @map("retry_after")
+  confirmedAt      DateTime? @map("confirmed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  requester User? @relation("RefundRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+  approver User? @relation("RefundApprover", fields: [approvedBy], references: [id], onDelete: Restrict)
+
+  @@index([orderId, status])
+  @@index([source, status, retryAfter])
+  @@map("refunds")
+}
+
+model RefundException {
+  key              String   @id
+  providerRefundId String   @map("provider_refund_id")
+  paymentIntentId  String?  @map("payment_intent_id")
+  orderId          String?  @map("order_id")
+  eventId          String   @map("event_id")
+  reason           String
+  amount           Int
+  currency         String
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([createdAt])
+  @@map("refund_exceptions")
+}
+
+model ReturnRequest {
+  id          String   @id @default(cuid())
+  orderId     String   @map("order_id")
+  requestKey  String   @unique @map("request_key")
+  status      String   @default("REQUESTED")
+  reason      String
+  comment     String?
+  response    String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  items ReturnItem[]
+  events ReturnEvent[]
+
+  @@index([orderId, createdAt])
+  @@index([status, createdAt])
+  @@map("return_requests")
+}
+
+model ReturnItem {
+  id          String @id @default(cuid())
+  returnId    String @map("return_id")
+  orderItemId String @map("order_item_id")
+  quantity    Int
+  received    Int?
+  disposition String?
+
+  request ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  restock ReturnRestock?
+
+  @@unique([returnId, orderItemId])
+  @@index([orderItemId])
+  @@map("return_items")
+}
+
+model ReturnEvent {
+  id        String   @id @default(cuid())
+  returnId  String   @map("return_id")
+  actorId   String?  @map("actor_id")
+  action    String
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  request ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Restrict)
+
+  @@index([returnId, createdAt])
+  @@map("return_events")
+}
+
+model ReturnRestock {
+  returnItemId String   @id @map("return_item_id")
+  actorId      String   @map("actor_id")
+  quantity     Int
+  reason       String
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  item ReturnItem @relation(fields: [returnItemId], references: [id], onDelete: Restrict)
+
+  @@map("return_restocks")
+}
+
+model FulfillmentEvent {
+  id          String   @id @default(cuid())
+  orderId     String   @map("order_id")
+  actorId     String   @map("actor_id")
+  previous    String
+  status      String
+  carrier     String?
+  tracking    String?
+  privateNote String?  @map("private_note")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@map("fulfillment_events")
+}
+
+model ReconciliationReview {
+  key        String   @id
+  kind       String
+  evidenceId String   @map("evidence_id")
+  status     String
+  assigneeId String?  @map("assignee_id")
+  proposedBy String?  @map("proposed_by")
+  resolvedBy String?  @map("resolved_by")
+  reason     String?
+  evidence   String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  resolvedAt DateTime? @map("resolved_at")
+
+  events ReconciliationReviewEvent[]
+
+  @@unique([kind, evidenceId])
+  @@index([status, updatedAt])
+  @@map("reconciliation_reviews")
+}
+
+model ReconciliationReviewEvent {
+  id        String   @id @default(cuid())
+  reviewKey String   @map("review_key")
+  actorId   String   @map("actor_id")
+  previous  String
+  status    String
+  note      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  review ReconciliationReview @relation(fields: [reviewKey], references: [key], onDelete: Restrict)
+
+  @@index([reviewKey, createdAt])
+  @@map("reconciliation_review_events")
+}
+
+model OperationalHeartbeat {
+  job         String    @id
+  lease       String?
+  leaseUntil  DateTime? @map("lease_until")
+  startedAt   DateTime? @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+  succeededAt DateTime? @map("succeeded_at")
+  result      String?
+
+  @@map("operational_heartbeats")
 }

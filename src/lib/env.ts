@@ -9,7 +9,6 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
 
   // Auth Security
-  ADMIN_SECRET: z.string().min(8, "ADMIN_SECRET must be at least 8 characters long"),
   AUTH_SECRET: z
     .string()
     .min(16, "AUTH_SECRET must be at least 16 characters for cryptographic signing"),
@@ -36,7 +35,6 @@ function validateEnv(): Env {
   // Safe fallbacks for build time and local development
   const buildDefaults: Record<string, string> = {
     DATABASE_URL: "file:./dev.db",
-    ADMIN_SECRET: "build_placeholder_admin_secret_123",
     AUTH_SECRET: "build_placeholder_jwt_signing_key_32bytes_long",
     STRIPE_SECRET_KEY: "sk_test_build_placeholder",
     NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_test_build_placeholder",
@@ -49,7 +47,6 @@ function validateEnv(): Env {
   const dataToParse = {
     NODE_ENV: process.env.NODE_ENV,
     DATABASE_URL: process.env.DATABASE_URL || (isStrictProduction ? undefined : buildDefaults.DATABASE_URL),
-    ADMIN_SECRET: process.env.ADMIN_SECRET || (isStrictProduction ? undefined : buildDefaults.ADMIN_SECRET),
     AUTH_SECRET: process.env.AUTH_SECRET || (isStrictProduction ? undefined : buildDefaults.AUTH_SECRET),
     STRIPE_SECRET_KEY:
       process.env.STRIPE_SECRET_KEY || (isStrictProduction ? undefined : buildDefaults.STRIPE_SECRET_KEY),

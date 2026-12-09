@@ -1,19 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Image from "next/image";
-import { prisma } from "@/lib/prisma";
+import { OrderReturns } from "@/components/OrderReturns";
+import { GuestRecoveryButton } from "@/components/GuestRecoveryButton";
+import { findAccessibleOrder, hasGuestAccess } from "@/lib/order-access";
 import { formatPrice } from "@/lib/utils";
 import {
   CheckCircle2,
   Clock,
   Truck,
   Package,
-  MapPin,
   CreditCard,
   ArrowLeft,
   ShoppingBag,
   RotateCcw,
 } from "lucide-react";
+
+export const dynamic = "force-dynamic";
 
 interface OrderTrackingPageProps {
   params: Promise<{ id: string }>;
@@ -22,20 +25,13 @@ interface OrderTrackingPageProps {
 export default async function OrderTrackingPage({ params }: OrderTrackingPageProps) {
   const { id } = await params;
 
-  const order = await prisma.order.findFirst({
-    where: {
-      OR: [{ id }, { orderNumber: id }, { paymentIntentId: id }],
-    },
-    include: {
-      items: {
-        include: { product: true },
-      },
-    },
-  });
+  const order = await findAccessibleOrder(id);
 
   if (!order) {
     notFound();
   }
+
+  const guestAccess = await hasGuestAccess(id);
 
   // Order Lifecycle Timeline calculations
   const steps = [
@@ -49,7 +45,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
       title: "Processing & Packaging",
       date: null,
       status:
-        order.fulfillmentStatus === "PROCESSING"
+        ["PROCESSING", "READY_TO_SHIP"].includes(order.fulfillmentStatus)
           ? "current"
           : order.fulfillmentStatus === "SHIPPED" || order.fulfillmentStatus === "DELIVERED"
           ? "complete"
@@ -143,7 +139,7 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
           {order.trackingNumber && (
             <div className="mt-4 rounded-xl bg-slate-50 border border-slate-200/60 p-4 text-xs flex items-center justify-between">
               <div>
-                <span className="font-semibold text-slate-700">Carrier:</span> {order.trackingCarrier || "Standard Postal"}
+                <span className="font-semibold text-slate-700">Carrier:</span> {order.trackingCarrier || "Carrier not recorded"}
                 <span className="ml-4 font-semibold text-slate-700">Tracking #:</span> <span className="font-mono text-slate-900">{order.trackingNumber}</span>
               </div>
             </div>
@@ -184,42 +180,44 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
             </ul>
           </div>
 
-          {/* Shipping & Payment Receipt (Span 5) */}
+          {/* Payment Receipt (Span 5) */}
           <div className="md:col-span-5 space-y-6">
+            {guestAccess && <GuestRecoveryButton reference={id} />}
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-sm space-y-6">
               <h2 className="text-base font-bold text-slate-900">Payment Breakdown</h2>
 
               <div className="space-y-2.5 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
-                  <span className="font-semibold text-slate-900">{formatPrice(order.totalAmount)}</span>
+                  <span className="font-semibold text-slate-900">{formatPrice(order.subtotalAmount || order.totalAmount)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Standard Shipping</span>
-                  <span className="font-semibold text-emerald-600">FREE</span>
+                  <span className="font-semibold">{formatPrice(order.shippingAmount)}</span>
                 </div>
+                {order.discountAmount > 0 && <div className="flex justify-between"><span>Discount</span><span>−{formatPrice(order.discountAmount)}</span></div>}
                 <div className="pt-3 border-t border-slate-100 flex justify-between text-sm font-extrabold text-slate-900">
-                  <span>Total Paid</span>
+                  <span>{order.paymentStatus === "PAID" ? "Total paid" : "Order total"}</span>
                   <span className="text-base text-indigo-600">{formatPrice(order.totalAmount)}</span>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Delivery Address</h3>
-                <div className="text-xs text-slate-600 leading-relaxed">
-                  <p className="font-semibold text-slate-900">{order.customerName || "Customer"}</p>
-                  <p>{order.shippingAddress || "Standard Ground Dispatch"}</p>
-                  {order.shippingCity && (
-                    <p>
-                      {order.shippingCity}, {order.shippingState} {order.shippingPostal}
-                    </p>
-                  )}
-                  <p className="text-slate-400 mt-1">{order.customerEmail}</p>
                 </div>
               </div>
             </div>
           </div>
         </div>
+        {!!order.fulfillmentEvents.length && <section className="rounded-2xl border bg-white p-5">
+          <h2 className="text-lg font-semibold">Recorded shipment history</h2>
+          <ul>{order.fulfillmentEvents.map(event => <li key={event.id}>
+            {event.status.toLowerCase().replaceAll("_", " ")} · {event.createdAt.toLocaleDateString("en-US")}
+            {event.tracking && ` · ${event.carrier ?? "Carrier not recorded"} · ${event.tracking}`}
+          </li>)}</ul>
+        </section>}
+        {!!order.refunds.length && <section className="rounded-2xl border bg-white p-5">
+          <h2 className="text-lg font-semibold">Refund status</h2>
+          <ul>{order.refunds.map(refund => <li key={refund.id}>
+            {refund.source === "DEMO" && "Synthetic · "}{refund.amount} {refund.currency.toUpperCase()} minor units · {refund.status === "SUCCEEDED" ? "confirmed" : "pending confirmation"}
+          </li>)}</ul>
+        </section>}
+        <OrderReturns reference={id} order={order} />
       </div>
     </div>
   );

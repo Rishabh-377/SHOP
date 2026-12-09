@@ -5,152 +5,100 @@ import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { setAdminSessionCookie, clearAdminSessionCookie, getCurrentAdmin } from "@/lib/auth";
+import { updateOnHandStock } from "@/lib/admin-stock";
+import { signAdminToken } from "@/lib/admin-session";
+import { getLoginRedirect } from "@/lib/login-redirect";
 import { logAuditEvent } from "@/lib/audit";
 import { logger } from "@/lib/logger";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { CreateProductSchema, UpdateProductSchema } from "@/lib/validation";
-import { FulfillmentStatus, PaymentStatus } from "@/types/enums";
+import { headers } from "next/headers";
+import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
+import { AdminLoginSchema, CreateProductSchema, UpdateProductSchema } from "@/lib/validation";
+import { attachExpiredCheckoutIntent, cleanExpiredReservations } from "@/lib/reservation-cleanup";
+import type { FulfillmentStatus } from "@/types/enums";
+import { recordFulfillment } from "@/lib/fulfillment";
 
-/**
- * Enterprise Admin Login Server Action
- * Supports email + password verification with bcrypt, fallback secret passphrase, and rate limiting
- */
-export async function loginAdmin(prevState: any, formData: FormData) {
-  const email = (formData.get("email") as string)?.trim() || "admin@shop.internal";
-  const password = formData.get("passcode") as string;
-  const redirectTarget = (formData.get("from") as string) || "/admin";
+const invalidAdminCredentials = { error: "Invalid email or administrative password." };
+// Give unknown identities the same bcrypt work factor as provisioned administrators.
+const unknownAdminPasswordHash = "$2b$12$xZloSGqIERrFTF/7ljKAQuIbT4zAnyIXE6UmtpnbwQrhbFJtqhmIW";
 
-  // 1. Rate Limit Login Attempts
-  const rateCheck = checkRateLimit(`login_${email}`, { limit: 5, windowMs: 60 * 1000 });
-  if (!rateCheck.success) {
-    logger.warn("Admin login rate limit exceeded", { email });
-    return { error: `Too many login attempts. Please wait ${rateCheck.reset} seconds.` };
-  }
+export async function loginAdmin(_previousState: unknown, formData: FormData) {
+  const credentials = AdminLoginSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("passcode"),
+  });
+  if (!credentials.success) return invalidAdminCredentials;
 
-  if (!password) {
-    return { error: "Password is required" };
+  const { email, password } = credentials.data;
+  if (!await takeLimit("admin-login-origin", trustedClient(await headers()), 120, 60) ||
+      !await takeLimit("admin-login-account", email, 5, 60)) {
+    return invalidAdminCredentials;
   }
 
   try {
-    // 2. Query admin user from database
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [{ email }, { role: "ADMIN" }],
-      },
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, role: true, passwordHash: true },
     });
-
-    let isValid = false;
-    let authenticatedUser = user;
-
-    if (user && (await bcrypt.compare(password, user.passwordHash))) {
-      isValid = true;
-    } else if (
-      process.env.ADMIN_SECRET &&
-      process.env.ADMIN_SECRET.length >= 8 &&
-      password === process.env.ADMIN_SECRET
-    ) {
-      // Fallback emergency passphrase for initial bootstrapping (only if explicitly configured with >= 8 chars)
-      isValid = true;
-      if (!authenticatedUser) {
-        authenticatedUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
-      }
+    const passwordMatches = await bcrypt.compare(password, user?.passwordHash ?? unknownAdminPasswordHash);
+    if (!user || user.role !== "ADMIN" || !passwordMatches) {
+      await logAuditEvent({ userEmail: email, action: "ADMIN_LOGIN_FAILED" });
+      return invalidAdminCredentials;
     }
 
-    if (!isValid || !authenticatedUser) {
-      logger.warn("Failed admin login attempt", { email });
-      await logAuditEvent({
-        userEmail: email,
-        action: "ADMIN_LOGIN_FAILED",
-        details: { reason: "Invalid credentials" },
-      });
-      return { error: "Invalid email or administrative password." };
-    }
-
-    // 3. Issue cryptographically signed JWT session cookie
-    const { signAdminToken } = await import("@/lib/auth");
-    const token = await signAdminToken({
-      userId: authenticatedUser.id,
-      email: authenticatedUser.email,
-      role: authenticatedUser.role,
-      name: authenticatedUser.name,
-    });
-
+    const token = await signAdminToken({ userId: user.id, email: user.email, role: user.role });
     await setAdminSessionCookie(token);
-
-    logger.info("Admin successfully logged in", { email: authenticatedUser.email });
-    await logAuditEvent({
-      userId: authenticatedUser.id,
-      userEmail: authenticatedUser.email,
-      action: "ADMIN_LOGIN_SUCCESS",
-    });
-  } catch (error: any) {
-    logger.error("Admin login system error", {}, error);
-    return { error: "An unexpected error occurred during login." };
+    await logAuditEvent({ userId: user.id, userEmail: user.email, action: "ADMIN_LOGIN_SUCCESS" });
+  } catch (error) {
+    logger.error("Admin login system error", {}, error instanceof Error ? error : undefined);
+    return invalidAdminCredentials;
   }
 
-  redirect(redirectTarget);
+  redirect(getLoginRedirect(formData.get("from"), "admin"));
 }
 
 /**
  * Enterprise Admin Logout Action
  */
 export async function logoutAdmin() {
-  const currentAdmin = await getCurrentAdmin();
-  if (currentAdmin) {
-    await logAuditEvent({
-      userId: currentAdmin.userId,
-      userEmail: currentAdmin.email,
-      action: "ADMIN_LOGOUT",
-    });
-    logger.info("Admin logged out", { email: currentAdmin.email });
+  try {
+    const currentAdmin = await getCurrentAdmin();
+    if (currentAdmin) {
+      await logAuditEvent({
+        userId: currentAdmin.userId,
+        userEmail: currentAdmin.email,
+        action: "ADMIN_LOGOUT",
+      });
+    }
+  } catch (error) {
+    logger.error("Admin logout audit failed", {}, error instanceof Error ? error : undefined);
+  } finally {
+    await clearAdminSessionCookie();
   }
 
-  await clearAdminSessionCookie();
   redirect("/admin/login");
 }
 
 /**
  * Toggle/Update Order Fulfillment Status with Audit Logging
  */
-export async function updateOrderFulfillmentStatus(
-  orderId: string,
-  newStatus: FulfillmentStatus
-) {
+export async function updateOrderFulfillmentStatus(orderId: string, newStatus: FulfillmentStatus,
+  shipment?: { carrier: string; tracking: string; note: string }) {
   const admin = await getCurrentAdmin();
-  if (!admin) {
-    return { error: "Unauthorized: Administrator privileges required" };
-  }
-
+  if (!admin) return { error: "Administrator access is required." };
+  if (typeof orderId !== "string" || orderId.length > 128 ||
+      (shipment && (typeof shipment.carrier !== "string" || typeof shipment.tracking !== "string" ||
+        typeof shipment.note !== "string"))) return { error: "Invalid fulfillment details." };
   try {
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-    });
-
-    if (!order) {
-      return { error: "Order not found" };
+    if (!await recordFulfillment({ orderId, actor: admin.userId, status: newStatus, carrier: shipment?.carrier, tracking: shipment?.tracking, note: shipment?.note })) {
+      return { error: "This change is unavailable. Review payment, refund and shipment details." };
     }
-
-    const updated = await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        fulfillmentStatus: newStatus,
-      },
-    });
-
-    await logAuditEvent({
-      userId: admin.userId,
-      userEmail: admin.email,
-      action: "ORDER_FULFILLMENT_UPDATED",
-      targetId: orderId,
-      details: { previousStatus: order.fulfillmentStatus, newStatus },
-    });
-
     revalidatePath("/admin/orders");
     revalidatePath("/admin");
-    return { success: true, status: updated.fulfillmentStatus };
-  } catch (error: any) {
-    logger.error("Failed to update order fulfillment", { orderId }, error);
-    return { error: "Failed to update order fulfillment status" };
+    revalidatePath("/orders/[id]", "page");
+    return { success: true, status: newStatus };
+  } catch {
+    logger.error("fulfillment_transition_failed");
+    return { error: "Unable to update order fulfillment." };
   }
 }
 
@@ -192,7 +140,7 @@ export async function createProduct(prevState: any, formData: FormData) {
       counter++;
     }
 
-    const priceInCents = Math.round(price * 100);
+    const priceInCents = price;
 
     const product = await prisma.product.create({
       data: {
@@ -227,59 +175,27 @@ export async function createProduct(prevState: any, formData: FormData) {
 /**
  * Update Product Details (Price, Inventory, Active status)
  */
-export async function updateProductDetails(prevState: any, formData: FormData) {
+export async function updateProductDetails(_previousState: unknown, formData: FormData) {
   const admin = await getCurrentAdmin();
-  if (!admin) {
-    return { error: "Unauthorized" };
-  }
-
-  const productId = formData.get("id") as string;
-  const rawData = {
-    id: productId,
-    title: formData.get("title"),
-    description: formData.get("description"),
-    price: formData.get("price"),
-    inventoryCount: formData.get("inventoryCount"),
-    imageUrl: formData.get("imageUrl"),
-    isActive: formData.get("isActive") === "true",
-  };
-
-  const parsed = UpdateProductSchema.safeParse(rawData);
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0].message };
-  }
-
+  if (!admin) return { error: "Unauthorized" };
+  const parsed = UpdateProductSchema.omit({ inventoryCount: true, isActive: true }).safeParse({
+    id: formData.get("id"), title: formData.get("title"), description: formData.get("description"),
+    price: formData.get("price"), imageUrl: formData.get("imageUrl"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { id, title, description, price, imageUrl } = parsed.data;
   try {
-    const { title, description, price, inventoryCount, imageUrl, isActive } = parsed.data;
-    const priceInCents = Math.round(price * 100);
-
-    const updated = await prisma.product.update({
-      where: { id: productId },
-      data: {
-        title,
-        description,
-        priceInCents,
-        inventoryCount,
-        imageUrl,
-        isActive,
-      },
+    const product = await prisma.product.update({
+      where: { id }, data: { title, description, priceInCents: price, imageUrl },
+      select: { slug: true },
     });
-
-    await logAuditEvent({
-      userId: admin.userId,
-      userEmail: admin.email,
-      action: "PRODUCT_UPDATED",
-      targetId: productId,
-      details: { priceInCents, inventoryCount, isActive },
-    });
-
+    await logAuditEvent({ userId: admin.userId, action: "PRODUCT_UPDATED", targetId: id });
     revalidatePath("/admin/products");
-    revalidatePath(`/products/${productId}`);
+    revalidatePath(`/products/${product.slug}`);
     revalidatePath("/");
-    return { success: true, product: updated };
-  } catch (error: any) {
-    logger.error("Failed to update product", { productId }, error);
-    return { error: "Failed to update product" };
+    return { success: true };
+  } catch {
+    return { error: "Failed to update product." };
   }
 }
 
@@ -334,6 +250,9 @@ export async function deleteProduct(productId: string) {
       };
     }
 
+    if (await prisma.stockReservation.count({ where: { productId } })) {
+      return { error: "This product has reservation history. Archive the product instead." };
+    }
     await prisma.product.delete({ where: { id: productId } });
 
     await logAuditEvent({
@@ -350,4 +269,49 @@ export async function deleteProduct(productId: string) {
     logger.error("Failed to delete product", { productId }, error);
     return { error: "Failed to delete product" };
   }
+}
+
+export async function runReservationCleanup() {
+  const admin = await getCurrentAdmin();
+  if (!admin) throw new Error("Unauthorized");
+  if (process.env.SHOP_DISABLE_PAYMENTS === "1") redirect("/admin/orders?recovery=offline");
+  const results = await cleanExpiredReservations();
+  await logAuditEvent({ userId: admin.userId, action: "STOCK_RESERVATION_CLEANUP", details: { results } });
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin/products");
+}
+
+export async function recoverExpiredReservation(form: FormData) {
+  const admin = await getCurrentAdmin();
+  if (!admin) throw new Error("Unauthorized");
+  if (process.env.SHOP_DISABLE_PAYMENTS === "1") redirect("/admin/orders?recovery=offline");
+  const attemptId = form.get("attemptId");
+  const intentId = form.get("intentId");
+  if (typeof attemptId !== "string" || !/^[a-f0-9]{64}$/.test(attemptId) ||
+      typeof intentId !== "string" || !/^pi_[A-Za-z0-9_]{1,120}$/.test(intentId)) {
+    redirect("/admin/orders?recovery=invalid");
+  }
+  try {
+    await attachExpiredCheckoutIntent(attemptId, intentId);
+  } catch {
+    redirect("/admin/orders?recovery=failed");
+  }
+  await logAuditEvent({ userId: admin.userId, action: "STOCK_RESERVATION_INTENT_LINKED", targetId: attemptId });
+  revalidatePath("/admin/orders");
+  redirect("/admin/orders?recovery=verified");
+}
+
+export async function updateInventoryOnHand(form: FormData) {
+  const admin = await getCurrentAdmin();
+  if (!admin) throw new Error("Unauthorized");
+  const id = form.get("productId");
+  const raw = form.get("onHand");
+  if (typeof id !== "string" || typeof raw !== "string" || !/^\d{1,10}$/.test(raw) || Number(raw) > 2147483647) {
+    redirect("/admin/products?stock=invalid");
+  }
+  if (!(await updateOnHandStock(id, Number(raw)))) redirect("/admin/products?stock=conflict");
+  await logAuditEvent({ userId: admin.userId, action: "STOCK_ON_HAND_UPDATED", targetId: id, details: { onHand: Number(raw) } });
+  revalidatePath("/admin/products");
+  revalidatePath("/");
+  redirect("/admin/products?stock=updated");
 }

@@ -6,3 +6,69 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 
 - Added [agent guidance](AGENTS.md), [product context](PROJECT_CONTEXT.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [task status](TASKS.md), and [bug register](BUGS.md). Added this changelog as the baseline for future verified changes.
 - Recorded the audit's local verification results, release blockers, and remaining deployment checks. This release entry covers documentation only.
+
+### Phase 3 repository foundation
+
+- Initialized local `main` from the supplied workspace and committed the reviewed snapshot at `c946d0241105f9057070ec9941d57d7e4c8f0368`. Created `fix/p0-security-hardening` for the next phase.
+- Added [.gitignore](.gitignore) and reviewed 112 candidate files for secret or generated content before making the baseline commit.
+- Verified tests, lint, TypeScript, both Prisma schemas, and a configured production build on Node 20 and Node 24. Recorded commands, warnings, and open verification in [TASKS.md](TASKS.md#phase-3-verification). No application behavior or dependency versions changed.
+
+### Phase 4 framework and administrator security
+
+- Patched Next.js, React, React DOM, Sentry, Zod, and affected PostCSS packages. Moved bcrypt and Zod into the runtime dependency set.
+- Replaced shared admin authentication with exact identity and role validation, versioned administrator sessions, database-backed protected routes and actions, safe redirects, and an operator-only administrator provisioner.
+- Added admin action and session regression tests plus production-mode browser coverage of administrator, customer, and native form journeys. Recorded results, dependency advisories, and remaining release work in [TASKS.md](TASKS.md#phase-4-framework-and-authentication).
+
+### Phase 5A authentication and order privacy
+
+- Scoped account and tracking reads to database ownership or a signed browser credential for a single guest order. Removed personal fields from tracking and bound new signed-in purchases to the server-verified customer identity.
+- Added database-backed customer session validation and logout revocation using existing fields. Added guarded administrator fulfillment transitions and security regressions for customer, guest, checkout, and administrator paths.
+- Preserved the Phase 4 checkpoint. No database schema changes or automatic legacy ownership assignments.
+
+### Phase 5B checkout financial integrity
+
+- Centralized USD price and coupon calculations. Added checkout review, durable price snapshots, and idempotent PaymentIntent association.
+- Added signed payment verification, reconciliation for payment and stock exceptions, and private checkout status. Removed redirect-driven cart clearing.
+- Added additive migrations, pricing and webhook regressions, a concurrent SQLite coupon test, and a browser checkout check. Production deployment remains on hold.
+
+### Phase 5C inventory reservations
+
+- Allocate available stock and coupon capacity in one checkout transaction. Capture or release stock after verified payment outcomes.
+- Add expired reservation cleanup with a durable lease, administrator recovery and stock controls, and an optional authenticated job endpoint.
+- Add additive migrations and isolated SQLite, PostgreSQL, and browser regression coverage.
+
+### Phase 5D dependency security
+
+- Pin Node 24 LTS for development and CI, remediate npm advisories, remove unused direct dependencies, and require explicit Prisma client generation after a lifecycle-disabled install.
+- Verify npm registry provenance and SHA-512 package integrity. Run full and production npm advisory gates in Actions alongside lint, type checks, schema validation, build, Chrome, and disposable PostgreSQL. Add conservative Dependabot version-update configuration.
+- Verify 93 automated, six browser, and 23 real PostgreSQL tests locally. Both npm audit scopes reported zero findings. See the [advisory and verification ledger](TASKS.md#phase-5d-dependency-security). Production release remains on hold.
+
+### Phase 5E payment staging
+
+- Add isolated loopback PostgreSQL staging with a private sandbox configuration, synthetic data, offline cleanup smoke tests, local diagnostics, and a read-only Stripe payment verification command.
+- Add structured payment and cleanup signals and withhold private checkout requests and Stripe return references from Sentry. Cover signed synthetic retry, deduplication, and log privacy on the existing database suites.
+- Add the [reproducible staging and staff runbook](STAGING_PAYMENTS.md). Real Stripe and alert delivery evidence remains blocked pending test credentials and an approved destination.
+
+### 2026-12-09 staging startup fix
+
+- Set a deterministic locale on disposable PostgreSQL child processes and surface the startup log when PostgreSQL fails. Verified Homebrew PostgreSQL 17.12 startup and bind-failure diagnostics on Apple Silicon.
+
+### Phase 5E.1 commercial demo
+
+- Add isolated local demo startup, generated synthetic identities, catalog and order fixtures, and truthful payment-unavailable behavior.
+- Repair legacy development SQLite checkout schema and add a startup check and verified backup upgrade command.
+- Refresh storefront and merchant dashboard, fix search and unsupported marketing claims, and add protected coupon, category and saved-address workflows.
+
+### Phase 5F customer accounts
+
+- Add mailbox verification, password recovery and change, confirmed email change, security notifications and database-validated session revocation.
+- Share purpose-scoped database rate limits across instances. Use private synthetic local mail capture and trusted HTTPS links for hosted delivery.
+- Add customer profile and address editing, default shipping selection, persistent account wishlist and one-time scoped guest recovery.
+- Apply additive SQLite and PostgreSQL identity migrations and verify the upgraded development and commercial demo data against protected backups.
+
+### Phase 6 commerce operations
+
+- Add a durable refund ledger, dual staff approval for sandbox execution, Stripe refund reconciliation, and currency-separated captured sales and refund reporting.
+- Add private return requests, merchant inspection, and idempotent stock restoration independent of refunds.
+- Add guarded fulfillment history, carrier tracking, and independent review of payment and refund exceptions.
+- Add authenticated operational maintenance and heartbeat, strengthen database upgrade checks, and serve the isolated commercial demo in production mode.

@@ -27,7 +27,7 @@ export default function GlobalError({
             Something went wrong
           </h1>
           <p className="text-sm text-slate-500">
-            We encountered an unexpected error while loading this page. Our engineers have been alerted.
+            We could not load this page. Try again or return to the storefront.
           </p>
         </div>
 

@@ -3,51 +3,69 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/run-local.cjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "postinstall": "prisma generate",
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts",
+    "test:e2e": "node scripts/run-auth-e2e.cjs",
+    "test:stock:postgres": "node scripts/run-stock-postgres.cjs",
+    "prisma:generate": "prisma generate",
+    "security:lockfile": "node scripts/check-lockfile.cjs",
+    "staging": "node scripts/staging.cjs",
+    "db:check": "node scripts/dev-database.cjs check",
+    "db:upgrade": "node scripts/dev-database.cjs upgrade",
+    "demo": "node scripts/run-local.cjs --demo"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
-    "@sentry/nextjs": "^10.73.0",
+    "@sentry/nextjs": "10.78.0",
     "@stripe/react-stripe-js": "^6.8.2",
     "@stripe/stripe-js": "^9.14.0",
-    "@types/node": "^26.3.0",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.5",
     "autoprefixer": "^10.5.4",
-    "clsx": "^2.1.1",
+    "bcryptjs": "^3.0.3",
     "jose": "^6.2.10",
     "lucide-react": "^1.34.0",
-    "next": "15.1.7",
+    "next": "15.5.29",
     "postcss": "^8.5.26",
     "prisma": "6.19.3",
-    "react": "19.0.0",
-    "react-dom": "19.0.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "stripe": "^22.5.0",
-    "tailwind-merge": "^3.6.0",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3",
+    "zod": "4.6.6",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
-    "@eslint/compat": "^2.1.1",
-    "@types/bcryptjs": "^2.4.6",
-    "@types/jsonwebtoken": "^9.0.10",
+    "@playwright/test": "1.62.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
     "@vitejs/plugin-react": "^6.1.0",
-    "bcryptjs": "^3.0.3",
-    "eslint": "^8.57.1",
-    "eslint-config-next": "^15.1.7",
-    "jsonwebtoken": "^9.0.3",
-    "vitest": "^4.1.11",
-    "zod": "^4.4.3"
+    "eslint": "9.39.5",
+    "eslint-config-next": "15.5.29",
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.26"
+    },
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.0",
+      "effect": "3.22.1"
+    },
+    "@sentry/bundler-plugins": {
+      "glob": "14.0.6"
+    }
+  },
+  "engines": {
+    "node": ">=24.23.0 <25",
+    "npm": ">=11 <12"
   }
 }

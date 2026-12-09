@@ -1,0 +1,155 @@
+const { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join, resolve } = require("node:path");
+const { backup, DatabaseSync } = require("node:sqlite");
+
+const root = resolve(__dirname, "..");
+const target = join(root, "prisma", "dev.db");
+
+function milestones(db) {
+  const table = (name) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
+  const column = (table, name) => !!db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").get(table, name);
+  const index = (name) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?").get(name);
+  if (!table("products") || !table("users") || !table("orders")) throw new Error("Expected an initialized SHOP database.");
+  const pricing = [table("checkout_attempts"), table("payment_reconciliations"), index("checkout_attempts_payment_intent_id_key")];
+  const stock = [column("products", "reserved_count"), table("stock_reservations"),
+    ...["cleanup_after", "cleanup_error", "reservation_expires_at"].map((name) => column("checkout_attempts", name)),
+    ...["stock_reservations_product_id_status_idx", "stock_reservations_status_expires_at_idx",
+      "checkout_attempts_status_reservation_expires_at_cleanup_after_idx"].map(index)];
+  if ([pricing, stock].some((bits) => bits.some(Boolean) && !bits.every(Boolean)) || (stock[0] && !pricing[0])) {
+    throw new Error("Partial checkout migration detected. Inspect the schema and recover from a verified backup before continuing.");
+  }
+  if (stock[0]) {
+    const definition = db.prepare("SELECT sql FROM sqlite_schema WHERE name = ?").get("products").sql;
+    const reservation = db.prepare("SELECT sql FROM sqlite_schema WHERE name = ?").get("stock_reservations").sql;
+    if (!definition.includes("2147483647") || !reservation.includes("stock_reservation_valid")) {
+      throw new Error("Stock constraints are missing. Inspect the schema before using this database.");
+    }
+  }
+  return { pricing: pricing[0], stock: stock[0] };
+}
+
+function integrity(db) {
+  if (db.prepare("PRAGMA integrity_check").all().some((row) => row.integrity_check !== "ok") ||
+      db.prepare("PRAGMA foreign_key_check").all().length) {
+    throw new Error("Database integrity or referential integrity check failed.");
+  }
+}
+
+function applyCheckoutMigrations(db) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const locked = milestones(db);
+    if (!locked.pricing) db.exec(readFileSync(join(root, "prisma", "checkout_financial_integrity_sqlite.sql"), "utf8"));
+    if (!locked.stock) {
+      const sql = readFileSync(join(root, "prisma", "stock_reservations_sqlite.sql"), "utf8");
+      const transaction = /^PRAGMA foreign_keys=ON;\s*BEGIN;([\s\S]*)COMMIT;\s*$/.exec(sql);
+      if (!transaction) throw new Error("Unexpected stock migration format.");
+      db.exec(transaction[1]);
+    }
+    milestones(db);
+    integrity(db);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+function identityState(db) {
+  const exists = (name) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?").get(name);
+  const parts = [!!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'email_verified_at'").get(),
+    ...["identity_tokens", "request_limits", "identity_tokens_user_id_purpose_key",
+      "identity_tokens_expires_at_idx", "request_limits_expires_at_idx", "guest_recovery_tokens",
+      "guest_recovery_tokens_order_id_key", "guest_recovery_tokens_expires_at_idx"].map(exists)];
+  if (parts.some(Boolean) && !parts.every(Boolean)) throw new Error("Partial identity migration. Review this database before startup.");
+  return { tables: parts.every(Boolean), index: exists("users_email_casefold_key") };
+}
+
+function applyIdentityMigration(db) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const current = identityState(db);
+    if (!current.tables) db.exec(readFileSync(join(root, "prisma", "customer_identity_sqlite.sql"), "utf8"));
+    else if (!current.index) db.exec('CREATE UNIQUE INDEX "users_email_casefold_key" ON "users"(lower("email"))');
+    integrity(db);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+const commerceMigrations = [
+  ["refunds_sqlite.sql", ["refunds", "refund_exceptions", "refunds_provider_refund_id_key",
+    "refunds_request_key_key", "refunds_order_id_status_idx", "refunds_source_status_retry_after_idx"]],
+  ["returns_sqlite.sql", ["return_requests", "return_items", "return_events", "return_restocks",
+    "return_requests_request_key_key", "return_items_return_id_order_item_id_key"], "delivered_at"],
+  ["fulfillment_sqlite.sql", ["fulfillment_events", "reconciliation_reviews", "reconciliation_review_events",
+    "reconciliation_reviews_kind_evidence_id_key"]],
+  ["operations_sqlite.sql", ["operational_heartbeats"]],
+];
+
+function commerceState(db, names, orderColumn) {
+  const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?");
+  const parts = names.map(name => Boolean(exists.get(name)));
+  if (orderColumn) parts.push(Boolean(db.prepare("SELECT 1 FROM pragma_table_info('orders') WHERE name = ?").get(orderColumn)));
+  if (parts.some(Boolean) && !parts.every(Boolean)) throw new Error("Partial commerce migration. Review the verified backup before startup.");
+  return parts.every(Boolean);
+}
+
+function applyCommerceMigrations(db) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const [file, names, orderColumn] of commerceMigrations) {
+      if (!commerceState(db, names, orderColumn)) db.exec(readFileSync(join(root, "prisma", file), "utf8"));
+    }
+    integrity(db);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+async function main() {
+  const action = process.argv[2];
+  if (!["check", "upgrade"].includes(action)) throw new Error("Use npm run db:check or npm run db:upgrade.");
+  if (!existsSync(target) || realpathSync(target) !== join(realpathSync(root), "prisma", "dev.db")) {
+    throw new Error("Expected prisma/dev.db as a regular local database. Initialize a new demo with npm run demo.");
+  }
+  const db = new DatabaseSync(target, { readOnly: action === "check" });
+  try {
+    db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
+    const current = milestones(db);
+    const identity = identityState(db);
+    if (current.stock && identity.tables && identity.index && commerceMigrations.every(([, names, orderColumn]) => commerceState(db, names, orderColumn))) {
+      integrity(db);
+      console.log("Local SQLite commerce schema and integrity checks passed.");
+      return;
+    }
+    if (action === "check") throw new Error("Local SQLite is missing checkout, identity or commerce migrations. Stop the dev server and run npm run db:upgrade.");
+    const directory = mkdtempSync(join(tmpdir(), "shop-db-backup-"));
+    chmodSync(directory, 0o700);
+    const file = join(directory, "dev.db");
+    await backup(db, file);
+    chmodSync(file, 0o600);
+    const copy = new DatabaseSync(file, { readOnly: true });
+    try { integrity(copy); } finally { copy.close(); }
+    console.log(`Verified pre-upgrade backup: ${file}`);
+
+    if (!current.stock) applyCheckoutMigrations(db);
+    applyIdentityMigration(db);
+    applyCommerceMigrations(db);
+    console.log("Local SQLite migrations applied.");
+  } finally {
+    db.close();
+  }
+}
+
+module.exports = { applyCheckoutMigrations, milestones, applyIdentityMigration, applyCommerceMigrations };
+
+if (require.main === module) main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

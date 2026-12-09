@@ -1,78 +1,64 @@
-# SHOP - Modern Headless E-Commerce Platform
+# SHOP
 
-A production-grade, high-performance headless e-commerce storefront and secure admin panel built from scratch with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Prisma ORM, Zustand, and Stripe Elements.
+SHOP is an e-commerce storefront and merchant workspace built with Next.js 15 App Router, React 19, TypeScript, Tailwind CSS, Prisma, and Stripe Elements. It runs as a single application. Local development uses SQLite, and the repository includes a separate PostgreSQL schema and migrations for staging and production.
 
----
+## Current features
 
-## 🌟 Key Architecture & Features
+- Server-rendered catalog and product pages with category filters, price sorting, and product metadata.
+- Browser-persistent cart and wishlist, plus customer registration, sign-in, and order history.
+- Stripe PaymentIntent checkout and signed webhook handling for order creation.
+- Merchant dashboard, catalog updates, fulfillment controls, and customer and coupon directories. Server-side checks enforce staff identity and role.
 
-- **Storefront & Catalog**: Server-rendered catalog with responsive product grid, dynamic SEO metadata, and JSON-LD product schemas.
-- **Authoritative Server Pricing**: All monetary math is handled strictly in integer cents (`priceInCents`, `totalAmount`) to eliminate floating-point calculation errors. Frontend cart prices are never trusted.
-- **PCI DSS Compliant Checkout**: Integrated with Stripe Elements. Raw credit card data never touches the application backend or database.
-- **Persistent Shopping Cart**: Zustand store with `localStorage` persistence, stock boundary checks, and slide-out cart drawer.
-- **Idempotent Stripe Webhooks**: Atomic transaction (`prisma.$transaction`) recording `Order` and snapshot `OrderItem` rows while automatically decrementing stock inventory on verified payment.
-- **Enterprise Admin Portal**: Protected by Next.js edge middleware with signed JWT session tokens, bcrypt password hashing, order fulfillment status management, product catalog controls, and audit logging.
-- **Security & Rate Limiting**: Built-in sliding window rate limiter on checkout and login endpoints, security response headers (HSTS, CSP, nosniff, DENY frame options), and structured JSON logging.
+Phases 5A–5D added private order access, authoritative checkout pricing, transactional stock reservations, and dependency security checks. **Production release remains on hold** pending Stripe test-mode evidence and operational release gates. [Roadmap](ROADMAP.md) · [Known issues](BUGS.md)
 
----
+## Local setup
 
-## 🚀 Quick Start (Local Development)
+Use `nvm install` if needed, then select the Node 24 LTS patch pinned in `.nvmrc`. CI uses the same patch. Generate the SQLite Prisma client explicitly after installing dependencies.
 
-### 1. Clone & Install
-```bash
-git clone <repo-url>
-cd SHOP
-npm install
-```
-
-### 2. Configure Environment
-```bash
+```sh
+nvm use
+npm run security:lockfile
+npm ci --ignore-scripts
+npm run prisma:generate
 cp .env.example .env
 ```
-*The default `.env` is pre-configured with local SQLite (`file:./dev.db`) and demo credentials.*
 
-### 3. Initialize & Seed Database
-```bash
-npx prisma db push
-npm run seed
-```
-*This populates the catalog with 6 sample products and creates the default administrator (`admin@shop.internal` / `AdminPassword2026!Secure`).*
+Edit `.env` before starting the app. Generate `AUTH_SECRET` with `openssl rand -base64 32` and keep the value private. Catalog-only development can retain the template's Stripe placeholders while working on the storefront. Use matching Stripe **test-mode** keys and the test webhook signing secret when exercising payments.
 
-### 4. Start Development Server
-```bash
+| Variable | Local setup |
+| --- | --- |
+| `DATABASE_URL` | Use `file:./dev.db` for SQLite. The path resolves relative to the Prisma schema. |
+| `AUTH_SECRET` | Set a locally generated signing secret. |
+| `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Set matching test-mode values for actual gateway tests. The publishable key is the only Stripe key intended for the browser. |
+| `NEXT_PUBLIC_APP_URL` | Use `http://localhost:3000` for local development. |
+| `LOG_LEVEL` | Optional. |
+| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional monitoring configuration. Leave blank for local development. |
+
+Initialize the local schema and start the development server.
+
+```sh
+test -e prisma/dev.db || touch prisma/dev.db
+npx prisma db push --schema prisma/schema.prisma
 npm run dev
 ```
-- **Storefront**: [http://localhost:3000](http://localhost:3000)
-- **Admin Panel**: [http://localhost:3000/admin](http://localhost:3000/admin)
 
----
+The app opens at [localhost:3000](http://localhost:3000). The database starts empty. The optional demo seed uses `tsx`, which the lockfile does not currently provide. See the [seed issue](BUGS.md#shop-001--fresh-setup-cannot-run-the-seed-command). Provision a staff identity through the [operator procedure](ARCHITECTURE.md#administrator-provisioning-and-session-cutover), then visit [admin sign-in](http://localhost:3000/admin/login).
 
-## 🧪 Testing & Quality Gates
+## Verification and production-mode commands
 
-```bash
-# Run unit and integration test suite
+```sh
 npm test
-
-# Run TypeScript type-checking
-npx tsc --noEmit
-
-# Run production build
+npm run lint
+npx --no-install tsc --noEmit --incremental false
 npm run build
+npm run start
 ```
 
----
+Run `npx playwright install chromium` once, then `npm run test:e2e` for the browser authentication checks. The browser runner creates a temporary SQLite fixture, builds the app, and starts a loopback server.
 
-## 🔒 Admin Access Credentials (Local Dev Seed)
+## Project documentation
 
-- **URL**: `http://localhost:3000/admin`
-- **Email**: `admin@shop.internal`
-- **Password**: `AdminPassword2026!Secure`
-- **Emergency Passphrase**: `admin123`
-
----
-
-## 📖 Additional Documentation
-
-- **[`PRODUCTION_AUDIT.md`](./PRODUCTION_AUDIT.md)**: Comprehensive architectural and security audit.
-- **[`DEPLOYMENT.md`](./DEPLOYMENT.md)**: Full production deployment guide (PostgreSQL migration, Stripe webhooks, Vercel).
-- **[`FINAL_PROJECT_REPORT.md`](./FINAL_PROJECT_REPORT.md)**: Executive engineering summary and deliverables verification.
+- [Development conventions](AGENTS.md) and [project context](PROJECT_CONTEXT.md)
+- [Architecture and configuration](ARCHITECTURE.md) and [deployment guide](DEPLOYMENT.md)
+- [Task status and verification evidence](TASKS.md) and [changelog](CHANGELOG.md)
+- [Original audit](PRODUCTION_AUDIT.md) and [engineering handoff](FINAL_PROJECT_REPORT.md)

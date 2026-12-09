@@ -1,90 +1,97 @@
-name: CI/CD Pipeline
+name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, 'feature/**', 'fix/**']
   pull_request:
-    branches: [main, master]
 
-env:
-  NODE_VERSION: '20'
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm run lint
-
-  typecheck:
-    name: Type Check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npx tsc --noEmit
-
-  test:
-    name: Unit Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm test
-
-  build:
-    name: Production Build
-    needs: [lint, typecheck, test]
-    runs-on: ubuntu-latest
+  checks:
+    name: Application and browser checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
-      DATABASE_URL: 'file:./dev.db'
-      ADMIN_SECRET: 'ci_pipeline_secret_phrase_123'
-      AUTH_SECRET: 'ci_pipeline_jwt_signing_key_456'
-      STRIPE_SECRET_KEY: 'sk_test_ci_placeholder'
-      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_test_ci_placeholder'
-      STRIPE_WEBHOOK_SECRET: 'whsec_ci_placeholder'
-      NEXT_PUBLIC_APP_URL: 'http://localhost:3000'
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm run build
-
-  migrate-check:
-    name: Migration Check
-    needs: [build]
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-      - run: npm ci
-      - run: npx prisma generate
-      - name: Check for pending migrations
-        run: npx prisma migrate status
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm run security:lockfile
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run prisma:generate
+      - run: npm run lint
+      - run: npx --no-install tsc --noEmit --incremental false
+      - run: npm test
+      - run: npx --no-install prisma validate --schema prisma/schema.prisma
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: 'file:./validation.db'
+      - run: npx --no-install prisma validate --schema prisma/schema.postgresql.prisma
+        env:
+          DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/shop_phase5c_ci'
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Build for production and run Chrome regression suite
+        run: npm run test:e2e
+
+  postgres:
+    name: PostgreSQL migrations and inventory concurrency
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: shop_phase5c_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d shop_phase5c_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm run security:lockfile
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run prisma:generate
+      - run: npm run test:stock:postgres
+        env:
+          SHOP_STOCK_POSTGRES_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/shop_phase5c_ci'
+
+  security:
+    name: Dependency provenance and npm advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm run security:lockfile
+        id: lockfile
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=low
+      - name: Audit all dependencies
+        if: ${{ !cancelled() && steps.lockfile.outcome == 'success' }}
+        run: npm audit --audit-level=low

@@ -1,6 +1,7 @@
 # Dependencies and generated output
 node_modules/
 .next/
+.next-demo/
 out/
 dist/
 coverage/
@@ -46,6 +47,13 @@ dumps/
 *.backup
 *.sql
 !/prisma/initial_postgresql_migration.sql
+!/prisma/checkout_financial_integrity_sqlite.sql
+!/prisma/customer_identity_sqlite.sql
+!/prisma/refunds_sqlite.sql
+!/prisma/returns_sqlite.sql
+!/prisma/fulfillment_sqlite.sql
+!/prisma/operations_sqlite.sql
+!/prisma/stock_reservations_sqlite.sql
 !/prisma/migrations/**/migration.sql
 *.sql.gz
 *.sql.bz2
@@ -63,3 +71,16 @@ temp/
 .DS_Store
 .AppleDouble
 ._*
+
+# Browser test output
+/test-results/
+/playwright-report/
+
+# Additional local tooling and credential files
+.nyc_output/
+playwright/.cache/
+playwright/.auth/
+.netrc
+.pgpass
+*.sqlite-journal
+*.sql.zip

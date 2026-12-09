@@ -16,6 +16,7 @@ interface LogPayload {
   level: LogLevel;
   message: string;
   timestamp: string;
+  environment: string;
   context?: Record<string, unknown>;
   error?: {
     message: string;
@@ -76,6 +77,7 @@ function emitLog(level: LogLevel, message: string, context?: Record<string, unkn
     level,
     message,
     timestamp: new Date().toISOString(),
+    environment: process.env.SHOP_ENV || process.env.VERCEL_ENV || process.env.NODE_ENV || "development",
     context: context ? (sanitizeData(context) as Record<string, unknown>) : undefined,
     error: err
       ? {

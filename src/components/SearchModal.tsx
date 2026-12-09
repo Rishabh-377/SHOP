@@ -46,22 +46,23 @@ export function SearchModal({
       return;
     }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setIsLoading(true);
       try {
-        const res = await fetch(`/api/products?search=${encodeURIComponent(query)}`);
+        const res = await fetch(`/api/products?search=${encodeURIComponent(query)}`, { signal: controller.signal });
         const data = await res.json();
-        if (Array.isArray(data)) {
+        if (res.ok && Array.isArray(data)) {
           setResults(data.slice(0, 5));
         }
       } catch (err) {
-        console.error("Search fetch failed", err);
+        if (!controller.signal.aborted) setResults([]);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }, 250);
 
-    return () => clearTimeout(timer);
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [query]);
 
   if (!isOpen) return null;
@@ -76,6 +77,8 @@ export function SearchModal({
         <div className="p-4 border-b border-slate-100 flex items-center gap-3">
           <Search className="w-5 h-5 text-slate-400" />
           <input
+            aria-label="Search catalog products"
+            maxLength={80}
             type="text"
             value={query}
             autoFocus

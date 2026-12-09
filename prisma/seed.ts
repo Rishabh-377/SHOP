@@ -4,6 +4,10 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
+  if (process.env.NODE_ENV === "production" || !process.env.DATABASE_URL?.startsWith("file:")) {
+    throw new Error("Demo seeding requires a local SQLite database outside production.");
+  }
+
   console.log("🌱 Starting commercial V2 database seed...");
 
   // 1. Seed Categories
@@ -46,24 +50,8 @@ async function main() {
   }
   console.log(`✅ Seeded ${categories.length} product categories.`);
 
-  // 2. Seed Admin and Customer Users
-  const adminPasswordHash = await bcrypt.hash("AdminPassword2026!Secure", 12);
+  // 2. Seed a demo customer
   const customerPasswordHash = await bcrypt.hash("CustomerPassword2026!Secure", 12);
-
-  const adminUser = await prisma.user.upsert({
-    where: { email: "admin@shop.internal" },
-    update: {
-      name: "Chief Merchant Admin",
-      passwordHash: adminPasswordHash,
-      role: "ADMIN",
-    },
-    create: {
-      email: "admin@shop.internal",
-      name: "Chief Merchant Admin",
-      passwordHash: adminPasswordHash,
-      role: "ADMIN",
-    },
-  });
 
   const demoCustomer = await prisma.user.upsert({
     where: { email: "alex.mercer@example.com" },
@@ -96,7 +84,7 @@ async function main() {
     },
   });
 
-  console.log(`✅ Seeded users: Admin (${adminUser.email}) and Customer (${demoCustomer.email}).`);
+  console.log(`✅ Seeded customer (${demoCustomer.email}).`);
 
   // 3. Seed Products with Categories, Compare Pricing, and Gallery Images
   const sampleProducts = [
@@ -241,10 +229,11 @@ async function main() {
   ];
 
   for (const product of sampleProducts) {
+    const { inventoryCount: _initialInventory, ...catalog } = product;
     const createdProduct = await prisma.product.upsert({
       where: { slug: product.slug },
-      update: product,
-      create: product,
+      update: catalog,
+      create: { ...catalog, inventoryCount: _initialInventory },
     });
 
     // Seed Verified Reviews

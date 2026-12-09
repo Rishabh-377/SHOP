@@ -1,4 +1,8 @@
+import Link from "next/link";
+import { updateInventoryOnHand } from "@/app/admin/actions";
+import { requireAdminPage } from "@/lib/auth";
 import Image from "next/image";
+import { catalogImage } from "@/lib/catalog-images";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
 import { CreateProductModal } from "@/components/admin/CreateProductModal";
@@ -7,8 +11,17 @@ import { Package, AlertCircle, CheckCircle2, Archive } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminProductsPage() {
+export default async function AdminProductsPage({ searchParams }: { searchParams: Promise<{ stock?: string; filter?: string; q?: string }> }) {
+  await requireAdminPage("/admin/products");
+  const { stock, filter, q } = await searchParams;
+  const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
   const products = await prisma.product.findMany({
+    where: {
+      ...(query ? { title: { contains: query } } : {}),
+      ...(filter === "low" ? { isActive: true, inventoryCount: { gt: 0, lte: 5 } } : {}),
+      ...(filter === "empty" ? { isActive: true, inventoryCount: 0 } : {}),
+      ...(filter === "inactive" ? { isActive: false } : {}),
+    },
     orderBy: {
       createdAt: "desc",
     },
@@ -16,6 +29,8 @@ export default async function AdminProductsPage() {
 
   return (
     <div className="p-6 sm:p-10 space-y-8">
+      {stock && <p role="status">{stock === "updated" ? "Stock updated." : "Stock changed or the requested total is below the reserved quantity."}</p>}
+
       {/* Header with Title & Add Product Action */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -29,7 +44,13 @@ export default async function AdminProductsPage() {
         <CreateProductModal />
       </div>
 
-      {/* Products Table Container */}
+      <form className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">Search products<input className="rounded-lg border p-2" name="q" defaultValue={query} maxLength={80} /></label>
+        <label className="grid gap-1 text-sm">Inventory<select className="rounded-lg border p-2" name="filter" defaultValue={filter ?? ""}>
+          <option value="">All products</option><option value="low">Low stock</option><option value="empty">Out of stock</option><option value="inactive">Inactive</option>
+        </select></label>
+        <button className="rounded-lg bg-slate-900 px-4 py-2 text-white">Filter</button>
+      </form>
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {products.length === 0 ? (
           <div className="p-12 text-center">
@@ -72,7 +93,7 @@ export default async function AdminProductsPage() {
                         <div className="flex items-center gap-3.5">
                           <div className="relative h-12 w-12 rounded-xl bg-slate-100 overflow-hidden border border-slate-200/60 flex-shrink-0">
                             <Image
-                              src={product.imageUrl}
+                              src={catalogImage(product.slug, product.imageUrl)}
                               alt={product.title}
                               fill
                               sizes="48px"
@@ -114,6 +135,16 @@ export default async function AdminProductsPage() {
                             {product.inventoryCount} in stock
                           </span>
                         )}
+                        <p className="mt-1 text-xs text-slate-600">
+                          {product.inventoryCount + product.reservedCount} on hand · {product.reservedCount} reserved
+                        </p>
+                        <form action={updateInventoryOnHand} className="mt-1 flex items-center gap-2 text-xs">
+                          <input type="hidden" name="productId" value={product.id} />
+                          <input className="w-20 rounded border px-1" name="onHand" type="number"
+                            min={product.reservedCount} max={2147483647} required aria-label={`On hand for ${product.title}`}
+                            defaultValue={product.inventoryCount + product.reservedCount} />
+                          <button type="submit" className="underline">Update stock</button>
+                        </form>
                       </td>
 
                       {/* Status */}
@@ -142,6 +173,7 @@ export default async function AdminProductsPage() {
 
                       {/* Actions */}
                       <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <Link href={`/admin/products/${product.id}`} className="mr-2 text-sm underline" aria-label={`Edit ${product.title}`}>Edit</Link>
                         <ProductRowActions
                           productId={product.id}
                           productTitle={product.title}

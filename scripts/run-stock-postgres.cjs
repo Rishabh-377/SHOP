@@ -1,0 +1,56 @@
+const { spawnSync } = require("node:child_process");
+const { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } = require("node:fs");
+const { randomBytes } = require("node:crypto");
+const { join, resolve } = require("node:path");
+const { tmpdir } = require("node:os");
+
+const url = new URL(process.env.SHOP_STOCK_POSTGRES_URL);
+if (!["postgresql:", "postgres:"].includes(url.protocol) ||
+    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+    !/^\/shop_phase5c_[a-z0-9_]+$/.test(url.pathname)) {
+  throw new Error("Use a disposable loopback PostgreSQL database named shop_phase5c_<name>.");
+}
+url.searchParams.set("schema", `stock_${randomBytes(8).toString("hex")}`);
+
+const directory = mkdtempSync(join(tmpdir(), "shop-stock-postgres-"));
+const schema = join(directory, "schema.prisma");
+const client = join(directory, "client");
+const migrationDirectory = join(directory, "migrations");
+const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations"];
+
+function run(args, input) {
+  const result = spawnSync(process.execPath, args, {
+    env: {
+      ...process.env, DATABASE_URL: url.href, SHOP_PHASE5C_POSTGRES_URL: url.href,
+      SHOP_PHASE5C_POSTGRES_CLIENT: client, STRIPE_SECRET_KEY: "sk_test_postgres_fixture",
+      STRIPE_WEBHOOK_SECRET: "whsec_postgres_fixture",
+    },
+    input, stdio: [input ? "pipe" : "ignore", "inherit", "inherit"],
+  });
+  if (result.status !== 0) throw new Error(`Failed: ${args.slice(0, 3).join(" ")}`);
+}
+
+try {
+  symlinkSync(resolve("node_modules"), join(directory, "node_modules"), "dir");
+  mkdirSync(migrationDirectory);
+  writeFileSync(schema, readFileSync("prisma/schema.postgresql.prisma", "utf8")
+    .replace('provider = "prisma-client-js"', 'provider = "prisma-client-js"\n  output = "./client"'));
+  const entries = readdirSync("prisma/migrations");
+  for (const entry of entries.filter((name) => !deferred.includes(name))) {
+    cpSync(join("prisma/migrations", entry), join(migrationDirectory, entry), { recursive: true });
+  }
+  const prisma = "node_modules/prisma/build/index.js";
+  run([prisma, "migrate", "deploy", "--schema", schema]);
+  run([prisma, "db", "execute", "--stdin", "--schema", schema], `
+    INSERT INTO orders (id, order_number, customer_email, total_amount, updated_at)
+    VALUES ('migration-order', 'MIGRATION-ORDER', 'fixture@example.test', 1200, CURRENT_TIMESTAMP);
+    INSERT INTO checkout_attempts (id, quote_hash, snapshot, currency, total_amount)
+    VALUES ('migration-attempt', 'fixture', '{}', 'usd', 1200);
+  `);
+  for (const migration of deferred) cpSync(join("prisma/migrations", migration), join(migrationDirectory, migration), { recursive: true });
+  run([prisma, "migrate", "deploy", "--schema", schema]);
+  run([prisma, "generate", "--schema", schema]);
+  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts", "src/lib/commerce.integration.test.ts"]);
+} finally {
+  rmSync(directory, { recursive: true, force: true });
+}

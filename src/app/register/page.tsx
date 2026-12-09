@@ -19,7 +19,8 @@ function RegisterForm() {
         </p>
       </div>
 
-      {state?.error && (
+      {state && "message" in state && <p role="status" className="mb-4 text-sm">{state.message}</p>}
+      {state && "error" in state && (
         <div role="alert" className="rounded-xl bg-red-50 p-4 border border-red-200 text-xs font-semibold text-red-700">
           {state.error}
         </div>
@@ -95,7 +96,7 @@ function RegisterForm() {
               id="password"
               name="password"
               required
-              minLength={8}
+              minLength={12}
               placeholder="••••••••••••"
               className="w-full rounded-xl border border-slate-300 pl-10 pr-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-1 focus:ring-indigo-600"
             />

@@ -150,11 +150,11 @@ export function CreateProductModal() {
                   Image URL (HTTPS) *
                 </label>
                 <input
-                  type="url"
+                  type="text"
                   id="imageUrl"
                   name="imageUrl"
                   required
-                  placeholder="https://images.unsplash.com/photo-..."
+                  placeholder="https://… or /demo/image-unavailable.webp"
                   className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-1 focus:ring-indigo-600"
                 />
               </div>

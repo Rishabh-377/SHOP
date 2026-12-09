@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { catalogPlaceholder } from "@/lib/catalog-images";
 
 export function ProductImageGallery({
   mainImage,
@@ -17,7 +18,8 @@ export function ProductImageGallery({
     if (galleryUrls) {
       const parsed = JSON.parse(galleryUrls);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        images = parsed;
+        images = [...new Set([mainImage, ...parsed.filter((entry): entry is string =>
+          typeof entry === "string" && (/^\/(?!\/)/.test(entry) || /^https:\/\//.test(entry)))])];
       }
     }
   } catch {}
@@ -30,22 +32,26 @@ export function ProductImageGallery({
       <div className="relative aspect-square w-full rounded-3xl bg-white border border-slate-200/80 overflow-hidden shadow-sm">
         <Image
           src={activeImage}
-          alt={title}
+          alt={activeImage === catalogPlaceholder ? "" : title}
+          onError={() => setActiveImage(catalogPlaceholder)}
           fill
           priority
           sizes="(max-width: 768px) 100vw, 50vw"
           className="object-cover object-center transition-all duration-300"
         />
+        {activeImage === catalogPlaceholder && <p className="absolute inset-0 grid place-content-center text-slate-700">Photo unavailable</p>}
       </div>
 
       {/* Thumbnails */}
       {images.length > 1 && (
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {images.map((img, idx) => (
             <button
               key={img}
               type="button"
               onClick={() => setActiveImage(img)}
+              aria-label={`View image ${idx + 1}`}
+              aria-pressed={activeImage === img}
               className={`relative h-20 w-20 rounded-2xl overflow-hidden border-2 transition-all ${
                 activeImage === img
                   ? "border-indigo-600 shadow-md scale-105"

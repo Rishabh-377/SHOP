@@ -3,14 +3,14 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useWishlistStore } from "@/store/wishlistStore";
+import { useSavedWishlist } from "@/components/SavedWishlist";
 import { useCartStore } from "@/store/cartStore";
 import { formatPrice } from "@/lib/utils";
 import { Heart, ShoppingBag, Trash2, ArrowLeft } from "lucide-react";
 
 export default function WishlistPage() {
   const [isMounted, setIsMounted] = useState(false);
-  const { items, removeItem, clearWishlist } = useWishlistStore();
+  const { items, removeItem, clearWishlist, error, pending } = useSavedWishlist();
   const { addItem } = useCartStore();
 
   useEffect(() => {
@@ -40,6 +40,7 @@ export default function WishlistPage() {
             <button
               type="button"
               onClick={clearWishlist}
+              disabled={pending}
               className="text-xs font-semibold text-slate-400 hover:text-red-600 transition-colors"
             >
               Clear all
@@ -47,6 +48,8 @@ export default function WishlistPage() {
           )}
         </div>
 
+        {error && <p role="alert">Could not load or update your account wishlist. Try again.</p>}
+        {pending && <p role="status">Updating wishlist…</p>}
         {items.length === 0 ? (
           <div className="rounded-3xl border border-slate-200/80 bg-white p-12 text-center space-y-4">
             <Heart className="w-12 h-12 mx-auto text-slate-300" />
@@ -79,6 +82,7 @@ export default function WishlistPage() {
                     />
                     <button
                       type="button"
+                      disabled={pending}
                       onClick={() => removeItem(product.id)}
                       className="absolute top-3 right-3 rounded-full bg-white/90 backdrop-blur-sm p-2 text-slate-400 hover:text-red-600 shadow-sm transition-colors"
                       aria-label="Remove from wishlist"
@@ -97,7 +101,7 @@ export default function WishlistPage() {
 
                 <button
                   type="button"
-                  disabled={product.inventoryCount <= 0}
+                  disabled={pending || product.inventoryCount <= 0}
                   onClick={() => {
                     addItem(product, 1);
                     removeItem(product.id);

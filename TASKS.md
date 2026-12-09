@@ -9,17 +9,20 @@ Last updated 2026-12-08. Status describes work in the supplied workspace.
 - [x] Verified SQLite integrity and foreign keys read-only. Earlier isolated QA covered customer signup/login, cart persistence, public route checks, and signed webhook creation and sequential replay.
 - [x] Created the seven root-level handoff documents recorded in [CHANGELOG.md](CHANGELOG.md).
 
+- [x] Initialized local `main` and committed the reviewed workspace as `c946d0241105f9057070ec9941d57d7e4c8f0368`. Created and checked out `fix/p0-security-hardening` during Phase 3. The private SHOP origin was connected in a later checkpoint.
+- [x] Added repository exclusions and scanned the 112 candidate files before staging. Reran the requested checks on Node 20 and Node 24.
+
 ## In progress
 
-No implementation task was active at the close of the documentation phase.
+No application implementation is active in Phase 5D. See the checkpoint and release gates below.
 
 ## Pending
 
-- [ ] P0 patch Next.js and secure admin session issuance. Diagnose the observed admin login failure in the same workstream.
-- [ ] P0 enforce order ownership and verified guest access.
-- [ ] P0 make quoted discounts, stock commitments, payments, and paid-order records consistent.
-- [ ] P1 fix seed setup, payment confirmation, retry handling, and paid-order snapshots.
-- [ ] P1 add integration coverage for admin, ownership, checkout, concurrent inventory, and PostgreSQL startup.
+- [x] P0 framework and admin hardening implemented in Phase 4. Verification and residual dependency findings are recorded below.
+- [x] P0 enforce order ownership and scoped guest access in Phase 5A.
+- [x] P0 implement authoritative quotes and inventory reservations in Phases 5B–5C. Real Stripe verification remains open.
+- [ ] P1 fix seed setup and verify end-to-end payment confirmation and retries with Stripe test mode.
+- [x] P1 cover admin, ownership, checkout, inventory concurrency, and PostgreSQL migration paths in regression suites.
 - [ ] P1 harden redirects, JSON-LD serialization, runtime validation, and rate limiting.
 - [ ] P2 finish search, addresses, operational notifications, and UI accessibility. See the remaining [roadmap](ROADMAP.md).
 
@@ -27,7 +30,314 @@ No implementation task was active at the close of the documentation phase.
 
 | Task | Dependency |
 | --- | --- |
-| Establish history and compare uncommitted work | The provided SHOP directory has no Git metadata. Obtain the original checkout, repository, or approved starting snapshot. |
+| Recover or compare earlier history | The supplied folder had no Git metadata or parent repository. The Phase 3 root commit captures the supplied snapshot. An original checkout would be required for comparison. |
 | Verify a complete Stripe purchase and provider retries | Access to matching Stripe test-mode credentials and a reachable test webhook. The synthetic local webhook result covers the application's handler only. |
 | Prove production data and recovery | A disposable PostgreSQL deployment and an approved restore target. Migration SQL and shell scripts alone do not establish runtime readiness. |
 | Verify alerts and production configuration | A connected Sentry project and access to staging or deployment evidence. |
+
+## Phase 3 verification
+
+Ran these commands with existing dependencies and a copied SQLite database in an isolated workspace. The default runtime was Node 24.15.0 with npm 11.12.1. The same commands passed with CI's Node major, using Node 20.20.2 and npm 10.8.2. Values in the build invocation below are synthetic fixtures.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | Exit 0, 33 tests in 7 suites. Vite warned about ESM syntax in a config loaded as CommonJS by its future native loader. |
+| `npm run lint` | Exit 0, zero ESLint warnings or errors. |
+| `npx --no-install tsc --noEmit --incremental false` | Exit 0. |
+| `DATABASE_URL=file:./dev.db npx --no-install prisma validate --schema prisma/schema.prisma` | Exit 0, SQLite schema valid. |
+| `DATABASE_URL=postgresql://localhost:5432/shop_fixture npx --no-install prisma validate --schema prisma/schema.postgresql.prisma` | Exit 0, PostgreSQL schema valid. Schema validation did not connect to PostgreSQL. |
+| Configured `npm run build` below | Exit 0 on both runtimes, with all 17 static pages generated. The initial build reported `jose` Edge compatibility warnings for CompressionStream and DecompressionStream. Both reported Sentry client configuration deprecation. |
+| `git fsck --full` | Exit 0 after root commit and branch creation. |
+
+```sh
+DATABASE_URL=file:"$PWD/prisma/dev.db" \
+AUTH_SECRET=phase3_fixture_auth_secret_only \
+ADMIN_SECRET=phase3_fixture_admin \
+STRIPE_SECRET_KEY=sk_test_phase3_fixture \
+STRIPE_WEBHOOK_SECRET=whsec_phase3_fixture \
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_phase3_fixture \
+NEXT_PUBLIC_APP_URL=http://localhost:3000 \
+NEXT_TELEMETRY_DISABLED=1 npm run build
+```
+
+Both Prisma checks warned that `package.json#prisma` is deprecated. The initial `git diff --cached --check` reported existing whitespace in the imported snapshot. Those files were preserved.
+
+The [root ignore rules](.gitignore) exclude environment overrides, runtime SQLite and journal files, dumps, dependency and build output, logs, coverage, temp files, macOS metadata, and credential files. The template, schemas, migrations, tests, and documentation are tracked. The scan used local patterns for common provider tokens, private-key headers, credentialed URLs, and hardcoded secrets, plus exact comparisons against credential-like values in the excluded local environment. Findings were reviewed by location. No unresolved suspected real credential was found in the reviewed files. Stripe placeholder matches and fixed demo credentials were retained. Seeding fixed demo accounts into a deployed database would create a known-credential risk.
+
+Phase 4 starts with the framework update and admin role enforcement. Historical Git provenance, staging PostgreSQL and restore, real Stripe test-mode checkout, and monitoring delivery remain unverified.
+
+## Phase 4 framework and authentication
+
+- [x] Apply the Next.js 15 maintenance backport and matching React updates. Upgrade Sentry and Zod to their published fixes, and override Next.js's nested PostCSS to a patched 8.x release.
+- [x] Replace the admin identity lookup and shared passphrase with exact email, bcrypt, and stored-role validation. Issue versioned admin sessions, guard protected reads and mutations against current database state, and add operator-only provisioning.
+- [x] Diagnose the protected-route login failure seen during Phase 4. Next.js middleware normalized a 127.0.0.1 redirect to localhost, changing the origin. The earlier direct-login failure was intermittent and did not recur when replayed against the saved build. Protected pages now redirect on the server, and the login form renders the validated return path on the server.
+- [ ] Resolve remaining production-scan findings and plan the next supported Next.js release before 15.x maintenance ends.
+- [ ] Complete production financial and stock verification after the Phase 5A and 5B local fixes.
+
+### Dependency evidence
+
+| Package | Phase 3 lock | Phase 4 lock |
+| --- | --- | --- |
+| Next.js / ESLint Next config | 15.1.7 / 15.1.7 | 15.5.29 / 15.5.29 |
+| React / React DOM | 19.0.0 / 19.0.0 | 19.2.9 / 19.2.9 |
+| Sentry Next.js | 10.73.0 | 10.75.2 |
+| Next.js nested PostCSS | 8.4.31 | 8.5.26 override |
+| Root PostCSS | 8.5.26 | 8.5.34 |
+| Zod | 4.4.3, dev | 4.6.6, runtime |
+| bcryptjs | 3.0.3, dev | 3.0.3, runtime |
+| Playwright | Absent | 1.62.1, dev |
+| Prisma / jose / TypeScript | 6.19.3 / 6.2.10 / 5.9.3 | Same |
+
+The original lock produced 15 package findings, including two critical, and 40 direct Next.js advisory matches. These were version-range matches, with app applicability depending on each advisory's conditions. They included React Flight RCE, middleware authorization bypass, RSC denial of service and source disclosure, image optimizer issues, and cache, rewrite, redirect, and Server Action issues. The final lock produced no direct Next.js or React findings and no critical findings. Consult the [Next.js security advisories](https://github.com/vercel/next.js/security/advisories), [15.5.29 release](https://github.com/vercel/next.js/releases/tag/v15.5.29), [Next.js maintenance policy](https://nextjs.org/support-policy), [React RSC bulletin](https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components), [React October 2026 advisory](https://github.com/advisories/GHSA-xqc2-xf4c-x3h3), [Sentry tunnel advisory](https://github.com/advisories/GHSA-mchm-gjx6-7h55), [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5), and [PostCSS advisory](https://github.com/advisories/GHSA-r28c-9q8g-f849).
+
+`npm audit --omit=dev --json` ran successfully as a scan and exited 1 due to **4 high and 6 moderate package findings**. The high findings are Prisma CLI and config dependencies on deepmerge-ts and effect. The registry proposes a Prisma major migration. The moderate findings are Sentry bundler dependencies on glob and minimatch and their parent packages. These package chains are used for schema tooling or bundling. Their presence in the production install graph remains an open release item. The Sentry tunnel was unconfigured and the direct advisory is patched. See [deepmerge-ts](https://github.com/advisories/GHSA-ggr8-5vv4-36mx), [effect](https://github.com/advisories/GHSA-7589-6fvf-x4pw), [glob](https://github.com/advisories/GHSA-qxr8-q827-836c), and [minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249).
+
+### Quality verification
+
+- `npm ci --no-audit --no-fund` performed clean lockfile installs on Node 20.20.2 and 24.15.0.
+- `npm test` passed **57 tests across eight suites**, including **25 new admin action, session, authorization, and redirect regression cases**. The real action, cookie handling, bcrypt, and JWT code run against mocked framework and Prisma boundaries. One older simulated fallback test was replaced with coverage of the actual action.
+- `npm run lint`, `npx --no-install tsc --noEmit --incremental false`, and both `prisma validate --schema ...` commands from Phase 3 passed.
+- Configured `npm run build` passed against fixture settings and generated 17 static pages. The browser runner also performs this production build.
+- `npm run test:e2e` passed three Chrome journeys against a disposable SQLite database and a production-mode server. They cover staff login from a guarded URL, product archive surviving reload, dashboard and order access, secure cookie flags, logout and denial after logout, customer registration and login, customer-to-admin denial, account/logout, cart reload persistence, and native customer registration/logout without JavaScript.
+- `git diff --check` and a changed-line scan for provider tokens, private keys, credentialed URLs, hardcoded secrets, and exact matches against excluded local environment values passed review. Matches were dummy hashes and locally scoped test fixtures.
+- Remaining warnings include `next lint` and ESLint 8 deprecation, Vite config loading, Prisma config location, Sentry client config location, and Webpack cache serialization. Stripe, PostgreSQL deployment, disaster recovery, and real Sentry delivery remain unverified.
+
+Readiness estimate **51/100**. The framework and administrator controls improved the audit's security dimension from 3/25 to 13/25 and QA from 9/15 to 11/15. Storefront, payments, and operations retain their earlier scores. Production remains on hold.
+
+<details>
+<summary>Original lockfile Next.js advisory IDs from npm audit</summary>
+
+- **Critical** (5) `GHSA-9qr9-h5gf-34mp`, `GHSA-f82v-jwr5-mffw`, `GHSA-p293-qw3h-jr36`, `GHSA-2xp9-vwfh-vxw4`, `GHSA-2464-fhr4-w9xw`
+- **High** (12) `GHSA-67rr-84xm-4c7r`, `GHSA-mwv6-3258-q52c`, `GHSA-h25m-26qc-wcjf`, `GHSA-q4gf-8mx6-v5v3`, `GHSA-8h8q-6873-q5fj`, `GHSA-mg66-mrh9-m8jx`, `GHSA-c4j6-fc7j-m34r`, `GHSA-36qx-fr4f-26g5`, `GHSA-m99w-x7hq-7vfj`, `GHSA-89xv-2m56-2m9x`, `GHSA-p9j2-gv94-2wf4`, `GHSA-p3m5-59mp-jv5r`
+- **Moderate** (20) `GHSA-g5qg-72qw-gw5v`, `GHSA-xv57-4mr9-wg8v`, `GHSA-4342-x723-ch2f`, `GHSA-w37m-7fhw-fmv9`, `GHSA-9g9p-9gw9-jx7f`, `GHSA-ggv3-7p47-pfv8`, `GHSA-3x4c-7xq6-9pq8`, `GHSA-ffhc-5mcf-pf4q`, `GHSA-gx5p-jg67-6x7h`, `GHSA-h64f-5h5j-jqjh`, `GHSA-wfc6-r584-vfw7`, `GHSA-68g3-v927-f742`, `GHSA-4633-3j49-mh5q`, `GHSA-4c39-4ccg-62r3`, `GHSA-955p-x3mx-jcvp`, `GHSA-4jqv-mc3x-m676`, `GHSA-mcj8-r9mp-w47p`, `GHSA-7qx7-33qx-rqx2`, `GHSA-f3mh-rxg3-f5g2`, `GHSA-pc58-hwjq-p385`
+- **Low** (3) `GHSA-3h52-269p-cp9r`, `GHSA-3g8h-86w9-wvmq`, `GHSA-vfv6-92ff-j949`
+
+</details>
+
+## Phase 5A order privacy and verification
+
+- Enforced owner-only account and order reads, scoped guest cookie access, current customer identity checks, logout revocation, private responses, and minimized tracking data.
+- Checkout ownership derives from the server session. Webhook fulfillment accepts ownership from Stripe's signed event metadata. Customer emails cannot claim orders.
+- Local security tests exercise checkout binding, guest scope and expiry, authorized and unauthorized fulfillment transitions, account isolation, and copied-session revocation. Browser tests use a disposable database. Stripe gateway checkout remains unverified.
+- Operational gaps include legacy guest recovery, distributed rate limiting, registration mailbox verification, and staged PostgreSQL/payment verification. Pricing, inventory, and the final payment state remain Phase 5B gates.
+
+Verification passed in an isolated workspace with Node v20.20.2 using `npm test` (67 tests across 10 suites), `npm run lint`, `npx --no-install tsc --noEmit --incremental false`, and `npm run test:e2e` (production build and four Chrome journeys). The native logout regression required an origin-only referrer policy to keep Next.js server-action origin checks working.
+
+## Phase 5B checkout checks
+
+- `npm test` passed 82 tests across 11 suites, including the actual quote and checkout routes, signed synthetic webhook processing, durable exceptions, and SQLite concurrency. Stripe PaymentIntent creation remained mocked.
+- ESLint, TypeScript, and SQLite and PostgreSQL schema validation passed. The additive migration was applied to a disposable Phase 5A SQLite schema containing a synthetic order. Integrity validation returned `ok`, the order remained, and both new tables were queryable.
+- Real Stripe test mode is blocked by placeholder-only credentials. PostgreSQL transaction verification is blocked by unavailable local PostgreSQL tooling and a stopped Docker daemon. Schema validation requires no PostgreSQL server.
+- Phase 5C should implement expiring stock holds, precise authoritative release and reallocation rules, and an operator recovery path for paid stock exceptions. Test races and retry behavior against PostgreSQL. Abandoned coupon holds currently require verified Stripe cancellation before returning capacity.
+- The configured production build generated all 17 static pages. The complete Chrome suite passed all five journeys. Standalone TypeScript validation passed after the build finished regenerating route types.
+
+## Phase 5C inventory checkpoint
+
+- Inventory semantics are available units in `products.inventory_count` and held units in `reserved_count`. Existing balances become available units. Historical Phase 5B attempts keep their guarded payment-time allocation path.
+- Implemented transactional holds, guarded capture and release, staff-run expiry reconciliation, and administrative stock protections. The original 82 tests, ESLint, and TypeScript passed after these changes. New concurrency tests, migration checks, browser coverage, and PostgreSQL verification are tracked in the next checkpoint.
+
+### Phase 5C verification
+
+- Reproduced the Phase 5B gap in an isolated copy of commit `793a7fb`. Two real checkout route calls using real SQLite and a mocked Stripe boundary each returned an intent for the same one-unit product.
+- The final SQLite full suite passed 93 tests across 11 suites. Six Chrome journeys passed against a configured production build. ESLint, TypeScript, both Prisma schema validations, and Git diff checks passed. The additive SQLite migration preserved a synthetic legacy order, its checkout attempt, and existing inventory. SQLite integrity and foreign keys checked clean, and a negative stock write was rejected.
+- Started a disposable PostgreSQL 17.12 instance on loopback and ran `npm run test:stock:postgres`. This applies the actual migrations, preserves synthetic Phase 5B records across the upgrade, and exercises the stock, coupon, webhook, and worker paths on PostgreSQL. All 23 PostgreSQL integration cases passed. The suite uses independent backend connections for last-unit contention, rejects out-of-range database writes, and forces a PostgreSQL deadlock to verify bounded retry with the correct final balances.
+- Real Stripe verification remains blocked by placeholder credentials. Stripe calls were mocked, and webhook signature checks used signed synthetic events. Deployment still needs an approved cleanup scheduler, staging validation, exception monitoring, and staff payment remediation.
+
+## Phase 5D dependency security
+
+Base `e5358ba8971e2b9905f39882cb712da9e520be11` was verified against `origin/feature/phase5c-inventory-concurrency`. Work was performed on `feature/phase5d-dependency-security`. The dependency audit release blocker is resolved for the lockfile below. The overall production release remains blocked.
+
+### Advisory ledger
+
+Registry audit snapshot taken 2026-12-08 with npm 11.21.3. Counts are npm package nodes, including affected ancestors and the highest severity assigned to each node. The ledger lists direct advisory records separately, so its rows and severities do not sum to the npm node counts.
+
+| Scope | Critical | High | Moderate | Low | Info | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full before | 1 | 5 | 17 | 0 | 0 | 23 |
+| Production before | 0 | 4 | 6 | 0 | 0 | 10 |
+| Full after | 0 | 0 | 0 | 0 | 0 | 0 |
+| Production after | 0 | 0 | 0 | 0 | 0 | 0 |
+
+All advisory roots were transitive. Production package paths include Prisma CLI configuration and Sentry build tooling. The audit found no evidence that untrusted application requests reach the affected CLI or bundler code. The Vitest, Vite, ESLint, and cross-spawn findings concerned development/test tooling. The listed Windows cross-spawn behavior was outside the verified Linux CI and macOS local command paths. All affected versions were remediated regardless of reachability.
+
+| Package and installed version | Advisory | Severity | Vulnerable range | Resolution in lockfile |
+| --- | --- | --- | --- | --- |
+| `@vitest/mocker` 4.1.11 | [GHSA-qxg6-89mg-rqv8](https://github.com/advisories/GHSA-qxg6-89mg-rqv8) | moderate | `>=2.1.0-beta.7 <4.1.12` | 4.1.12 via Vitest |
+| `@vitest/mocker` 4.1.11 | [GHSA-xp26-3454-mjgp](https://github.com/advisories/GHSA-xp26-3454-mjgp) | moderate | `>=4.1.11 <4.1.12` | 4.1.12 via Vitest |
+| `cross-spawn` 7.0.6 | [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) | critical | `>=7.0.0 <7.1.0` | 7.1.2 via lint tooling |
+| `cross-spawn` 7.0.6 | [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) | high | `>=7.0.4 <7.1.0` | 7.1.2 via lint tooling |
+| `cross-spawn` 7.0.6 | [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f) | high | `>=7.0.0 <7.1.1` | 7.1.2 via lint tooling |
+| `deepmerge-ts` 7.1.5 | [GHSA-ggr8-5vv4-36mx](https://github.com/advisories/GHSA-ggr8-5vv4-36mx) | high | `<8.0.0` | 8.0.0 scoped to Prisma config |
+| `effect` 3.21.0 | [GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw) | high | `<=3.22.0` | 3.22.1 scoped to Prisma config |
+| `glob` 13.0.7 and 7.2.3 | [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) | moderate | `>=13.0.5 <=14.0.5` | 14.0.6 scoped to Sentry bundler. ESLint 9 removed the older glob chain. |
+| `glob` 13.0.7 and 7.2.3 | [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) | moderate | `<=14.0.5` | 14.0.6 scoped to Sentry bundler. ESLint 9 removed the older glob chain. |
+| `minimatch` 10.2.6 | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | moderate | `>=7.0.0 <11.0.1` | 11.0.11 via updated Sentry and lint paths |
+| `minimatch` 10.2.6 | [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | moderate | `>=7.4.0 <=11.0.7` | 11.0.11 via updated Sentry and lint paths |
+| `vite` 8.2.2 | [GHSA-698v-4r3x-3vcv](https://github.com/advisories/GHSA-698v-4r3x-3vcv) | moderate | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-r825-w8mm-5pxw](https://github.com/advisories/GHSA-r825-w8mm-5pxw) | moderate | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-587h-7wmj-h5pm](https://github.com/advisories/GHSA-587h-7wmj-h5pm) | high | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-9jrq-w75r-8gcw](https://github.com/advisories/GHSA-9jrq-w75r-8gcw) | low | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-rq7h-c2jc-7f22](https://github.com/advisories/GHSA-rq7h-c2jc-7f22) | moderate | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+| `vite` 8.2.2 | [GHSA-vfpm-58rq-9qcg](https://github.com/advisories/GHSA-vfpm-58rq-9qcg) | moderate | `>=8.2.0 <=8.2.3` | 8.4.2 via Vitest tooling |
+
+Updates include Sentry and its bundler to 10.78.0, ESLint 8.57.1 to 9.39.5, TypeScript ESLint parser and plugin 8.69.0 to 8.75.0, Vitest and its mocker 4.1.11 to 4.1.12, and the transitive fixes above. Removed unused `jsonwebtoken`, `@types/jsonwebtoken`, `@eslint/compat`, and the `@types/bcryptjs` stub. Moved React and Node type packages to dev dependencies and aligned `@types/node` to 24.19.4. `npm ls --all` reported a healthy tree with one installed version each of React and React DOM. `npm outdated` was used to identify available updates and major upgrade boundaries. See [override compatibility and review](ARCHITECTURE.md#runtime-and-dependency-trust).
+
+### Verification
+
+| Command or check | Result |
+| --- | --- |
+| `node --version`, `npm --version` | 24.23.0 and 11.21.3. Node binary checksum matched the official distribution. |
+| `npm run security:lockfile` | 684 registry tarball entries checked. All had SHA-512 integrity. |
+| `npm ci --ignore-scripts --no-audit --no-fund`, `npm run prisma:generate` | Passed in an isolated checkout. |
+| `npm run lint`, `npx --no-install tsc --noEmit --incremental false` | Passed. |
+| `npm test` | 93 tests in 11 files passed. |
+| `npm run test:e2e` | Configured `npm run build` passed inside the runner, then six Chrome journeys passed. |
+| `npm run prisma:generate -- --schema prisma/schema.postgresql.prisma`, `npm run build` | PostgreSQL-targeted build passed against a migrated disposable PostgreSQL 17.12 schema. A product query and static page generation succeeded using synthetic app configuration. The preliminary placeholder-connection build emitted a database warning, which was absent in the connected build. |
+| `npx --no-install prisma validate --schema prisma/schema.prisma` and `npx --no-install prisma validate --schema prisma/schema.postgresql.prisma` | Both passed with fixture connection strings. |
+| `npm run test:stock:postgres` | 23 tests on real disposable PostgreSQL 17.12 passed, including migrations, legacy records, contention, and forced deadlock recovery. |
+| `sqlite3 <fixture-db> < prisma/stock_reservations_sqlite.sql` and SQLite integrity/foreign-key checks | Additive migration preserved one synthetic legacy order and product stock of two available and zero reserved. Integrity returned `ok`. No foreign-key violations. Negative stock was rejected. |
+| `npm audit --json`, `npm audit --omit=dev --json` | Both passed after remediation. Initial exit 1 reflected reported advisories. |
+| `npm sbom --package-lock-only --omit=dev --sbom-format=cyclonedx` | Generated a local CycloneDX 1.5 inventory of 279 production components. |
+| `git diff --check` and changed-file secret review | Passed. CI credentials are synthetic loopback fixtures. |
+
+Existing warnings are tracked for `next lint`, the unsupported ESLint 9 package, Sentry CLI and client configuration deprecations, Prisma's package-based configuration, Vite's future config loader, webpack cache serialization, and conflicting terminal color environment settings in the browser runner. Keep runtime and toolchain maintenance scheduled for 2027-01-15.
+
+### GitHub setup and remaining release gates
+
+All three hosted jobs passed on implementation checkpoint `26f27a1548ffdb97e50db44a86f82c08ae4f5c47` on Ubuntu 24.04. This documentation-only follow-up records that evidence and the connected local PostgreSQL build. [Hosted Actions run](https://github.com/Rishabh-377/SHOP/actions/runs/48117845479)
+
+The private repository has Actions enabled. The vulnerability-alert status endpoint reported alerts disabled. The default branch is the recovery `main`. A repository administrator can enable alerts in **Settings → Advanced Security → Dependency graph → Enable**, then **Dependabot alerts → Enable** and **Dependabot security updates → Enable** after reviewing the update targets. Version updates need the configuration on the default branch. This feature-branch configuration targets Phase 5D. When it is approved for promotion, update or remove `target-branch` to match the intended maintenance branch. GitHub's dependency review feature for private repositories requires GitHub Code Security. Keep the npm audit gates and review lockfile diffs manually on plans without it. [Dependabot configuration](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-version-updates) · [Dependency review availability](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-dependency-review)
+
+Real Stripe test-mode verification requires matching test credentials and reachable test webhook delivery. Release still requires a cleanup scheduler, delivery and alert checks, a paid-exception and refund runbook, registration mailbox verification, distributed rate limiting, and legacy guest-order recovery. No production service or customer data was used.
+
+## Phase 5E payment staging
+
+Base `99c665508ac02da9292b68a1371e80b7cb81e62e` was verified against the private origin before creating `feature/phase5e-staging-payments`. At intake, the working tree was clean. Local configuration had Stripe placeholders, no monitoring DSN, and no installed or authenticated Stripe CLI. No live or public resource was used.
+
+### Integration assessment
+
+SHOP creates PaymentIntents idempotently from immutable integer-cent snapshots. Stripe Elements confirms the payment and returns the browser to a status page. Only the verified server-side payment path can create the paid order. The endpoint accepts signed, mode-matching `payment_intent.succeeded`, `payment_intent.payment_failed`, and `payment_intent.canceled` events. The checkout attempt governs ownership, pricing, stock and coupon reservations. The protected cleanup POST and staff action use the same lease-based service. A staff recovery action can link a verified intent to an expired attempt. Refund state transitions, a durable disposition workflow, and an approved scheduler and alert route are absent.
+
+The [staging runbook](STAGING_PAYMENTS.md) covers setup, account isolation, Stripe forwarding, both storefront purchase paths, scenario labels, scheduler supply and metrics, staff cases and the sandbox refund rehearsal. The fixture harness generates database, session, webhook, cleanup, and test-login configuration in a fresh temporary directory and uses the same Prisma migrations as PostgreSQL staging. Each run is independent. Stop closes the app and cluster and removes the session file.
+
+### Verification
+
+| Command | Result |
+| --- | --- |
+| `npm run security:lockfile`, `npm ci --ignore-scripts --no-audit --no-fund`, `npm run prisma:generate` | Passed with Node 24.23.0 and npm 11.21.3 in an isolated copy. |
+| `npm run lint`, `npx --no-install tsc --noEmit --incremental false` | Passed. Corrected an initial Sentry type import before the successful rerun. |
+| `npm test` | 105 tests passed in 13 files. Phase 5D had 93 in 11. |
+| `npm run test:e2e` | Six Chrome journeys passed against a production-mode build and isolated SQLite. |
+| `npm run test:stock:postgres` | 27 tests passed on real disposable PostgreSQL 17.12 against the actual migration chain. Test Stripe responses were simulated. This includes concurrent capture and cancellation, deadlock retry, staff recovery identity validation, and a signed synthetic refund event with no payment state or stock change. |
+| `npx --no-install prisma validate --schema prisma/schema.prisma` and the equivalent command for `prisma/schema.postgresql.prisma` | Both passed with fixture URLs. |
+| `npm run staging -- start --fixture` | Clean PostgreSQL setup, explicit client generation, migrations, synthetic seed, production build, loopback startup, shutdown and session-file removal passed. |
+| `npm run staging -- smoke "$SHOP_STAGE_SESSION"` | Real HTTP and database smoke passed. Unauthorized cleanup returned 404, concurrent authorized calls claimed once, provider failure retained a hold, and a locally signed duplicate cancellation released stock and coupon capacity once. |
+| `npm run staging -- cleanup "$SHOP_STAGE_SESSION"` and `npm run staging -- status "$SHOP_STAGE_SESSION"` | Two local cleanup ticks 60 seconds apart returned success. Status showed zero open or expired holds after the fixture ended. One failed provider lookup generated a safe correlated warning. No persistent scheduler was installed. |
+| SQLite additive migration against Phase 5B fixture | After creating an empty temp file, Prisma prepared the older schema. Applying the stock SQL retained one legacy order and attempt and two available units, with zero reserved. SQLite returned `ok`, no foreign-key rows, and a constraint failure for a negative update. |
+| `npm audit --json`, `npm audit --omit=dev --json` | Both exit zero with no advisories. The dependency graph is unchanged. |
+| `git diff --check` and changed-file credential scan | Passed. Commits contain placeholders or generated synthetic fixture values only. |
+| Hosted GitHub Actions | All three jobs passed on implementation checkpoint `365a0541b065d0ead823c7ba9467dd5b257dd6ae` on Ubuntu 24.04. The following commit only records documentation and evidence. [Hosted CI run](https://github.com/Rishabh-377/SHOP/actions/runs/48124084191) |
+
+Known tool warnings remain from Next's lint command, inactive ESLint line, Prisma's package-based configuration, Vite's future config loader, Sentry client convention, and browser terminal-color configuration. They did not fail verification.
+
+### Critical release gates
+
+| Gate | Status | Evidence or missing prerequisite |
+| --- | --- | --- |
+| Local isolation, migration and fixture smoke | VERIFIED | Clean run, verified against the production-mode app with PostgreSQL 17.12. |
+| Real authenticated and guest purchases, decline and retry, 3DS, closed-browser success and Stripe cancellation | BLOCKED | Requires dedicated sandbox keys, Stripe CLI authentication and signed delivery. Local simulated cases do not qualify. |
+| Real provider duplicate, delayed and retry delivery | BLOCKED | Requires sandbox access and authorized registered endpoint evidence for provider-managed retries. Local tests verified signed synthetic 503, retry, same-intent order deduplication, and concurrency. |
+| Staff PaymentIntent recovery and exception procedures | IMPLEMENTED BUT UNVERIFIED | Recovery service passed synthetic Stripe and PostgreSQL validation. Real staff recovery and case disposition rehearsal remain open. |
+| Stripe sandbox refund | BLOCKED | Requires a completed synthetic Stripe purchase. Signed synthetic refund forwarding was acknowledged without app changes. |
+| In-app refund handling and reconciliation acknowledgment | NOT IMPLEMENTED | Phase 6 scope or an approved separate operational feature. SHOP does not issue refunds automatically. |
+| Production cleanup scheduling | NOT IMPLEMENTED | Local ticks passed. Hosting capacity, authenticated scheduler, deadline, and rollout approval remain open. |
+| Operational alerts | BLOCKED | Local structured signals and telemetry filtering verified. No approved external alert destination. |
+| Mailbox verification, password reset, distributed rate limiting, customer profile/address editing, legacy guest recovery | NOT IMPLEMENTED | See [Phase 5E handoff](ROADMAP.md#phase-5e-handoff) for precise requirements. |
+
+Resume by configuring the isolated Stripe sandbox from the runbook, then record redacted evidence for both checkout paths, retries, an expired intent and a sandbox refund. Rehearse alerts using a separate approved test project. Local privacy evidence covers the new operational signals and the private-route Sentry filter. A whole-app log review remains open for older generic error loggers. Production remains on hold.
+
+### Apple Silicon PostgreSQL startup follow-up
+
+Homebrew PostgreSQL 17.12 reproduced the postmaster multithreading fatal error in a disposable cluster with locale variables absent. The same binaries started and answered a SQL query with each of `C`, `en_US.UTF-8`, and `C.UTF-8` set explicitly. The previous launcher omitted these variables from its child environment even when the parent shell exported them. The launcher now sets the portable `C` locale on its PostgreSQL children and retains its separate, limited environment for other subprocesses.
+
+Verified sandbox-mode launcher startup under Node 24.23.0 with parent locale variables unset. PostgreSQL started, all three Prisma migrations applied, and SHOP served HTTP 200. A second disposable launch against the occupied port printed PostgreSQL's bind failure and the log path while the running app continued serving HTTP 200.
+
+A guest storefront checkout created a USD 19.00 Stripe sandbox PaymentIntent after the fixture coupon. The browser automation stopped at Stripe Elements entry. Confirming that same intent through the Stripe sandbox API with `pm_card_visa` succeeded. The running webhook created the paid order, and `verify-payment` confirmed amount, ownership, snapshot lines, stock capture, coupon usage, and no reconciliation exception. This verifies the gateway and webhook path. Full browser payment entry and signed-in checkout remain open.
+
+### Payment completion checkpoint after credential exposure
+
+The owner reported the prior sandbox API and webhook signing secrets exposed. The local values matched the previous launcher session. Staging and its disposable PostgreSQL process were stopped gracefully with the database directory preserved. No new Stripe operations were sent using those credentials. Follow the [rotation steps](STAGING_PAYMENTS.md#resume-after-sandbox-credential-exposure) before resuming.
+
+| Scenario | Result |
+| --- | --- |
+| Guest purchase, signed webhook, amount, ownership, stock, coupon and order lines | Real Stripe sandbox verified and API verified in the preceding run for USD 19.00. Browser intent creation passed and Stripe Elements entry remained unverified. |
+| Complete browser payment, signed-in payment, order history for that real payment and cross-customer denial for that order | Blocked on replacement credentials. The browser fixture suite separately covers order ownership, logout revocation and cart behavior. |
+| Decline, retry, 3DS and payment after closing the browser | Blocked for real Stripe. Failed-event handling, retry and idempotency have local evidence. |
+| Intent cancellation, expiry cleanup, stock and coupon release, duplicate and delayed signed deliveries | Locally simulated through HTTP fixtures and the real PostgreSQL suite. Real follow-up remains blocked. Registered endpoint retries require an approved test endpoint. |
+| Sandbox refund | Blocked. A signed fixture refund was acknowledged without updating order state or inventory. Application refund accounting is not implemented. |
+| Webhook signature, amount and currency checks | Locally simulated. Invalid signatures and mismatched amounts or currencies are rejected or reconciled without creating a paid order. |
+
+Added a launcher regression that sets conflicting parent locale values and verifies the child locale, credential isolation, and surfaced PostgreSQL FATAL/HINT details. PostgreSQL safety checks remain enabled.
+
+Verification on Node 24.23.0 passed with 106 automated tests across 14 files, six production-mode Chrome journeys, and 27 integration tests on disposable Homebrew PostgreSQL 17.12. With the parent locale unset, the committed launcher applied all three migrations, passed the offline cleanup smoke, and stopped cleanly. ESLint, TypeScript, the production build, Git diff checks, and both npm audits passed. Both audits reported zero findings. The staged changes and inspected launcher log contained no configured Stripe secrets or matching credential signatures. The inspected log scope does not cover the owner's screenshots.
+
+All three hosted jobs passed on launcher checkpoint `490b8006f67dd403667b576ede70f65908638b56`, including both Prisma schema validations. This follow-up records evidence only. [Hosted CI](https://github.com/Rishabh-377/SHOP/actions/runs/48202418947)
+
+## Phase 5E.1 commercial demo
+
+- Verified the Phase 5E base and branched from `2e2f889`. The pre-existing `next-env.d.ts` change remains local.
+- Repaired the actual `prisma/dev.db` using the existing additive SQLite Phase 5B and 5C SQL after a verified private backup. Prisma diff identified missing checkout tables, stock columns and indexes. All original table rows compared equal to the backup, including seven products and three users, before credential rotation. Integrity and foreign key checks passed.
+- Rotated the sole local administrator in place after a separate verified backup. The retained staff account ID preserves audit linkage. The previous email can no longer match the session or login lookup.
+- Commercial demo, functional repairs, browser evidence and final verification are in progress. Real Stripe verification still requires replacement sandbox credentials.
+
+Commercial demo startup, a synthetic retail catalog, six customer identities, and eight synthetic order records are implemented. The actual development administrator authenticated in Chrome after rotation. Offline checkout, searchable storefront, admin category and coupon tools, and saved addresses are implemented. Full verification and the remote checkpoint are in progress.
+
+### Phase 5E.1 verification and handoff
+
+- The repaired development site restarted cleanly on port 3000. Chrome reopened the dashboard with the rotated administrator and verified Overview, Products, Orders, Customers, Categories, and Coupons at 390px. The old email no longer maps to the preserved staff account ID. The recovery copies at `~/.local/share/shop-demo/backups/` are byte-identical to the verified pre-upgrade and pre-rotation copies and passed SQLite integrity and foreign-key checks.
+- The SQLite demo on port 3100 has 56 seeded products in eight categories, six synthetic customers, one separate demo administrator, and eight labeled sample orders. Six are marked sample paid, one pending, and one cancelled with failed payment. The additional archived product was created by Chrome during QA. Reseeding retained the existing records and added the new product photos only to matching demo placeholders.
+- Chrome exercised search, category filtering, product details, cart quantity, a valid coupon and authoritative totals, disabled payments, private order history, cross-customer denial, admin login and denial, inventory editing, listing creation and edits, archival, coupon and category edits, and saved address creation and removal. Public routes and custom 404s were probed, and the storefront had no horizontal overflow at 375, 390, 430, 768, 1024, 1280, 1440, and 1920px. This was workflow verification, with a broader keyboard and assistive technology audit still open.
+- Local regression on Node 24 passed 108 automated tests, eight Chrome tests, and 27 real PostgreSQL integration tests. ESLint, TypeScript, both Prisma schema validations, SQLite and PostgreSQL production builds, fixture staging smoke, Git diff checks and the credential review passed. Both npm audit scopes had zero findings after dependency cleanup.
+- Removed the unreferenced `DeleteProductButton` and `cn` helper and its unused direct `clsx` and `tailwind-merge` dependencies. Admin listing edits preserve stock independently of metadata edits. All credential and database output stays ignored or outside the checkout.
+- Release gates remain for fresh Stripe credentials and real payments, refunds, scheduler and alert delivery, mailbox verification and password recovery, distributed rate limiting, and legacy guest-order recovery. Demo and development checkout provide quote review only. Browser wishlist persistence remains separate from the saved account preference count.
+- All three [hosted checks](https://github.com/Rishabh-377/SHOP/actions/runs/48206280486) passed on application and lockfile checkpoint `75fb6ef9ac118f940216d3db8b82f1e6e14ccb77`. Keyboard activation and visible focus passed in the mobile menu with reduced motion enabled, and all distinct active demo image URLs returned HTTP 200. Ports 3000 and 3100 were both serving at handoff.
+
+## Phase 5F customer accounts
+
+- [x] Branch `feature/phase5f-customer-accounts` from verified Phase 5E.1 checkpoint `9349f932eb3996db22fb30eb5a4e2fb6255301af`.
+- [x] Implement customer verification, recovery, profile and security settings, shared throttling, saved address editing, account wishlist and scoped guest recovery.
+- [x] Stop both local launchers, verify owner-only pre-migration SQLite backups, and apply the additive development migration.
+- [x] Verify PostgreSQL migration and concurrent limits with independent database connections.
+- [x] Verified no changes to pre-existing values across 13 tables in each upgraded local SQLite database before QA writes. Both backups and upgraded databases passed integrity and foreign-key checks.
+- [x] Ran locked Node 24 verification. `npm run security:lockfile`, `npm ci --ignore-scripts`, Prisma generation and validation, lint, TypeScript, 121 Vitest tests, eight Chrome regressions, 40 PostgreSQL tests, and both npm audit scopes passed. The production-mode SQLite build and disposable PostgreSQL staging build passed. Existing Next.js, Sentry, Vite and Prisma toolchain deprecations remain.
+- [x] Verified actual development registration, private mail capture, verification, mobile profile, shipping address editing, cross-browser wishlist and reset revocation in Chrome. Verified demo order history and customer isolation, and scoped guest transfer and replay denial in disposable PostgreSQL staging.
+- [x] Implementation commit `367f9257d8a789fe974685509003837cd9b810f5` matched GitHub. All three [hosted CI jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48209864569) passed. This handoff update changes documentation only.
+- [ ] Verify hosted mail delivery, ingress configuration and real Stripe tests before release. Continue with a validated evidence model before enabling historical guest claims.
+
+### Phase 5F release gates
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| Customer identity, account resources, and shared database throttling | VERIFIED | Locked tests and synthetic Chrome scenarios, including independent PostgreSQL connections. Captured new-mailbox confirmation and the old-mailbox security notification. |
+| SQLite upgrades and commercial demo | VERIFIED | Protected pre-upgrade copies, row comparisons, integrity and foreign keys; 56 active products, eight categories, six seeded customers, and eight sample orders. |
+| Scoped guest code | VERIFIED | Disposable PostgreSQL and Chrome transfer, wrong-order denial and replay denial. |
+| Production mail and ingress | IMPLEMENTED BUT UNVERIFIED | Requires a synthetic test on the configured HTTPS mail adapter and trusted ingress. Review mail delivery failure and retry operationally. |
+| Saved shipping address in live Stripe sandbox | BLOCKED | Use replacement sandbox credentials before verifying a real payment with the address selector. |
+| Legacy guest claims and billing defaults | NOT IMPLEMENTED | Require independent evidence and an audited staff procedure for legacy claims. The current model supports shipping defaults. |
+
+## Phase 6 commerce operations
+
+Working branch: `feature/phase6-commerce-operations` from verified Phase 5F `b33f23e23646916d697f2ea558fa71c2d6e8ff40`.
+
+- [x] 6A: refund ledger, guarded approval, provider reconciliation and financial summaries. Five isolated SQLite scenarios and all 45 PostgreSQL integration tests passed. Stripe approval is sandbox-only and disabled by default.
+- [x] 6B: item-level customer and guest returns, protected merchant review and separate inventory disposition. Eight commerce SQLite scenarios and 48 PostgreSQL integration tests passed, including concurrent approval and restocking.
+- [x] 6C: guarded fulfillment, manual tracking and private staff notes, bounded merchant queues, and independent review of immutable reconciliation cases. Verified 38 targeted SQLite tests and 50 PostgreSQL integration tests.
+- [x] 6D: scheduler endpoint and heartbeat, bounded payment recovery, production-mode demo, and migrated actual local SQLite databases.
+- [x] Created verified owner-only pre-upgrade backups at `~/.local/share/shop-demo/backups/phase6-pre-upgrade-*.db`. Compared the original column values across 16 existing tables in each database before browser QA and confirmed integrity and foreign keys.
+- [x] Verified 132 locked Vitest tests, 10 Chrome browser regressions, and 51 PostgreSQL integration tests. Lint, TypeScript, both Prisma schema validations, SQLite production build, lockfile check and both npm advisory scopes passed. Production-mode local demo and development responded on loopback.
+- [x] Ran the PostgreSQL staging production build and signed fixture smoke. Verified the private maintenance endpoint denies anonymous calls, reports a missing heartbeat, and reports healthy after a synthetic run. All eight PostgreSQL migrations applied.
+- [x] Verified protected demo Chrome histories, a synthetic refund created and approved in a disposable demo copy, and owner-only demo mail capture. The actual demo still has its original catalog, users and orders, with only the planned seeded sample transactions. Confirmed test-owned app and PostgreSQL processes stopped.
+- [x] Implementation commit `f37846c7968f3c50ed29044b185c63c0c45080f8` matched GitHub. All three [hosted Actions jobs](https://github.com/Rishabh-377/SHOP/actions/runs/48249070840) passed. The final handoff changes documentation only.
+- [ ] Production gates: rotated Stripe sandbox checkout and refunds, approved scheduler and external alert delivery, deployment return and staff approval policy.
+- Existing Stripe handler verifies signed events and only processes PaymentIntent lifecycle events. Orders hold immutable totals and paid stock capture. The previous schema has no refund, return, or shipment history.
+- Production remains on hold. No rotated Stripe credential evidence was supplied for this phase.

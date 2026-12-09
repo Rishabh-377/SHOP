@@ -1,24 +1,29 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { catalogImage } from "@/lib/catalog-images";
 import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const query = new URL(request.url).searchParams.get("search")?.trim().slice(0, 80);
   try {
     const products = await prisma.product.findMany({
+      omit: { reservedCount: true },
       where: {
         isActive: true,
+        ...(query ? { OR: [{ title: { contains: query } }, { description: { contains: query } }] } : {}),
       },
+      ...(query ? { take: 8 } : {}),
       orderBy: {
         createdAt: "desc",
       },
     });
 
-    return NextResponse.json(products, {
+    return NextResponse.json(products.map((product) => ({ ...product, imageUrl: catalogImage(product.slug, product.imageUrl) })), {
       status: 200,
       headers: {
-        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        "Cache-Control": "no-store",
       },
     });
   } catch (error: any) {
