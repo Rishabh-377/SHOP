@@ -81,6 +81,11 @@ jobs:
         env:
           DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/shop_phase5c_ci?schema=framework_build'
           AUTH_SECRET: 'github-ci-postgresql-build-fixture-only'
+          STRIPE_SECRET_KEY: 'sk_test_postgres_build_fixture'
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_test_postgres_build_fixture'
+          STRIPE_WEBHOOK_SECRET: 'whsec_postgres_build_fixture'
+          NEXT_PUBLIC_APP_URL: 'http://127.0.0.1:38548'
+          NEXT_TELEMETRY_DISABLED: '1'
         run: |
           npx --no-install prisma migrate deploy --config prisma.postgresql.config.ts
           npx --no-install prisma generate --config prisma.postgresql.config.ts
