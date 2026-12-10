@@ -130,15 +130,20 @@ For an approved private rehearsal configure `SHOP_OPERATIONS_TOKEN` with at leas
 
 ## Prisma 7 rollback
 
-Phase 7.2 adds no schema migration. To roll back, redeploy the complete Phase 7.1 application and its lockfile from `207f059f497ea0c083c2c4c2c8530602ea17d324`, reinstall with scripts disabled and explicitly generate the v6 client for the selected provider. Use the Phase 7.1 commands and keep the database in place. SQLite uses the existing millisecond timestamp format. Test the rollback on a protected copy first. If database repair becomes necessary, preserve the current database and all new financial and identity records before considering a reviewed restore. Prisma 6 is out of vendor support. Keep a rollback temporary. [Adapter details](ARCHITECTURE.md#prisma-7-runtime)
+The last verified pre-Prisma-7 main checkpoint is `464128bca90f48ada5a357876ee50a1e8af12d2a`. It includes the React, React DOM, type package, and GitHub Actions updates integrated into Phase 7.2.
 
+1. For an approved emergency rollback of a release based on this migration, use that checkpoint's application and lockfile if it represents all otherwise approved changes. If later unrelated fixes must be retained, prepare a rollback branch from the affected release that reverses only the Prisma 7 changes. Preserve the other fixes, overrides, and CI checks when resolving conflicts and regenerating the lockfile.
+2. Verify a protected recovery copy and rehearse with both provider configs as applicable. Install from the rollback lockfile with scripts disabled. Explicitly generate the Prisma 6 client from the selected schema, using `npm run prisma:generate` for SQLite or `npx --no-install prisma generate --schema prisma/schema.postgresql.prisma` for PostgreSQL. Build and run the rollback release checks before promotion.
+3. Keep the database and current records in place. Phase 7.2 adds no applied schema migration. If the affected release includes later schema changes, review their compatibility separately before rollback. Preserve new financial and identity records if a separate data recovery operation becomes necessary.
+
+Prisma 6 is unsupported. Use this as a temporary emergency measure and plan a return to the supported runtime once the incident is resolved. [Adapter details](ARCHITECTURE.md#prisma-7-runtime)
 
 ### Rehearse Prisma rollback with disposable data
 
-Install a separate Phase 7.1 SHOP checkout using its locked Prisma 6 dependencies. From the migration checkout run:
+For compatibility evidence, install a separate checkout of the pre-migration checkpoint above with its locked Prisma 6 dependencies. Older Prisma 6 checkpoints can support historical comparisons. This fixture test does not choose the application or lockfile to use in an operational rollback. From the migration checkout run the following command.
 
 ```sh
 node scripts/verify-prisma-rollback.cjs /absolute/path/to/prisma6/SHOP
 ```
 
-The command creates its own SQLite file and checks both v6 and v7 writes with a final v6 client. For PostgreSQL set `SHOP_ROLLBACK_POSTGRES_URL` to a disposable loopback database named `shop_phase5c_<name>` with no URL options. The runner creates a new random schema there, verifies the migration table checksums, and leaves that schema for fixture inspection. Dispose of the isolated database after the rehearsal. Keep the connection string private.
+The command creates its own SQLite file and checks both v6 and v7 writes with a final v6 client. It compares staff roles and session state, customer invalidation, guest scope and recovery, refund commitments, return quantities and restocking, inventory movements, and full relevant audit rows. For PostgreSQL set `SHOP_ROLLBACK_POSTGRES_URL` to a disposable loopback database named `shop_phase5c_<name>` with no URL options. The runner creates a new random schema there, verifies the migration table checksums, and leaves that schema for fixture inspection. Dispose of the isolated database after the rehearsal. Keep the connection string private.
