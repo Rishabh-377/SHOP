@@ -19,7 +19,8 @@
     "db:check": "node scripts/dev-database.cjs check",
     "db:upgrade": "node scripts/dev-database.cjs upgrade",
     "demo": "node scripts/run-local.cjs --demo",
-    "typecheck": "next typegen && tsc --noEmit --incremental false"
+    "typecheck": "next typegen && tsc --noEmit --incremental false",
+    "lint:verify": "node scripts/check-lint-coverage.mjs"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "7.10.1",

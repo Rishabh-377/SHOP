@@ -28,6 +28,7 @@ export default defineConfig([
   {
     files: ["**/*.{jsx,tsx}", "src/**/*.{js,ts}"],
     extends: [next.configs["core-web-vitals"]],
+    languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
     plugins: {
       "@eslint-react": react,
       "import-x": imports,
@@ -39,12 +40,30 @@ export default defineConfig([
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
       "@eslint-react/no-missing-key": "error",
+      "@eslint-react/no-missing-component-display-name": "error",
+      "@eslint-react/no-component-will-mount": "error",
+      "@eslint-react/no-component-will-receive-props": "error",
+      "@eslint-react/no-component-will-update": "error",
       "@eslint-react/jsx-no-children-prop": "error",
       "@eslint-react/jsx-no-comment-textnodes": "error",
       "@eslint-react/dom-no-dangerously-set-innerhtml-with-children": "error",
       "@eslint-react/dom-no-script-url": "error",
+      "@eslint-react/dom-no-find-dom-node": "error",
+      "@eslint-react/dom-no-render-return-value": "error",
+      "@eslint-react/dom-no-render": "error",
+      "@eslint-react/dom-no-hydrate": "error",
       "@eslint-react/dom-no-void-elements-with-children": "error",
       "@eslint-react/no-direct-mutation-state": "error",
+      "no-restricted-syntax": ["error", {
+        selector: "CallExpression > MemberExpression.callee[object.type='ThisExpression'][property.name='isMounted']",
+        message: "Do not call the legacy React isMounted API.",
+      }, {
+        selector: "ExportDefaultDeclaration > :matches(ArrowFunctionExpression, FunctionExpression[id=null], FunctionDeclaration[id=null]) :matches(JSXElement, JSXFragment)",
+        message: "Give the default React component a name.",
+      }, {
+        selector: "CallExpression:matches([callee.name='createElement'], [callee.object.name='React'][callee.property.name='createElement'])[arguments.length>2] > ObjectExpression.arguments:nth-child(2) > Property[key.name='dangerouslySetInnerHTML']",
+        message: "Pass children or dangerouslySetInnerHTML to createElement, never both.",
+      }],
       "import-x/no-anonymous-default-export": "warn",
       "jsx-a11y/alt-text": ["warn", { elements: ["img"], img: ["Image"] }],
       "jsx-a11y/aria-props": "warn",

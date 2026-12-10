@@ -97,3 +97,4 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 
 - Upgraded to Next.js 16.5.1 and ESLint 10.16.0. Migrated security headers to Proxy, enabled clean route type generation, standardized Turbopack, and added a PostgreSQL production build to CI.
 - Preserved Prisma 7 schemas and adapters. Added browser coverage for security headers, independent customer sessions, filters, wishlist, recovery and refund commitments. Verified browser and server telemetry privacy using a local Sentry mock.
+- Restored equivalent ESLint coverage for the applicable pre-migration rules, added a lint acceptance check in CI, and repaired relocated documentation references.

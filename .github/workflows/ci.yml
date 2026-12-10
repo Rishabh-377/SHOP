@@ -32,6 +32,7 @@ jobs:
       - run: npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
       - run: npm run prisma:generate
       - run: npm run lint
+      - run: npm run lint:verify
       - run: npm run typecheck
       - run: npm test
       - run: npx --no-install prisma validate --config prisma7.config.ts

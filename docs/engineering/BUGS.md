@@ -111,7 +111,7 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 
 - The Stripe webhook previously accepted refund events without financial persistence. It now reconciles provider refund objects against the linked captured charge and records exceptions for mismatches.
 - The order queue previously loaded unbounded order and product records and allowed status changes without shipment tracking. It now uses bounded pages and records transitions and private staff notes.
-- Running dev and the old demo together started two development compilers. The demo now builds separately and serves its production-mode bundle. See the measured limitations in DEMO_GUIDE.md.
+- Running dev and the old demo together started two development compilers. The demo now builds separately and serves its production-mode bundle. See the measured limitations in the [demo guide](../guides/DEMO_GUIDE.md).
 
 ### SHOP-014 — Dynamic layout could hide native customer authentication forms
 

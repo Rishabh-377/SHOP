@@ -100,4 +100,4 @@ This audit evaluates the current state of the application across Architecture, S
 
 - **Phase A (Local Dev)**: High-concurrency SQLite with WAL mode.
 - **Phase B (Staging/Production)**: PostgreSQL (Neon / Supabase / AWS RDS) with Prisma migrations (`prisma migrate deploy`).
-- Full documentation provided in `DEPLOYMENT.md`.
+- Full documentation provided in the [deployment guide](../guides/DEPLOYMENT.md).

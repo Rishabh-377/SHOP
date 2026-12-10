@@ -69,7 +69,7 @@ Node 24 can emit `MODULE_TYPELESS_PACKAGE_JSON` from generated Prisma TypeScript
 
 ## Phase 7.3 Next.js and ESLint
 
-The verified starting main was `b1b50a330ae270de0079f4e6d7186dc3f52a6ebf`. Next.js 16 is in active support. Next 16.5.1 requires Node ≥20.9 and accepts React and React DOM 19. ESLint 10 is supported and accepts Node 24. Next’s prior ESLint wrapper used three plugins whose published ESLint peer ranges stop at 9 (`eslint-plugin-react`, `eslint-plugin-import` and `eslint-plugin-jsx-a11y`). SHOP uses the official `@next/eslint-plugin-next` 16.5.1 directly with ESLint 10.16.0. Dependabot groups that plugin with Next and React. [Next.js upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16) · [Next.js support policy](https://nextjs.org/support-policy) · [Next.js ESLint configuration](https://nextjs.org/docs/app/api-reference/config/eslint) · [Next.js advisories](https://github.com/vercel/next.js/security/advisories) · [ESLint support policy](https://eslint.org/version-support/) · [ESLint 10 migration guide](https://eslint.org/docs/latest/use/migrate-to-10.0.0)
+The verified starting main was `b1b50a330ae270de0079f4e6d7186dc3f52a6ebf`. Next.js 16 is in active support. Next 16.5.1 requires Node ≥20.9 and accepts React and React DOM 19. ESLint 10 is supported and accepts Node 24. The published peer graph for the official ESLint preset still excludes ESLint 10 in three bundled packages. See the [strict install reproduction](#eslint-10-acceptance). SHOP uses the official `@next/eslint-plugin-next` 16.5.1 directly with ESLint 10.16.0. Dependabot groups that plugin with Next and React. [Next.js upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16) · [Next.js support policy](https://nextjs.org/support-policy) · [Next.js ESLint configuration](https://nextjs.org/docs/app/api-reference/config/eslint) · [Next.js advisories](https://github.com/vercel/next.js/security/advisories) · [ESLint support policy](https://eslint.org/version-support/) · [ESLint 10 migration guide](https://eslint.org/docs/latest/use/migrate-to-10.0.0)
 
 | Area | Locked versions and evidence |
 | --- | --- |
@@ -82,6 +82,32 @@ The verified starting main was `b1b50a330ae270de0079f4e6d7186dc3f52a6ebf`. Next.
 | Stripe | Stripe Node 23.2.0, Stripe.js 9.14.0 and React Stripe 6.8.2. Local signed webhook and commerce fixtures. Stripe.js 10 and React Stripe 8 remain a paired future update. |
 
 The flat configuration applies Next Core Web Vitals, Hooks correctness and exhaustive dependencies, React correctness, compatible import and accessibility checks, and TypeScript rules. The previous `no-img-element` warning remains and no unescaped-entity restriction was introduced. Lint covers application files, tests, scripts and configuration. Build output, browser reports, generated Prisma and `next-env.d.ts` are excluded. TypeScript handles JSX type, duplicate-property and undefined-name checks in the TypeScript application. The scoped PostCSS (8.5.26), Prisma Effect (3.22.1) and Sentry glob (14.0.6) overrides remain. Next 16.5.1 still declares PostCSS 8.5.23 in its package metadata. The checked-in locked tree passes production and full audits.
+
+### ESLint 10 acceptance
+
+Next.js documents ESLint 10 runtime support for `eslint-config-next` from 16.4. The published 16.5.1 preset declares ESLint `>=9.0.0` and includes rule compatibility adapters. In a fresh temporary directory, npm 11 rejected a strict installation of the preset alongside ESLint 10.16.0 and TypeScript 5.9.3 with `ERESOLVE`. The conflict reported by npm was `eslint-plugin-import@2.32.0` through the TypeScript resolver. Registry metadata also showed that `eslint-plugin-react@7.37.5` and `eslint-plugin-jsx-a11y@6.10.2` exclude ESLint 10. Retain the matching official Next plugin and the existing strict-compatible React, Hooks, Import X and JSX A11y X packages. No dependency versions or peer declarations changed in this correction. [Next.js upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16) · [Next.js ESLint configuration](https://nextjs.org/docs/app/api-reference/config/eslint)
+
+To reproduce the peer check, run the following inside a fresh temporary directory with an empty package manifest.
+
+```sh
+npm view eslint-config-next@16.5.1 dependencies peerDependencies --json
+npm install --save-exact --ignore-scripts --strict-peer-deps --no-audit --no-fund eslint@10.16.0 eslint-config-next@16.5.1 typescript@5.9.3
+```
+
+The pre-migration baseline is `b1b50a330ae270de0079f4e6d7186dc3f52a6ebf`. The comparison used its locked ESLint 9.39.5, `eslint-config-next` 15.5.29 and `.eslintrc.json` extending `next/core-web-vitals`. After extracting that revision to a disposable directory and running `npm ci --ignore-scripts`, use `ESLINT_USE_FLAT_CONFIG=false ./node_modules/.bin/eslint --print-config "$file"` there. On this branch use `./node_modules/.bin/eslint --print-config "$file"`. Repeat for `src/app/page.tsx`, `src/components/ProductCard.tsx` and `src/lib/auth.ts`. Compare each rule's severity and options and normalize the previous `"warn"` and `"error"` values to 1 and 2.
+
+All three baseline files had the same 46 active rules. The corrected config matches the severity and options of all **30 non-React rules** on all three files. This covers 21 Next rules, two Hooks rules, six accessibility rules including the Next `Image` alt-text option, and the anonymous-default-export warning now implemented by Import X. The table accounts for the 16 React rules.
+
+| Previous React rules | Decision |
+| --- | --- |
+| `display-name`, `jsx-key`, `jsx-no-comment-textnodes` | Use ESLint React's maintained `no-missing-component-display-name`, `no-missing-key` and `jsx-no-comment-textnodes`, all at error severity. An explicit selector also restores the error for anonymous default JSX components. |
+| `no-children-prop`, `no-danger-with-children`, `no-direct-mutation-state` | Map to `jsx-no-children-prop`, `dom-no-dangerously-set-innerhtml-with-children` and `no-direct-mutation-state`. Explicit children in factory props are still caught by `jsx-no-children-prop`. A selector covers direct `createElement` and `React.createElement` calls with a literal `dangerouslySetInnerHTML` prop plus child arguments. Unusual aliases and dynamically assembled props can differ from the older plugin. |
+| `no-find-dom-node`, `no-render-return-value`, `no-is-mounted` | Use `dom-no-find-dom-node`, `dom-no-render-return-value` and an explicit error for calls to `this.isMounted()`. |
+| `no-deprecated` | Use `no-component-will-mount`, `no-component-will-receive-props`, `no-component-will-update`, `dom-no-render` and `dom-no-hydrate` for relevant legacy APIs. The locked React types reject removed exports, verified with `react-dom`'s `render`. Ancient React APIs that the old plugin tracked by version have no additional lint implementation. |
+| `jsx-no-duplicate-props`, `jsx-no-undef`, `no-string-refs`, `require-render-return` | The project's TypeScript check rejects duplicate JSX props (17001), undeclared JSX components (2304), a legacy string DOM ref (2322) and a void class render override (2416). These checks rely on TypeScript. All application JavaScript-family source under `src/` is currently TypeScript or TSX. |
+| `jsx-uses-react`, `jsx-uses-vars` | Retired ESLint scope markers. The automatic JSX transform generates the runtime import, and TypeScript binds JSX component references. The previous config had no active unused-variable rule that depended on these markers. |
+
+`react/no-unescaped-entities` and the other previously disabled rules remain unenforced. `npm run lint:verify` runs seven negative ESLint cases and five TypeScript diagnostics, including checks of rule severity, allowed server-side database imports, and the automatic JSX compiler setting. The fixtures are supplied in memory and run from CI alongside the full repository lint.
 
 ### Local performance comparison
 

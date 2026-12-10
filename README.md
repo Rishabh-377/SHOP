@@ -90,6 +90,7 @@ Phase 7.3 local verification passed **159 automated tests · 21 Chrome tests · 
 ```sh
 npm test
 npm run lint
+npm run lint:verify
 npm run typecheck
 npm run build
 npx --no-install playwright install chromium
