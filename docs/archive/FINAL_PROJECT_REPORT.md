@@ -76,21 +76,21 @@ graph TD
 - [x] GitHub Actions CI pipeline created (`.github/workflows/ci.yml`).
 - [x] Security headers and rate limiting active.
 - [x] Payment card numbers isolated strictly via Stripe Elements.
-- [x] Full deployment documentation written in [`DEPLOYMENT.md`](file:///Users/rishabh/Desktop/SHOP/DEPLOYMENT.md).
+- [x] Full deployment documentation written in [`DEPLOYMENT.md`](../guides/DEPLOYMENT.md).
 
 ---
 
 ## 5. Summary of Key Files Created/Updated
 
-- **[`PRODUCTION_AUDIT.md`](file:///Users/rishabh/Desktop/SHOP/PRODUCTION_AUDIT.md)**: Full security and reliability audit.
-- **[`DEPLOYMENT.md`](file:///Users/rishabh/Desktop/SHOP/DEPLOYMENT.md)**: Production deployment and PostgreSQL migration guide.
-- **[`README.md`](file:///Users/rishabh/Desktop/SHOP/README.md)**: Comprehensive project documentation.
-- **[`src/lib/env.ts`](file:///Users/rishabh/Desktop/SHOP/src/lib/env.ts)**: Zod runtime environment validator.
-- **[`src/lib/auth.ts`](file:///Users/rishabh/Desktop/SHOP/src/lib/auth.ts)**: Cryptographic JWT authentication (jose).
-- **[`src/lib/audit.ts`](file:///Users/rishabh/Desktop/SHOP/src/lib/audit.ts)**: Admin action audit logging.
-- **[`src/lib/rateLimit.ts`](file:///Users/rishabh/Desktop/SHOP/src/lib/rateLimit.ts)**: Sliding window rate limiter.
-- **[`src/lib/validation.ts`](file:///Users/rishabh/Desktop/SHOP/src/lib/validation.ts)**: Zod input validation schemas.
-- **[`src/lib/logger.ts`](file:///Users/rishabh/Desktop/SHOP/src/lib/logger.ts)**: Structured JSON logger with redaction.
-- **[`src/lib/seo.ts`](file:///Users/rishabh/Desktop/SHOP/src/lib/seo.ts)**: JSON-LD structured data generator.
-- **[`vitest.config.ts`](file:///Users/rishabh/Desktop/SHOP/vitest.config.ts)**: Test runner configuration.
-- **[`.github/workflows/ci.yml`](file:///Users/rishabh/Desktop/SHOP/.github/workflows/ci.yml)**: CI automation pipeline.
+- **[`PRODUCTION_AUDIT.md`](PRODUCTION_AUDIT.md)**: Full security and reliability audit.
+- **[`DEPLOYMENT.md`](../guides/DEPLOYMENT.md)**: Production deployment and PostgreSQL migration guide.
+- **[`README.md`](../../README.md)**: Comprehensive project documentation.
+- **[`src/lib/env.ts`](../../src/lib/env.ts)**: Zod runtime environment validator.
+- **[`src/lib/auth.ts`](../../src/lib/auth.ts)**: Cryptographic JWT authentication (jose).
+- **[`src/lib/audit.ts`](../../src/lib/audit.ts)**: Admin action audit logging.
+- **[`src/lib/rateLimit.ts`](../../src/lib/rateLimit.ts)**: Sliding window rate limiter.
+- **[`src/lib/validation.ts`](../../src/lib/validation.ts)**: Zod input validation schemas.
+- **[`src/lib/logger.ts`](../../src/lib/logger.ts)**: Structured JSON logger with redaction.
+- **[`src/lib/seo.ts`](../../src/lib/seo.ts)**: JSON-LD structured data generator.
+- **[`vitest.config.ts`](../../vitest.config.ts)**: Test runner configuration.
+- **[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)**: CI automation pipeline.

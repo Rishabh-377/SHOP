@@ -1,5 +1,5 @@
 const { spawnSync } = require("node:child_process");
-const { randomBytes } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
 const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
@@ -17,6 +17,11 @@ const staffOwnerPassword = randomBytes(24).toString("hex");
 const env = {
   ...process.env,
   NODE_ENV: "production",
+  SHOP_ENV: "browser-fixture",
+  SHOP_DISABLE_PAYMENTS: "0",
+  NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS: "0",
+  SHOP_ENABLE_STRIPE_TEST_REFUNDS: "0",
+  SHOP_MAIL_TRANSPORT: "disabled",
   DATABASE_URL: `file:${databaseFile}`,
   AUTH_SECRET: randomBytes(32).toString("hex"),
   STRIPE_SECRET_KEY: "sk_test_browser_fixture",
@@ -28,6 +33,11 @@ const env = {
   SENTRY_AUTH_TOKEN: "",
   NEXT_TELEMETRY_DISABLED: "1",
   SHOP_E2E_ORIGIN: origin,
+  SHOP_E2E_FINANCE_EMAIL: "finance-browser@example.test",
+  SHOP_E2E_FINANCE_PASSWORD: randomBytes(24).toString("hex"),
+  SHOP_E2E_MANAGER_EMAIL: "manager-browser@example.test",
+  SHOP_E2E_MANAGER_PASSWORD: randomBytes(24).toString("hex"),
+  SHOP_E2E_RESET_TOKEN: randomBytes(32).toString("base64url"),
   SHOP_E2E_ADMIN_EMAIL: adminEmail,
   SHOP_E2E_ADMIN_PASSWORD: adminPassword,
   SHOP_E2E_STAFF_OWNER_EMAIL: staffOwnerEmail,
@@ -54,13 +64,16 @@ async function main() {
 
   const prisma = new PrismaClient({ adapter: createDatabaseAdapter(env.DATABASE_URL) });
   try {
+    const category = await prisma.category.create({ data: { name: "Fixture category", slug: "fixture-category" } });
     await prisma.product.createMany({
       data: [
         { title: "Fixture Archive Item", slug: "fixture-archive", description: "A test archive item." },
+        { title: "Fixture Category Item", slug: "fixture-category-item", description: "A category and wishlist fixture." },
         { title: "Fixture Cart Item", slug: "fixture-cart", description: "A test cart item." },
         { title: "Fixture Reserved Item", slug: "fixture-reserved", description: "A reserved fixture." },
       ].map((product) => ({
-        ...product, priceInCents: 1200, inventoryCount: product.slug === "fixture-reserved" ? 0 : 3, imageUrl: "https://example.invalid/item.jpg",
+        ...product, priceInCents: 1200, inventoryCount: product.slug === "fixture-reserved" ? 0 : 3,
+        categoryId: product.slug === "fixture-category-item" ? category.id : null, imageUrl: "https://example.invalid/item.jpg",
       })),
     });
     const reservedProduct = await prisma.product.findUniqueOrThrow({ where: { slug: "fixture-reserved" } });
@@ -79,6 +92,23 @@ async function main() {
     const owner = await prisma.user.create({
       data: { email: "order-owner@example.test", role: "CUSTOMER", passwordHash: await bcrypt.hash("fixture-owner-browser-password", 12) },
     });
+    await prisma.user.create({ data: {
+      email: env.SHOP_E2E_FINANCE_EMAIL, role: "ADMIN", staffRole: "FINANCE",
+      passwordHash: await bcrypt.hash(env.SHOP_E2E_FINANCE_PASSWORD, 12),
+    } });
+    await prisma.user.create({ data: {
+      email: env.SHOP_E2E_MANAGER_EMAIL, role: "ADMIN", staffRole: "MANAGER",
+      passwordHash: await bcrypt.hash(env.SHOP_E2E_MANAGER_PASSWORD, 12),
+    } });
+    const recoveryUser = await prisma.user.create({ data: {
+      email: "recovery-browser@example.test", role: "CUSTOMER",
+      passwordHash: await bcrypt.hash("fixture-old-browser-password", 12),
+    } });
+    await prisma.identityToken.create({ data: {
+      userId: recoveryUser.id, purpose: "RESET", target: recoveryUser.email,
+      digest: createHash("sha256").update(env.SHOP_E2E_RESET_TOKEN).digest("hex"),
+      issuedAt: new Date(), expiresAt: new Date(Date.now() + 600_000),
+    } });
     await prisma.order.createMany({ data: [
       {
         id: "private-owner-order", orderNumber: "OWNER-ONLY", userId: owner.id,
@@ -110,7 +140,7 @@ async function main() {
     await prisma.$disconnect();
   }
 
-  run(["node_modules/next/dist/bin/next", "build"]);
+  run(["node_modules/next/dist/bin/next", "build", "--turbopack"]);
   run(["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2)]);
 }
 

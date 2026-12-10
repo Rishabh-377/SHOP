@@ -55,14 +55,14 @@ async function main() {
     env.AUTH_SECRET = randomBytes(32).toString("hex");
     run(["scripts/seed-commercial-demo.cjs"]);
     env.NODE_ENV = "production";
-    run([join("node_modules", "next", "dist", "bin", "next"), "build"]);
+    run([join("node_modules", "next", "dist", "bin", "next"), "build", "--turbopack"]);
   } else {
     run(["scripts/dev-database.cjs", "check"]);
   }
   console.log(`Storefront: http://127.0.0.1:${port}/`);
   console.log(`Administrator: http://127.0.0.1:${port}/admin`);
   const child = spawn(process.execPath,
-    [join("node_modules", "next", "dist", "bin", "next"), demo ? "start" : "dev", "--hostname", "127.0.0.1", "--port", String(port)],
+    [join("node_modules", "next", "dist", "bin", "next"), ...(demo ? ["start"] : ["dev", "--turbopack"]), "--hostname", "127.0.0.1", "--port", String(port)],
     { env, stdio: "inherit" });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
   child.on("exit", (code) => { process.exitCode = code ?? 0; });

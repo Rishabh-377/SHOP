@@ -32,7 +32,8 @@ jobs:
       - run: npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
       - run: npm run prisma:generate
       - run: npm run lint
-      - run: npx --no-install tsc --noEmit --incremental false
+      - run: npm run lint:verify
+      - run: npm run typecheck
       - run: npm test
       - run: npx --no-install prisma validate --config prisma7.config.ts
         env:
@@ -77,6 +78,20 @@ jobs:
       - run: npm run test:stock:postgres
         env:
           SHOP_STOCK_POSTGRES_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/shop_phase5c_ci'
+      - name: Generate and build for PostgreSQL
+        env:
+          DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/shop_phase5c_ci?schema=framework_build'
+          AUTH_SECRET: 'github-ci-postgresql-build-fixture-only'
+          STRIPE_SECRET_KEY: 'sk_test_postgres_build_fixture'
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_test_postgres_build_fixture'
+          STRIPE_WEBHOOK_SECRET: 'whsec_postgres_build_fixture'
+          NEXT_PUBLIC_APP_URL: 'http://127.0.0.1:38548'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npx --no-install prisma migrate deploy --config prisma.postgresql.config.ts
+          npx --no-install prisma generate --config prisma.postgresql.config.ts
+          node scripts/check-prisma-provider.cjs postgres
+          npm run build
 
   security:
     name: Dependency provenance and npm advisories

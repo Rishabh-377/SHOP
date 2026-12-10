@@ -6,7 +6,7 @@
 
 Storefront · Customer accounts · Merchant operations · Inventory · Payments
 
-![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs)
+![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
@@ -81,16 +81,17 @@ public/       Storefront assets
 docs/         Engineering, operations, product and historical records
 ```
 
-Next.js App Router and React render the storefront and merchant workspace. Server-side authorization, validation and transaction boundaries protect Prisma-backed data. PostgreSQL staging uses a separately selected client and schema. Stripe checkout and reconciliation remain subject to approved sandbox verification.
+Next.js 16 App Router and React render the storefront and merchant workspace. Server-side authorization, validation and transaction boundaries protect Prisma-backed data. PostgreSQL staging uses a separately selected client and schema. Stripe checkout and reconciliation remain subject to approved sandbox verification.
 
 ## Verification
 
-Phase 7.2 baseline: **157 automated tests · 15 Chrome tests · 61 PostgreSQL integration tests**. [Verified main CI run](https://github.com/Rishabh-377/SHOP/actions/runs/48474728300). Counts describe that checkpoint, not a guarantee of current or production behavior.
+Phase 7.3 local verification passed **159 automated tests · 21 Chrome tests · 61 PostgreSQL integration tests**. SHOP uses Next.js 16.5.1 with Turbopack and ESLint 10.16.0. Type checks generate framework route types before running TypeScript. See the [verification ledger](docs/engineering/TASKS.md#phase-73-nextjs-and-eslint-migration).
 
 ```sh
 npm test
 npm run lint
-npx --no-install tsc --noEmit --incremental false
+npm run lint:verify
+npm run typecheck
 npm run build
 npx --no-install playwright install chromium
 npm run test:e2e

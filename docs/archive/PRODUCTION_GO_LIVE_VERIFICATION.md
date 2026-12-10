@@ -50,7 +50,7 @@
 | :--- | :--- | :--- |
 | **PostgreSQL Schema** | **PASS** | Defined in `prisma/schema.postgresql.prisma` with 10 models, foreign keys, indexes on high-frequency lookup fields (`order.paymentIntentId`, `order.paymentStatus`, `product.isActive`, `category.slug`). |
 | **Migration Script** | **PASS** | Generated initial PostgreSQL DDL migration: `prisma/migrations/20260907000000_init_postgresql/migration.sql`. Ready for non-destructive deployment via `scripts/deploy-migrations.sh`. |
-| **Backup Strategy** | **PASS** | Automated script `scripts/backup-db.sh` creates timestamped gzip-compressed `pg_dump` snapshots, verifies file size, and enforces retention limits. Documentation in `PRODUCTION_INFRASTRUCTURE.md` outlines managed cloud PITR (Neon/Supabase/RDS). |
+| **Backup Strategy** | **PASS** | Automated script `scripts/backup-db.sh` creates timestamped gzip-compressed `pg_dump` snapshots, verifies file size, and enforces retention limits. The [infrastructure guide](../guides/PRODUCTION_INFRASTRUCTURE.md) outlines managed cloud PITR (Neon/Supabase/RDS). |
 | **Restore Strategy** | **PASS** | Verified restore script `scripts/restore-db.sh` with interactive confirmation gate and post-restore table count verification. |
 
 ---

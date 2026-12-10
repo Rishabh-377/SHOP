@@ -145,3 +145,7 @@ Put the replacement values only in the private, ignored `.env.staging.local`. Us
 ## Phase 6 refund and operations rehearsal
 
 The earlier refund-observation section describes the Phase 5E baseline. Phase 6 persists verified refunds without modifying the original purchase amount or inventory. Subscribe to `refund.created`, `refund.updated` and `refund.failed`. Enable `SHOP_ENABLE_STRIPE_TEST_REFUNDS=1` only with confirmed replacement sandbox credentials and separate requester and approver accounts. A timeout leaves a durable pending commitment. Review unresolved discrepancies in Admin → Reconciliation. The workflow never reruns an uncertain create past the safe idempotency interval. [Stripe refund API](https://docs.stripe.com/api/refunds/create) · [Stripe idempotency](https://docs.stripe.com/api/idempotent_requests)
+
+## Next.js 16 staging build
+
+The fixture launcher builds with Turbopack in the disposable staging checkout after applying and validating the PostgreSQL migrations and generating its own Prisma client. The smoke command continues to use signed synthetic events and checks cleanup authorization and exactly-once stock release. These fixtures exercise application behavior; real Stripe sandbox acceptance still requires rotated credentials and a separate pass.

@@ -92,3 +92,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 
 - Migrated to Prisma 7.10.1 with SQLite and PostgreSQL adapters, explicit database configs and generated clients.
 - Kept existing SQL migrations and added a regression for writes outside a rolling-back interactive transaction. Recorded preserved data, release limits and rollback steps. [Phase 7.2 verification](docs/engineering/TASKS.md#phase-72-controlled-prisma-7-migration)
+
+### Phase 7.3 framework and lint migration · 2026-12-10
+
+- Upgraded to Next.js 16.5.1 and ESLint 10.16.0. Migrated security headers to Proxy, enabled clean route type generation, standardized Turbopack, and added a PostgreSQL production build to CI.
+- Preserved Prisma 7 schemas and adapters. Added browser coverage for security headers, independent customer sessions, filters, wishlist, recovery and refund commitments. Verified browser and server telemetry privacy using a local Sentry mock.
+- Restored equivalent ESLint coverage for the applicable pre-migration rules, added a lint acceptance check in CI, and repaired relocated documentation references.

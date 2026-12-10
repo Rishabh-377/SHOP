@@ -1,13 +1,13 @@
 # SHOP architecture
 
-SHOP deploys as one Next.js **15.5.29** App Router application with React **19.3.1**, TypeScript, Tailwind CSS, and Lucide icons. Server components query Prisma **7.10.1** directly. Client components handle interactions, Zustand browser persistence, and Stripe Elements. Shared libraries cover authentication, validation, pricing helpers, logging, and monitoring.
+SHOP deploys as one Next.js **16.5.1** App Router application with React **19.3.1**, TypeScript, Tailwind CSS, and Lucide icons. Server components query Prisma **7.10.1** directly. Client components handle interactions, Zustand browser persistence, and Stripe Elements. Shared libraries cover authentication, validation, pricing helpers, logging, and monitoring.
 
 | Location | Responsibility |
 | --- | --- |
 | `src/app` | Storefront, product details, checkout, wishlist, public tracking, accounts, and admin pages. |
 | `src/app/actions/customer.ts`, `src/app/admin/actions.ts` | Form submissions, customer identity and addresses, catalog changes, fulfillment, and audit events. |
 | `src/components`, `src/store`, `src/types` | Reusable UI, cart and wishlist state, and shared types. |
-| `src/lib`, `src/middleware.ts` | Prisma, Stripe, Zod, bcrypt, signed JWT cookies, logging, rate limiting, SEO, and security headers. |
+| `src/lib`, `src/proxy.ts` | Prisma, Stripe, Zod, bcrypt, signed JWT cookies, logging, rate limiting, SEO, and security headers. |
 | `prisma`, `scripts`, `.github/workflows` | Schemas and migrations, database operation scripts, and CI checks. |
 
 ## HTTP endpoints
@@ -217,3 +217,11 @@ The Prisma change requires no database reset or data rewrite. Keep the original 
 SQLite keeps the connection queue until the adapter has executed a successful COMMIT or ROLLBACK. A failed COMMIT triggers rollback before queued statements resume. Failed rollback or uncertain initialization retires the connection and rejects queued work. The pinned driver reports SQLite contention as `SocketTimeout` with `SQLITE_BUSY`. Raw queries can surface that signal under Prisma `P2010`. The stock retry policy stays bounded to explicit conflict codes and does not replay busy errors.
 
 Generated ORM queries and raw PostgreSQL statements use the same exact case-sensitive schema. The adapter quotes validated identifiers in the startup search path and refuses the URL `options` parameter. Local launchers regenerate SQLite and check the provider before starting. Staging verifies the generated PostgreSQL provider before migration and application startup.
+
+## Next.js 16 runtime
+
+The Node.js Proxy applies the same route matcher, security policies and private response headers as the former Middleware. Server-side guards still enforce ownership, staff permissions and session revocation at the actual read or write. Request APIs already awaited dynamic request data. The app keeps the existing dynamic rendering boundaries and uses neither Cache Components nor a shared cache for session-specific data.
+
+Turbopack builds both Prisma targets. Local development writes to `.next/dev`, production SQLite builds use `.next`, and commercial demo builds use `.next-demo`. PostgreSQL staging copies tracked sources into an isolated checkout, generates its PostgreSQL client there and builds its own `.next`. Prisma-generated clients, Next.js route types and build outputs are regenerated for the target environment.
+
+Sentry 10 starts browser instrumentation in `instrumentation-client.ts` with a public DSN only. Server instrumentation uses the server DSN and retains private-request suppression. Browser and server callbacks keep PII disabled and filter private transactions and breadcrumbs. Build-time Sentry source-map generation, publication, release creation and plugin telemetry are disabled. [Sentry manual setup](https://docs.sentry.io/platforms/javascript/guides/nextjs/manual-setup/)

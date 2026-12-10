@@ -2,6 +2,7 @@
 node_modules/
 .next/
 .next-demo/
+/next-env.d.ts
 out/
 dist/
 coverage/
