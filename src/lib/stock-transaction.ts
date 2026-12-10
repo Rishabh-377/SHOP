@@ -3,6 +3,8 @@ import { prisma } from "./prisma";
 
 function canRetry(error: unknown, retryDuplicateAttempt: boolean) {
   if (!error || typeof error !== "object") return false;
+  // SQLite busy errors can surface as raw P2010, an adapter timeout, or a
+  // socket timeout. Only the established conflict codes below allow replay.
   if ("code" in error && (error.code === "P2034" || (retryDuplicateAttempt && error.code === "P2002"))) {
     return true;
   }

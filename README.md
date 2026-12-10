@@ -35,7 +35,7 @@ Edit `.env` before starting the app. Generate `AUTH_SECRET` with `openssl rand -
 | `LOG_LEVEL` | Optional. |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional monitoring configuration. Leave blank for local development. |
 
-Start development with an existing SHOP SQLite database at `prisma/dev.db`. Use `npm run demo` for a fresh synthetic storefront.
+For fresh development, run `npm run db:init` once to create a private SQLite file at `prisma/dev.db`. The command refuses an existing path. Existing workspaces can run `npm run db:check` and use `npm run db:upgrade` if a migration is pending. Use `npm run demo` for a seeded storefront.
 
 ```sh
 npm run db:upgrade

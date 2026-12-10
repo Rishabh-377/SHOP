@@ -15,6 +15,7 @@
     "prisma:generate": "prisma generate --config prisma7.config.ts",
     "security:lockfile": "node scripts/check-lockfile.cjs",
     "staging": "node scripts/staging.cjs",
+    "db:init": "node scripts/dev-database.cjs init",
     "db:check": "node scripts/dev-database.cjs check",
     "db:upgrade": "node scripts/dev-database.cjs upgrade",
     "demo": "node scripts/run-local.cjs --demo"

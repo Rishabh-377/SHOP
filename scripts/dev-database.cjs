@@ -1,6 +1,6 @@
-const { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync } = require("node:fs");
+const { chmodSync, existsSync, linkSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
-const { join, resolve } = require("node:path");
+const { dirname, join, resolve } = require("node:path");
 const { backup, DatabaseSync } = require("node:sqlite");
 
 const root = resolve(__dirname, "..");
@@ -119,11 +119,37 @@ function applyCommerceMigrations(db) {
   }
 }
 
+function initializeDevelopmentDatabase(file) {
+  // Publish the verified file with an atomic hard link. Unlike rename, link
+  // refuses to overwrite an existing file or symlink, including a racing init.
+  const directory = mkdtempSync(join(dirname(file), ".shop-db-init-"));
+  const scratch = join(directory, "dev.db");
+  try {
+    const db = new DatabaseSync(scratch);
+    try {
+      chmodSync(scratch, 0o600);
+      db.exec("PRAGMA foreign_keys=ON");
+      db.exec(readFileSync(join(root, "prisma", "initial_sqlite.sql"), "utf8"));
+      applyCheckoutMigrations(db);
+      applyIdentityMigration(db);
+      applyCommerceMigrations(db);
+      integrity(db);
+    } finally { db.close(); }
+    linkSync(scratch, file);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+}
+
 async function main() {
   const action = process.argv[2];
-  if (!["check", "upgrade"].includes(action)) throw new Error("Use npm run db:check or npm run db:upgrade.");
-  if (!existsSync(target) || realpathSync(target) !== join(realpathSync(root), "prisma", "dev.db")) {
-    throw new Error("Expected prisma/dev.db as a regular local database. Initialize a new demo with npm run demo.");
+  if (action === "init") {
+    if (realpathSync(dirname(target)) !== join(realpathSync(root), "prisma")) throw new Error("Expected a local prisma directory.");
+    initializeDevelopmentDatabase(target);
+    console.log("Initialized a new private local SQLite database.");
+    return;
+  }
+  if (!["check", "upgrade"].includes(action)) throw new Error("Use npm run db:init, db:check or db:upgrade.");
+  if (!existsSync(target) || !lstatSync(target).isFile() || realpathSync(target) !== join(realpathSync(root), "prisma", "dev.db")) {
+    throw new Error("Expected prisma/dev.db as a regular local database. Initialize a fresh development database with npm run db:init.");
   }
   const db = new DatabaseSync(target, { readOnly: action === "check" });
   try {
@@ -154,7 +180,7 @@ async function main() {
   }
 }
 
-module.exports = { applyCheckoutMigrations, milestones, applyIdentityMigration, applyCommerceMigrations };
+module.exports = { initializeDevelopmentDatabase, applyCheckoutMigrations, milestones, applyIdentityMigration, applyCommerceMigrations };
 
 if (require.main === module) main().catch((error) => {
   console.error(error.message);

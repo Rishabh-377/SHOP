@@ -525,3 +525,42 @@ it("keeps an ordinary write outside a rolling-back interactive transaction", asy
   expect((await independent.user.findUniqueOrThrow({ where: { id: account.id } })).name).toBeNull();
   expect((await independent.user.findUniqueOrThrow({ where: { id: other.id } })).name).toBe("committed");
 });
+
+if (process.env.SHOP_PHASE5C_POSTGRES_URL && process.env.SHOP_PHASE5C_POSTGRES_CLIENT) {
+  it("keeps raw and generated queries on the exact mixed-case schema across PostgreSQL pool connections", async () => {
+    const url = new URL(process.env.SHOP_PHASE5C_POSTGRES_URL!);
+    const original = url.searchParams.get("schema")!;
+    expect(original).toMatch(/^stock_[0-9a-f]+$/);
+    const mixed = `${original}_MerchantA`;
+    const lower = mixed.toLowerCase();
+    for (const schema of [mixed, lower]) {
+      await independent.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+      await independent.$executeRawUnsafe(`CREATE TABLE "${schema}".users (LIKE "${original}".users INCLUDING ALL)`);
+      await independent.$executeRawUnsafe(`INSERT INTO "${schema}".users (id, email, password_hash, name, updated_at)
+        VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)`, "schema-check", "isolation-fixture@example.test", "unusable-fixture", schema);
+    }
+
+    const Client = createRequire(import.meta.url)(process.env.SHOP_PHASE5C_POSTGRES_CLIENT!).PrismaClient as typeof PrismaClient;
+    url.searchParams.set("schema", mixed);
+    const db = new Client({ adapter: createDatabaseAdapter(url.href) });
+    let entered = 0;
+    let release!: () => void;
+    const both = new Promise<void>(resolve => { release = resolve; });
+    try {
+      const query = () => db.$transaction(async tx => {
+        const [raw] = await tx.$queryRaw<Array<{ name: string; schema: string; pid: number }>>`
+          SELECT name, current_schema()::text AS schema, pg_backend_pid() AS pid FROM users WHERE id = 'schema-check'`;
+        if (++entered === 2) release();
+        await both;
+        const generated = await tx.user.findUniqueOrThrow({ where: { id: "schema-check" }, select: { name: true } });
+        return { raw, generated };
+      }, { isolationLevel: "Serializable" });
+      const results = await Promise.all([query(), query()]);
+      expect(new Set(results.map(result => result.raw.pid)).size).toBe(2);
+      for (const { raw, generated } of results) {
+        expect(raw).toMatchObject({ name: mixed, schema: mixed });
+        expect(generated).toEqual({ name: mixed });
+      }
+    } finally { await db.$disconnect(); }
+  });
+}

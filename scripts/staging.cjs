@@ -147,6 +147,7 @@ async function start(fixture) {
     await run(process.execPath, ["scripts/check-lockfile.cjs"], { cwd: app });
     await run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--include=dev"], { cwd: app });
     await run(process.execPath, [prismaCommand, "generate", "--config", prismaConfig], { env, cwd: app });
+    await run(process.execPath, ["scripts/check-prisma-provider.cjs", "postgres"], { env, cwd: app });
     await run(process.execPath, [prismaCommand, "migrate", "deploy", "--config", prismaConfig], { env, cwd: app });
     await seed(directory, settings);
     await run(process.execPath, [nextCommand, "build"], { env, cwd: app });

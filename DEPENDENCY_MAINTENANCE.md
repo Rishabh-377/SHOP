@@ -1,8 +1,8 @@
 # SHOP dependency maintenance
 
-Reviewed 2026-12-09 against main at `75e513813532d78a8eb024208f1e08cd78b392b7`. Keep the production and full low-threshold npm audits, the SHA-512 lockfile provenance check and explicit Prisma generation after the locked install. Audit findings describe known advisories for npm packages. Runtime security and end-of-support status require separate vendor checks.
+The initial dependency assessment below was reviewed 2026-12-09 against main at `75e513813532d78a8eb024208f1e08cd78b392b7`. Keep the production and full low-threshold npm audits, the SHA-512 lockfile provenance check and explicit Prisma generation after the locked install. Audit findings describe known advisories for npm packages. Runtime security and end-of-support status require separate vendor checks.
 
-## Update decisions
+## Phase 7.1 historical update decisions
 
 | Component | Locked versions and disposition |
 | --- | --- |
@@ -18,7 +18,7 @@ Reviewed 2026-12-09 against main at `75e513813532d78a8eb024208f1e08cd78b392b7`. 
 
 Review the scoped overrides on 2027-01-15 or earlier if an advisory lands. Next's nested PostCSS is pinned to 8.5.26 and SHOP's direct PostCSS resolves to 8.5.34. Prisma config uses patched `deepmerge-ts` 8.0.0 and `effect` 3.22.1. Sentry's bundler uses `glob` 14.0.6. Remove an override only after the upstream graph clears both audits and the affected build or Prisma workflow passes. [Runtime and dependency trust](ARCHITECTURE.md#runtime-and-dependency-trust)
 
-## Prisma 7 migration assessment
+## Phase 7.1 historical Prisma 7 migration assessment
 
 Use a dedicated, manually reviewed PR. Pin the same tested stable v7 version of Prisma CLI, client, and both adapters. The current Node and TypeScript satisfy the guide's floors of Node 20.19 and TypeScript 5.4. Verify the generated modules, TypeScript, Next server bundling, and CommonJS operator scripts together before changing the package module mode. [Prisma 7 upgrade guide](https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7)
 
@@ -61,3 +61,8 @@ Measured on the same Apple Silicon Mac with Node 24.24.0, equivalent SQLite demo
 | Build public static output | 1,374,943 B | 1,374,937 B |
 
 The fixture showed higher warm RSS and slower initial driver connection. Local warmed transaction numbers do not establish a change in hosted or PostgreSQL throughput. The PostgreSQL fixture suites verified concurrent locks and transaction retry correctness. Measure connection saturation and process memory in the deployment topology before release.
+
+
+### Generated-module warning
+
+Node 24 can emit `MODULE_TYPELESS_PACKAGE_JSON` from generated Prisma TypeScript loaded by CommonJS operator scripts. Both apps build and the scripts complete on the pinned runtime. Track any vendor generator change and test generated module extensions and loading in a focused tooling change. Keep CommonJS and the repository module mode while verifying this database migration.
