@@ -14,7 +14,7 @@ updates:
         update-types: ["version-update:semver-major"]
     groups:
       framework:
-        patterns: ["next", "eslint-config-next", "react", "react-dom", "@types/react*"]
+        patterns: ["next", "@next/eslint-plugin-next", "react", "react-dom", "@types/react*"]
         update-types: ["minor", "patch"]
       database:
         patterns: ["prisma", "@prisma/*"]

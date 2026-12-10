@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
   const response = NextResponse.next();
 

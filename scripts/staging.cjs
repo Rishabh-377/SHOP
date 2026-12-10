@@ -150,7 +150,7 @@ async function start(fixture) {
     await run(process.execPath, ["scripts/check-prisma-provider.cjs", "postgres"], { env, cwd: app });
     await run(process.execPath, [prismaCommand, "migrate", "deploy", "--config", prismaConfig], { env, cwd: app });
     await seed(directory, settings);
-    await run(process.execPath, [nextCommand, "build"], { env, cwd: app });
+    await run(process.execPath, [nextCommand, "build", "--turbopack"], { env, cwd: app });
     writeFileSync(sessionFile, Object.entries(settings).map(([key, value]) => `${key}=${JSON.stringify(value)}\n`).join(""),
       { mode: 0o600, flag: "wx" });
     console.log(`\nStaging: ${origin} (${fixture ? "local fixture" : "Stripe sandbox"})`);

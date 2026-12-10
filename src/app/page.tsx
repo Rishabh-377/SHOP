@@ -52,7 +52,7 @@ export default async function HomePage({ searchParams }: {
             </Link>
           </div>
           <div className="relative aspect-[5/3] min-h-56 lg:aspect-auto">
-            <Image src="/demo/hero.webp" alt="Canvas backpack, headphones, and kettle arranged on sunlit limestone" fill priority
+            <Image src="/demo/hero.webp" alt="Canvas backpack, headphones, and kettle arranged on sunlit limestone" fill preload
               sizes="(min-width: 1024px) 54vw, 100vw" className="object-cover" />
           </div>
         </div>

@@ -110,7 +110,7 @@ async function main() {
     await prisma.$disconnect();
   }
 
-  run(["node_modules/next/dist/bin/next", "build"]);
+  run(["node_modules/next/dist/bin/next", "build", "--turbopack"]);
   run(["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2)]);
 }
 
