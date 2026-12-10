@@ -1,4 +1,4 @@
-import type { CheckoutAttempt } from "@prisma/client";
+import type { CheckoutAttempt } from "@/generated/prisma/client";
 import { stripe } from "./stripe";
 
 export function resolveCheckoutIntent(attempt: CheckoutAttempt, cleanup = false) {

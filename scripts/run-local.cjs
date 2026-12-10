@@ -44,6 +44,8 @@ function availablePort() {
 async function main() {
   if (Number(process.versions.node.split(".")[0]) !== 24) throw new Error("Use Node 24 LTS for the local website.");
   await availablePort();
+  run([join("node_modules", "prisma", "build", "index.js"), "generate", "--config", "prisma7.config.ts"]);
+  run(["scripts/check-prisma-provider.cjs", "sqlite"]);
   const mailDirectory = mkdtempSync(join(tmpdir(), "shop-private-mail-"));
   chmodSync(mailDirectory, 0o700);
   env.SHOP_MAIL_TRANSPORT = "capture";

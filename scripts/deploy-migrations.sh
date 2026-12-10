@@ -24,9 +24,9 @@ fi
 echo "🚀 [$(date)] Starting production migration deployment..."
 
 # Deploy pending migrations
-npx prisma migrate deploy --schema prisma/schema.postgresql.prisma
+npx --no-install prisma migrate deploy --config prisma.postgresql.config.ts
 
 echo "🔍 [$(date)] Verifying database migration status..."
-npx prisma migrate status --schema prisma/schema.postgresql.prisma
+npx --no-install prisma migrate status --config prisma.postgresql.config.ts
 
 echo "✅ [$(date)] Migrations deployed and verified successfully."

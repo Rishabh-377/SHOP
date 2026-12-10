@@ -87,3 +87,8 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Moved Dependabot version updates to the default branch and added routine major-version exclusions for the Prisma CLI and client.
 - Updated the Node LTS security pin and engine minimum to 24.24.0. Preserved the resolved npm dependencies.
 - Documented the verified dependency inventory, Prisma 7 migration plan and repository safeguards. [Phase 7.1 verification](TASKS.md#phase-71-dependency-maintenance)
+
+### Phase 7.2 Prisma migration · 2026-12-10
+
+- Migrated to Prisma 7.10.1 with SQLite and PostgreSQL adapters, explicit database configs and generated clients.
+- Kept existing SQL migrations and added a regression for writes outside a rolling-back interactive transaction. Recorded preserved data, release limits and rollback steps. [Phase 7.2 verification](TASKS.md#phase-72-controlled-prisma-7-migration)

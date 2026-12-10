@@ -1,6 +1,6 @@
 import { recordInventory } from "./inventory-movements";
 import { staffAllowed, type Permission } from "./staff-permissions";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { lockOrder } from "./refunds";

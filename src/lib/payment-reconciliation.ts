@@ -1,4 +1,4 @@
-import type { CheckoutAttempt, Prisma } from "@prisma/client";
+import type { CheckoutAttempt, Prisma } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import type { CheckoutSnapshot } from "./checkout-pricing";
 import { stockTransaction } from "./stock-transaction";

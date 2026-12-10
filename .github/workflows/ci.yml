@@ -29,14 +29,15 @@ jobs:
           package-manager-cache: false
       - run: npm run security:lockfile
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
       - run: npm run prisma:generate
       - run: npm run lint
       - run: npx --no-install tsc --noEmit --incremental false
       - run: npm test
-      - run: npx --no-install prisma validate --schema prisma/schema.prisma
+      - run: npx --no-install prisma validate --config prisma7.config.ts
         env:
           DATABASE_URL: 'file:./validation.db'
-      - run: npx --no-install prisma validate --schema prisma/schema.postgresql.prisma
+      - run: npx --no-install prisma validate --config prisma.postgresql.config.ts
         env:
           DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/shop_phase5c_ci'
       - run: npx --no-install playwright install --with-deps chromium
@@ -71,6 +72,7 @@ jobs:
           package-manager-cache: false
       - run: npm run security:lockfile
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
       - run: npm run prisma:generate
       - run: npm run test:stock:postgres
         env:

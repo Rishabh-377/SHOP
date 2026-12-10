@@ -14,7 +14,7 @@ export SHOP_POSTGRES_BIN="$(brew --prefix postgresql@17)/bin"
 npm run staging -- start --fixture
 ```
 
-The launcher runs `npm ci --ignore-scripts --no-audit --no-fund`, explicitly generates Prisma against `prisma/schema.postgresql.prisma`, applies `prisma migrate deploy`, and seeds two synthetic users, one product and one coupon. Keep the launcher open. The directory and runtime session path appear in its output. Inspect `session.env` locally for `SHOP_STAGE_ADMIN_PASSWORD` and `SHOP_STAGE_CUSTOMER_PASSWORD`. The site is at `http://127.0.0.1:38548`. The seed identities are `shop-staging-admin@example.test` and `shop-staging-customer@example.test`.
+The launcher runs `npm ci --ignore-scripts --no-audit --no-fund`, explicitly generates Prisma with `prisma.postgresql.config.ts`, applies `prisma migrate deploy`, and seeds two synthetic users, one product and one coupon. Keep the launcher open. The directory and runtime session path appear in its output. Inspect `session.env` locally for `SHOP_STAGE_ADMIN_PASSWORD` and `SHOP_STAGE_CUSTOMER_PASSWORD`. The site is at `http://127.0.0.1:38548`. The seed identities are `shop-staging-admin@example.test` and `shop-staging-customer@example.test`.
 
 From another terminal, set `SHOP_STAGE_SESSION` to the printed session path and run:
 

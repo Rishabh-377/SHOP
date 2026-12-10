@@ -1,10 +1,11 @@
+import { createDatabaseAdapter } from "../../scripts/prisma-adapter.cjs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { afterAll, beforeAll, afterEach, expect, it, vi } from "vitest";
 import { approveRefund, claimRefundExecution, reconcileRefund, rejectRefund, requestRefund } from "./refunds";
@@ -32,12 +33,12 @@ beforeAll(async () => {
     : PrismaClient;
   if (!pgTarget) {
     writeFileSync(join(directory, "commerce.db"), "", { flag: "wx" });
-    execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate"], {
+    execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--config", "prisma7.config.ts"], {
       env: { ...process.env, DATABASE_URL: target }, stdio: ["ignore", "ignore", "inherit"],
     });
   }
-  fixture.client = new Client({ datasourceUrl: target });
-  independent = new Client({ datasourceUrl: target });
+  fixture.client = new Client({ adapter: createDatabaseAdapter(target) });
+  independent = new Client({ adapter: createDatabaseAdapter(target) });
   if (pgTarget) {
     expect(await independent.user.findUnique({ where: { id: "migration-owner" } })).toMatchObject({
       role: "ADMIN", staffRole: "OWNER", staffVersion: 0, staffDisabledAt: null, passwordHash: "unusable-migration-fixture",
@@ -494,3 +495,72 @@ it("validates store settings, applies reporting offsets and projects audit activ
   expect(report.totals[0]).toMatchObject({ gross: 1725n });
   expect(report.sales[0].day).toBe("2025-01-01");
 });
+
+it("keeps an ordinary write outside a rolling-back interactive transaction", async () => {
+  const account = await fixture.client.user.create({ data: {
+    email: `rollback-${randomUUID()}@example.test`, passwordHash: "unusable-isolation-fixture",
+  } });
+  const other = await fixture.client.user.create({ data: {
+    email: `outside-${randomUUID()}@example.test`, passwordHash: "unusable-isolation-fixture",
+  } });
+  let entered!: () => void;
+  let release!: () => void;
+  const written = new Promise<void>(resolve => { entered = resolve; });
+  const finish = new Promise<void>(resolve => { release = resolve; });
+  const rollingBack = fixture.client.$transaction(async tx => {
+    await tx.user.update({ where: { id: account.id }, data: { name: "rollback" } });
+    entered();
+    await finish;
+    throw new Error("Roll back fixture");
+  }, { isolationLevel: "Serializable" }).catch((error: unknown) => error);
+  await written;
+  const outside = fixture.client.user.update({ where: { id: other.id }, data: { name: "committed" } }).then(result => result);
+  try {
+    await Promise.race([outside, new Promise(resolve => setTimeout(resolve, 40))]);
+  } finally {
+    release();
+  }
+  expect(await rollingBack).toMatchObject({ message: "Roll back fixture" });
+  await outside;
+  expect((await independent.user.findUniqueOrThrow({ where: { id: account.id } })).name).toBeNull();
+  expect((await independent.user.findUniqueOrThrow({ where: { id: other.id } })).name).toBe("committed");
+});
+
+if (process.env.SHOP_PHASE5C_POSTGRES_URL && process.env.SHOP_PHASE5C_POSTGRES_CLIENT) {
+  it("keeps raw and generated queries on the exact mixed-case schema across PostgreSQL pool connections", async () => {
+    const url = new URL(process.env.SHOP_PHASE5C_POSTGRES_URL!);
+    const original = url.searchParams.get("schema")!;
+    expect(original).toMatch(/^stock_[0-9a-f]+$/);
+    const mixed = `${original}_MerchantA`;
+    const lower = mixed.toLowerCase();
+    for (const schema of [mixed, lower]) {
+      await independent.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+      await independent.$executeRawUnsafe(`CREATE TABLE "${schema}".users (LIKE "${original}".users INCLUDING ALL)`);
+      await independent.$executeRawUnsafe(`INSERT INTO "${schema}".users (id, email, password_hash, name, updated_at)
+        VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)`, "schema-check", "isolation-fixture@example.test", "unusable-fixture", schema);
+    }
+
+    const Client = createRequire(import.meta.url)(process.env.SHOP_PHASE5C_POSTGRES_CLIENT!).PrismaClient as typeof PrismaClient;
+    url.searchParams.set("schema", mixed);
+    const db = new Client({ adapter: createDatabaseAdapter(url.href) });
+    let entered = 0;
+    let release!: () => void;
+    const both = new Promise<void>(resolve => { release = resolve; });
+    try {
+      const query = () => db.$transaction(async tx => {
+        const [raw] = await tx.$queryRaw<Array<{ name: string; schema: string; pid: number }>>`
+          SELECT name, current_schema()::text AS schema, pg_backend_pid() AS pid FROM users WHERE id = 'schema-check'`;
+        if (++entered === 2) release();
+        await both;
+        const generated = await tx.user.findUniqueOrThrow({ where: { id: "schema-check" }, select: { name: true } });
+        return { raw, generated };
+      }, { isolationLevel: "Serializable" });
+      const results = await Promise.all([query(), query()]);
+      expect(new Set(results.map(result => result.raw.pid)).size).toBe(2);
+      for (const { raw, generated } of results) {
+        expect(raw).toMatchObject({ name: mixed, schema: mixed });
+        expect(generated).toEqual({ name: mixed });
+      }
+    } finally { await db.$disconnect(); }
+  });
+}

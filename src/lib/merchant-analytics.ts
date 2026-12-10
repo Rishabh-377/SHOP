@@ -1,5 +1,5 @@
 import { lowStockWhere } from "./inventory-queries";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { syntheticCommerce } from "./refunds";
 import type { ReportingPeriod } from "./reporting-period";

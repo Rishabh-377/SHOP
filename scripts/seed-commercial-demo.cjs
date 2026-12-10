@@ -1,7 +1,8 @@
 const { execFileSync } = require("node:child_process");
 const { closeSync, existsSync, lstatSync, openSync } = require("node:fs");
 const { resolve } = require("node:path");
-const { PrismaClient } = require("@prisma/client");
+const { PrismaClient } = require("../src/generated/prisma/client.ts");
+const { createDatabaseAdapter } = require("./prisma-adapter.cjs");
 const bcrypt = require("bcryptjs");
 const { credentialsPath, readCredentials, writeCredentials, password } = require("./local-demo-secrets.cjs");
 const { DatabaseSync } = require("node:sqlite");
@@ -28,7 +29,7 @@ async function main() {
   }
   if (!existsSync(dbFile)) {
     closeSync(openSync(dbFile, "wx", 0o600));
-    execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--skip-generate"], { stdio: "inherit" });
+    execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--config", "prisma7.config.ts"], { stdio: "inherit" });
   }
   if (!lstatSync(dbFile).isFile()) throw new Error("The demo database must be a regular local file.");
   const database = new DatabaseSync(dbFile);
@@ -38,7 +39,7 @@ async function main() {
     [key, { email: `shop-demo-${key}@example.test`, password: password() }]));
   if (!existsSync(path)) writeCredentials(path, saved);
 
-  const prisma = new PrismaClient({ datasourceUrl: `file:${dbFile}` });
+  const prisma = new PrismaClient({ adapter: createDatabaseAdapter(`file:${dbFile}`) });
   try {
     const hashes = await Promise.all(identity.map(async ([key]) => {
       const existing = await prisma.user.findUnique({ where: { id: `demo-${key}` }, select: { id: true } });

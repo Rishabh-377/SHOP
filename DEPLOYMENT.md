@@ -32,24 +32,10 @@ Set the following environment variables in your production hosting dashboard:
 
 ## 3. Database Migration Path (SQLite &rarr; PostgreSQL)
 
-When switching from local SQLite to production PostgreSQL:
+Use the checked-in PostgreSQL schema and config. Confirm the target from the operator environment before applying migrations.
 
-1. **Update Datasource Provider**:
-   In `prisma/schema.prisma`:
-   ```prisma
-   datasource db {
-     provider = "postgresql"
-     url      = env("DATABASE_URL")
-   }
-   ```
-
-2. **Deploy Database Schema**:
-   In your CI/CD deployment pipeline or terminal:
-   ```bash
-   npx prisma db push
-   # Or using migrations:
-   # npx prisma migrate deploy
-   ```
+1. **Generate the client** with `npx --no-install prisma generate --config prisma.postgresql.config.ts`.
+2. **Deploy checked-in migrations** through `scripts/deploy-migrations.sh` after backup and release approval. Configure a direct PostgreSQL connection for migrations and consider the deployment connection budget for the application pool.
 
 3. **Provision administrators** using the [trusted operator procedure](ARCHITECTURE.md#administrator-provisioning-and-session-cutover). The demo seed is restricted to local SQLite development.
 
@@ -121,7 +107,7 @@ For a configured PostgreSQL staging build, run the following with disposable dat
 ```sh
 npm run security:lockfile
 npm ci --ignore-scripts --no-audit --no-fund
-npm run prisma:generate -- --schema prisma/schema.postgresql.prisma
+npx --no-install prisma generate --config prisma.postgresql.config.ts
 npm run build
 ```
 
@@ -140,3 +126,24 @@ Stop both local launchers before adding the SQLite ledger tables. Verify owner-o
 Keep `SHOP_ENABLE_STRIPE_TEST_REFUNDS=0` until rotated sandbox credentials and the two-administrator approval flow are verified. Merchant refund execution accepts sandbox credentials only in this phase. Subscribe the staged Stripe endpoint to `refund.created`, `refund.updated` and `refund.failed`. Validate both external-dashboard and application-initiated refunds before real deployment. [Stripe event types](https://docs.stripe.com/api/events/types)
 
 For an approved private rehearsal configure `SHOP_OPERATIONS_TOKEN` with at least 32 characters. Call `POST /api/internal/commerce/maintenance` with its bearer token and monitor the same path with `GET`. The heartbeat is stale after five minutes without a successful run. Alert independently of the scheduled worker. Keep the token in private runtime configuration. No scheduler is started by the application. Local staging generates an isolated operator token and the fixture disables external payment calls.
+
+
+## Prisma 7 rollback
+
+The last verified pre-Prisma-7 main checkpoint is `464128bca90f48ada5a357876ee50a1e8af12d2a`. It includes the React, React DOM, type package, and GitHub Actions updates integrated into Phase 7.2.
+
+1. For an approved emergency rollback of a release based on this migration, use that checkpoint's application and lockfile if it represents all otherwise approved changes. If later unrelated fixes must be retained, prepare a rollback branch from the affected release that reverses only the Prisma 7 changes. Preserve the other fixes, overrides, and CI checks when resolving conflicts and regenerating the lockfile.
+2. Verify a protected recovery copy and rehearse with both provider configs as applicable. Install from the rollback lockfile with scripts disabled. Explicitly generate the Prisma 6 client from the selected schema, using `npm run prisma:generate` for SQLite or `npx --no-install prisma generate --schema prisma/schema.postgresql.prisma` for PostgreSQL. Build and run the rollback release checks before promotion.
+3. Keep the database and current records in place. Phase 7.2 adds no applied schema migration. If the affected release includes later schema changes, review their compatibility separately before rollback. Preserve new financial and identity records if a separate data recovery operation becomes necessary.
+
+Prisma 6 is unsupported. Use this as a temporary emergency measure and plan a return to the supported runtime once the incident is resolved. [Adapter details](ARCHITECTURE.md#prisma-7-runtime)
+
+### Rehearse Prisma rollback with disposable data
+
+For compatibility evidence, install a separate checkout of the pre-migration checkpoint above with its locked Prisma 6 dependencies. Older Prisma 6 checkpoints can support historical comparisons. This fixture test does not choose the application or lockfile to use in an operational rollback. From the migration checkout run the following command.
+
+```sh
+node scripts/verify-prisma-rollback.cjs /absolute/path/to/prisma6/SHOP
+```
+
+The command creates its own SQLite file and checks both v6 and v7 writes with a final v6 client. It compares staff roles and session state, customer invalidation, guest scope and recovery, refund commitments, return quantities and restocking, inventory movements, and full relevant audit rows. For PostgreSQL set `SHOP_ROLLBACK_POSTGRES_URL` to a disposable loopback database named `shop_phase5c_<name>` with no URL options. The runner creates a new random schema there, verifies the migration table checksums, and leaves that schema for fixture inspection. Dispose of the isolated database after the rehearsal. Keep the connection string private.

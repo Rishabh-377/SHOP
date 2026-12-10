@@ -4,6 +4,7 @@ Use Node 24 from `.nvmrc`. From the SHOP checkout:
 
 ```sh
 npm ci --ignore-scripts
+npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
 npm run prisma:generate
 npm run demo
 ```

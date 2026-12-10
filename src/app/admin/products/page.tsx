@@ -1,6 +1,6 @@
 import { getMerchantSettings } from "@/lib/merchant-settings";
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { lowStockWhere } from "@/lib/inventory-queries";
 import { saveLowStockThreshold, setBulkProductStatus } from "./inventory-actions";
 import { updateInventoryOnHand } from "@/app/admin/actions";

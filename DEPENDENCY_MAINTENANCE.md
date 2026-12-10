@@ -1,8 +1,8 @@
 # SHOP dependency maintenance
 
-Reviewed 2026-12-09 against main at `75e513813532d78a8eb024208f1e08cd78b392b7`. Keep the production and full low-threshold npm audits, the SHA-512 lockfile provenance check and explicit Prisma generation after the locked install. Audit findings describe known advisories for npm packages. Runtime security and end-of-support status require separate vendor checks.
+The initial dependency assessment below was reviewed 2026-12-09 against main at `75e513813532d78a8eb024208f1e08cd78b392b7`. Keep the production and full low-threshold npm audits, the SHA-512 lockfile provenance check and explicit Prisma generation after the locked install. Audit findings describe known advisories for npm packages. Runtime security and end-of-support status require separate vendor checks.
 
-## Update decisions
+## Phase 7.1 historical update decisions
 
 | Component | Locked versions and disposition |
 | --- | --- |
@@ -18,7 +18,7 @@ Reviewed 2026-12-09 against main at `75e513813532d78a8eb024208f1e08cd78b392b7`. 
 
 Review the scoped overrides on 2027-01-15 or earlier if an advisory lands. Next's nested PostCSS is pinned to 8.5.26 and SHOP's direct PostCSS resolves to 8.5.34. Prisma config uses patched `deepmerge-ts` 8.0.0 and `effect` 3.22.1. Sentry's bundler uses `glob` 14.0.6. Remove an override only after the upstream graph clears both audits and the affected build or Prisma workflow passes. [Runtime and dependency trust](ARCHITECTURE.md#runtime-and-dependency-trust)
 
-## Prisma 7 migration assessment
+## Phase 7.1 historical Prisma 7 migration assessment
 
 Use a dedicated, manually reviewed PR. Pin the same tested stable v7 version of Prisma CLI, client, and both adapters. The current Node and TypeScript satisfy the guide's floors of Node 20.19 and TypeScript 5.4. Verify the generated modules, TypeScript, Next server bundling, and CommonJS operator scripts together before changing the package module mode. [Prisma 7 upgrade guide](https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7)
 
@@ -38,3 +38,31 @@ The npm and Actions version-update jobs use the default branch, currently `main`
 GitHub reports no open Dependabot PRs. The closed Prisma PRs #7 and #8 each upgraded one package and targeted the obsolete Phase 5D branch. Older merged PRs #3–#6 targeted that branch and should not be treated as maintenance PRs pending against main. [CLI PR #7](https://github.com/Rishabh-377/SHOP/pull/7) · [Client PR #8](https://github.com/Rishabh-377/SHOP/pull/8)
 
 GitHub reported automatic security fixes disabled, and its alert status endpoint returned 404. Ask the owner to verify the Dependency graph and enable Dependabot alerts and security updates in repository settings. The checked-in CI uses read-only contents permissions, fixture services, and no deploy jobs. The repository reported zero environments, webhooks and deployments. GitHub reports `main` unprotected, and rules inspection returned a plan-related 403. For the private repository, prefer required PR review and these three CI checks, conversation resolution, and protections against force pushes and deletion on an eligible plan. Until then, use owner review and check the exact PR head manually. [GitHub branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+
+
+## Prisma 7 checkpoint
+
+Phase 7.2 adopted stable Prisma 7.10.1 for CLI, client and both driver adapters. The vendor's transitive engine build identifier has its own versioning. The CLI and client are stable v7. The existing `effect` override remains necessary. Removing it reproduced high-severity npm audit findings through `@prisma/config`; restoring 3.22.1 cleared them. The obsolete `deepmerge-ts` override was removed. The PostCSS and Sentry scope-specific overrides remain in place. See the [runtime and operations notes](ARCHITECTURE.md#prisma-7-runtime).
+
+### Prisma 6 vs 7 fixture comparison
+
+Measured on the same Apple Silicon Mac with Node 24.24.0, equivalent SQLite demo fixture copies and production Next builds. Timings exclude Stripe and remote infrastructure. The app was started once per version and sampled after 12 warm storefront requests. The driver probe used three fresh processes per version. The query figures are representative local workloads and use the median of three runs per version. Inventory figures measure four requests to one SQLite client and exclude cross-process contention.
+
+| Measurement | Prisma 6.19.3 | Prisma 7.10.1 |
+| --- | ---: | ---: |
+| Next startup to first storefront response | 1,412 ms | 1,477 ms |
+| Warm Next process RSS | 277 MiB | 409 MiB |
+| Driver load and connection, median | 21 ms | 118 ms |
+| First successful driver query from process start, median | 24 ms | 145 ms |
+| Product checkout-style serializable read and write, p50/p95 | 0.85 / 1.35 ms | 0.74 / 0.97 ms |
+| Merchant aggregate SQL, p50/p95 | 0.05 / 0.09 ms | 0.04 / 0.05 ms |
+| Batch of four same-process inventory transactions, p50/p95 | 11.29 / 24.11 ms | 2.58 / 3.55 ms |
+| Build server output | 29,347,176 B | 30,928,068 B |
+| Build public static output | 1,374,943 B | 1,374,937 B |
+
+The fixture showed higher warm RSS and slower initial driver connection. Local warmed transaction numbers do not establish a change in hosted or PostgreSQL throughput. The PostgreSQL fixture suites verified concurrent locks and transaction retry correctness. Measure connection saturation and process memory in the deployment topology before release.
+
+
+### Generated-module warning
+
+Node 24 can emit `MODULE_TYPELESS_PACKAGE_JSON` from generated Prisma TypeScript loaded by CommonJS operator scripts. Both apps build and the scripts complete on the pinned runtime. Track any vendor generator change and test generated module extensions and loading in a focused tooling change. Keep CommonJS and the repository module mode while verifying this database migration.

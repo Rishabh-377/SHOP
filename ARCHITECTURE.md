@@ -1,6 +1,6 @@
 # SHOP architecture
 
-SHOP deploys as one Next.js **15.5.29** App Router application with React **19.2.9**, TypeScript, Tailwind CSS, and Lucide icons. Server components query Prisma **6.19.3** directly. Client components handle interactions, Zustand browser persistence, and Stripe Elements. Shared libraries cover authentication, validation, pricing helpers, logging, and monitoring.
+SHOP deploys as one Next.js **15.5.29** App Router application with React **19.3.1**, TypeScript, Tailwind CSS, and Lucide icons. Server components query Prisma **7.10.1** directly. Client components handle interactions, Zustand browser persistence, and Stripe Elements. Shared libraries cover authentication, validation, pricing helpers, logging, and monitoring.
 
 | Location | Responsibility |
 | --- | --- |
@@ -95,7 +95,7 @@ CI checks locked tarball origin and SHA-512 integrity and installs with lifecycl
 Three scoped override decisions remain in the lockfile:
 
 - `next → postcss 8.5.26` preserves the Phase 4 patch for Next's nested version. Review the existing audit rationale before removal.
-- `@prisma/config → deepmerge-ts 8.0.0, effect 3.22.1` patches the Prisma CLI/config graph while keeping Prisma and its generated client on 6.19.3. Prisma config loading, schema validation, client generation, and PostgreSQL migrations passed. A Prisma major upgrade must be planned separately because its configuration and database adapter contract change. [Prisma upgrade guide](https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7)
+- `@prisma/config → effect 3.22.1` patches the Prisma 7 CLI/config graph. The earlier Prisma 6 deepmerge override is historical. [Prisma upgrade guide](https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7)
 - `@sentry/bundler-plugins → glob 14.0.6` patches the Sentry build tooling because the updated parent still requests glob 13. The bundler's named glob API and production build passed. Sentry event delivery remains a staging check.
 
 Review each override by 2027-01-15. Refresh the parent package and remove the override once its native graph clears the audit and the relevant regression passes. The same review should schedule a supported ESLint and Next.js migration. ESLint 9 is out of support and is the newest major supported by the retained Next.js 15 lint configuration. [ESLint support](https://eslint.org/version-support/) · [Next.js support policy](https://nextjs.org/support-policy)
@@ -199,3 +199,21 @@ Merchant activity reads an allowlisted view of the audit table and the historica
 ### Phase 7 local recovery
 
 Stop the affected SHOP launcher before changing either SQLite database. Back up each local database to a private directory using the SQLite backup API and verify integrity and foreign keys before applying migrations. Run `npm run db:upgrade` and `npm run db:check` for development. The demo launcher applies the same commerce changes before building. Backups of the two local databases from immediately before the ledger and merchant settings migrations are in `~/.local/share/shop-demo/backups/phase7-before-ledger-and-settings`. The original records and values matched their backups immediately after migration. To roll back, select the matching code checkpoint and keep the newer database as a separate protected recovery copy before restoring a verified backup. Restore only with owner approval after accounting for writes made after the backup. Never use schema reset as a rollback.
+
+
+## Prisma 7 runtime
+
+The paired CLI, generated client and adapters use stable Prisma 7.10.1. The SQLite CLI reads `prisma7.config.ts` and PostgreSQL reads `prisma.postgresql.config.ts`. CLI database commands take an explicitly provided `DATABASE_URL`. The local launchers force their separate SQLite paths and staging provides a fresh loopback PostgreSQL URL. Generating either client produces the selected provider's ignored `src/generated/prisma` output. Reinstall from the lock and generate the correct provider before building the app.
+
+SQLite uses `better-sqlite3` with the existing Unix-millisecond timestamp format. Rebuild that single locked native addon from source after a scripts-disabled npm install. Keep SQLite for local development and demo. A connection-local queue keeps normal statements from joining another request's interactive transaction. A 100 ms synchronous busy timeout limits blocking between processes. Existing serializable transaction and retry policies remain in effect.
+
+PostgreSQL uses `pg`. Each client owns a pool with a limit of ten connections, five-second connect timeout and ten-second idle timeout. The driver sets the validated schema as the connection search path for existing raw SQL and uses UTC. Factor the number of running app processes into the deployment connection budget. Before hosted release, verify pool sizing and trusted TLS against the approved infrastructure. Operator, test and staging clients disconnect after use.
+
+The Prisma change requires no database reset or data rewrite. Keep the original migration files. Check [deployment rollback](DEPLOYMENT.md#prisma-7-rollback) and [dependency status](DEPENDENCY_MAINTENANCE.md#prisma-7-checkpoint).
+
+
+### Prisma adapter failure handling
+
+SQLite keeps the connection queue until the adapter has executed a successful COMMIT or ROLLBACK. A failed COMMIT triggers rollback before queued statements resume. Failed rollback or uncertain initialization retires the connection and rejects queued work. The pinned driver reports SQLite contention as `SocketTimeout` with `SQLITE_BUSY`. Raw queries can surface that signal under Prisma `P2010`. The stock retry policy stays bounded to explicit conflict codes and does not replay busy errors.
+
+Generated ORM queries and raw PostgreSQL statements use the same exact case-sensitive schema. The adapter quotes validated identifiers in the startup search path and refuses the URL `options` parameter. Local launchers regenerate SQLite and check the provider before starting. Staging verifies the generated PostgreSQL provider before migration and application startup.
