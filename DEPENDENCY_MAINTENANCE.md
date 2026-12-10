@@ -66,3 +66,39 @@ The fixture showed higher warm RSS and slower initial driver connection. Local w
 ### Generated-module warning
 
 Node 24 can emit `MODULE_TYPELESS_PACKAGE_JSON` from generated Prisma TypeScript loaded by CommonJS operator scripts. Both apps build and the scripts complete on the pinned runtime. Track any vendor generator change and test generated module extensions and loading in a focused tooling change. Keep CommonJS and the repository module mode while verifying this database migration.
+
+## Phase 7.3 Next.js and ESLint
+
+The merge base is `b1b50a330ae270de0079f4e6d7186dc3f52a6ebf`. Next.js 16 is in active support. Next 16.5.1 requires Node ≥20.9 and accepts React and React DOM 19. ESLint 10 is supported and accepts Node 24. Next’s prior ESLint wrapper used three plugins whose published ESLint peer ranges stop at 9 (`eslint-plugin-react`, `eslint-plugin-import` and `eslint-plugin-jsx-a11y`). SHOP uses the official `@next/eslint-plugin-next` 16.5.1 directly with ESLint 10.16.0. Dependabot groups that plugin with Next and React. [Next.js upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16) · [Next.js support policy](https://nextjs.org/support-policy) · [Next.js ESLint configuration](https://nextjs.org/docs/app/api-reference/config/eslint) · [Next.js advisories](https://github.com/vercel/next.js/security/advisories) · [ESLint support policy](https://eslint.org/version-support/) · [ESLint 10 migration guide](https://eslint.org/docs/latest/use/migrate-to-10.0.0)
+
+| Area | Locked versions and evidence |
+| --- | --- |
+| Framework and runtime | Next 16.5.1, React and React DOM 19.3.1, Node 24.24.0, npm 11. Strict peer installation, both production builds and browser checks. |
+| Types | TypeScript 5.9.3, React types 19.3.3 and React DOM types 19.3.0. `next typegen` before TypeScript verifies generated App Router contracts. |
+| Lint | ESLint 10.16.0, Next plugin 16.5.1, TypeScript ESLint 8.75.0, React Hooks 7.1.1, ESLint React 5.30.8, Import X 4.19.0 and JSX A11y X 0.2.1. Locked peer validation and CLI lint. |
+| Test runners | Vitest 4.1.12, Vite 8.4.2, Vite React plugin 6.3.1 and Playwright 1.65.2. Verified on the existing integration suites. |
+| Observability | Sentry 10.78.0 declares Next 16 support. Client/server filters covered by mock error and transaction tests. Sentry 11 remains a separate migration. |
+| Database | Prisma CLI, client and both adapters 7.10.1, better-sqlite3 12.11.1 and pg 8.23.1. Native SQLite rebuilt on Apple Silicon; both schema targets generated and validated; PostgreSQL 17.12 integration and stage fixtures passed. |
+| Stripe | Stripe Node 23.2.0, Stripe.js 9.14.0 and React Stripe 6.8.2. Local signed webhook and commerce fixtures. Stripe.js 10 and React Stripe 8 remain a paired future update. |
+
+The flat configuration applies Next Core Web Vitals, Hooks correctness and exhaustive dependencies, React correctness, compatible import and accessibility checks, and TypeScript rules. The previous `no-img-element` warning remains and no unescaped-entity restriction was introduced. Lint covers application files, tests, scripts and configuration. Build output, browser reports, generated Prisma and `next-env.d.ts` are excluded. TypeScript handles JSX type, duplicate-property and undefined-name checks in the TypeScript application. The scoped PostCSS (8.5.26), Prisma Effect (3.22.1) and Sentry glob (14.0.6) overrides remain. Next 16.5.1 still declares PostCSS 8.5.23 in its package metadata. The checked-in locked tree passes production and full audits.
+
+### Local performance comparison
+
+One sequential run on the same Apple Silicon MacBook Air M2 with Node 24.24.0, separate SQLite databases, 56 products, 250 synthetic customers and 1,000 synthetic orders per revision. Each cold build started without Next caches. First response measures HTTP body completion. Warm numbers show median/p95 for 15 sequential requests after three warmups per route. Staff dashboard measurements used an authenticated session. RSS sums the warm launcher process tree. Peak build RSS is the maximum reported by macOS `/usr/bin/time -l` and does not measure simultaneous aggregate memory. Disk size includes the entire production `.next` tree. JavaScript covers all emitted browser chunks, including code shared across routes. Gzip totals compress each chunk separately.
+
+| Measurement | Next 15.5.29 · Webpack | Next 16.5.1 · Turbopack |
+| --- | ---: | ---: |
+| Dev process ready / first storefront | 3,277 / 6,604 ms | 277 / 4,752 ms |
+| Dev warm storefront p50/p95 | 66 / 223 ms | 55 / 59 ms |
+| Production process ready / first storefront | 443 / 998 ms | 220 / 544 ms |
+| Production warm storefront p50/p95 | 10 / 13 ms | 14 / 20 ms |
+| Production warm dashboard p50/p95 | 5 / 7 ms | 9 / 14 ms |
+| Cold production build | 24.77 s | 10.11 s |
+| Peak build RSS | 2,251 MiB | 1,108 MiB |
+| Dev / production warm process RSS | 1,580 / 423 MiB | 1,362 / 410 MiB |
+| Complete build tree | 613.5 MiB | 139.8 MiB |
+| Emitted JS / gzip total | 1.30 / 0.43 MiB | 0.85 / 0.28 MiB |
+| Open file handles to SQLite fixture · dev / production | 1 / 2 | 1 / 1 |
+
+The new build runs lint separately and disables Sentry source maps. Those differences and the bundler affect output size, time and memory. Warm production latency increased in this sample. These measurements are local observations from a single run and do not establish a PostgreSQL latency result, a connection-pool limit or a production service-level objective. Target-specific database behavior is covered separately by the PostgreSQL integrations and launch.

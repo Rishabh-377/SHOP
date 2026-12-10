@@ -50,3 +50,7 @@ The existing owner stays in `commercial-demo.json`. The demo provisions Catalog,
 - Open Customers and compare the no-purchase, returning, frequent and recent-return segments. Open Morgan Hayes for five captured synthetic purchases. Historical guest orders remain outside customer accounts.
 - Sign in as the demo Analyst to view analytics and verify that the customer directory and configuration are restricted.
 - As Owner, open Settings to change the demo's public name, homepage text, support information, stock fallback or reporting offset. Open Activity to inspect the audited change. Leave any existing demo credentials and editable sample records intact.
+
+## Next.js 16 launchers
+
+`npm run dev` still uses `prisma/dev.db` and Next writes its development output to `.next/dev`. `npm run demo` still uses `prisma/commercial-demo.db` and builds then starts a production-mode site from `.next-demo` on port 3100. Both generate a SQLite client and use loopback fixture settings. For PostgreSQL staging use the separate fixture checkout in [the staging guide](STAGING_PAYMENTS.md#local-fixture-setup).

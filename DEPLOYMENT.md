@@ -147,3 +147,12 @@ node scripts/verify-prisma-rollback.cjs /absolute/path/to/prisma6/SHOP
 ```
 
 The command creates its own SQLite file and checks both v6 and v7 writes with a final v6 client. It compares staff roles and session state, customer invalidation, guest scope and recovery, refund commitments, return quantities and restocking, inventory movements, and full relevant audit rows. For PostgreSQL set `SHOP_ROLLBACK_POSTGRES_URL` to a disposable loopback database named `shop_phase5c_<name>` with no URL options. The runner creates a new random schema there, verifies the migration table checksums, and leaves that schema for fixture inspection. Dispose of the isolated database after the rehearsal. Keep the connection string private.
+
+## Next.js 16 framework rollback
+
+The verified pre-framework baseline is `b1b50a330ae270de0079f4e6d7186dc3f52a6ebf`. This revision already contains Prisma 7.10.1, both accepted adapter fixes, and the earlier testing and Stripe dependency updates.
+
+1. Review the incident and the changes since that baseline. Prepare a reviewed revert of the Phase 7.3 changes on current main to preserve unrelated updates. A previously built artifact from the exact baseline can be used temporarily if later changes are compatible and release approval is available.
+2. Use the lockfile and launchers from the selected revision together. Install with `npm ci --ignore-scripts`, rebuild the locked SQLite addon when using SQLite, generate and verify the intended Prisma 7 client, and build in a clean directory. Run that revision’s lint, type, browser, database and build checks. Do not carry forward build artifacts or generated types between framework versions.
+3. Preserve current databases and financial or identity records. Phase 7.3 contains no schema changes. Verify historical migration checksums and any later schema changes separately. Rehearse the rollback with disposable SQLite and PostgreSQL fixtures before an approved release.
+4. Treat the previous framework and lint toolchain as temporary recovery. Restore the supported Next.js and ESLint toolchain after the incident is resolved. The separate historical Prisma compatibility rehearsal does not form part of this framework rollback.

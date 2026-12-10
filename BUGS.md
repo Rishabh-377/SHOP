@@ -79,7 +79,7 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 
 - **Resolved for the reviewed lockfile · High and critical npm transitive findings.** Phase 5C's graph had 23 affected package nodes including five high and one critical. Four high nodes were production-classified. Phase 5D resolved all npm findings. [Advisory ledger and reachability](TASKS.md#phase-5d-dependency-security)
 - **Resolved · Unsupported CI runtime.** `.github/workflows/ci.yml`, `.nvmrc`, and `package.json` now use supported Node 24 LTS. The same pinned patch passed local regression.
-- **Open · Lint lifecycle.** A clean install warns that `eslint@9.39.5` is unsupported, and `npm run lint` warns that `next lint` will be removed in Next.js 16. Current lint passes and npm finds no advisory in the installed lint graph. Review a supported Next.js and ESLint migration by 2027-01-15. [ESLint support](https://eslint.org/version-support/)
+- **Resolved in Phase 7.3 · Lint lifecycle.** SHOP now runs ESLint 10 directly through a flat configuration and uses the Next.js 16 Core Web Vitals plugin. Verify with `npm run lint` after a locked install. [ESLint support](https://eslint.org/version-support/)
 
 ## Phase 5E operational and account gaps
 

@@ -1,6 +1,6 @@
 # SHOP
 
-SHOP is an e-commerce storefront and merchant workspace built with Next.js 15 App Router, React 19, TypeScript, Tailwind CSS, Prisma, and Stripe Elements. It runs as a single application. Local development uses SQLite, and the repository includes a separate PostgreSQL schema and migrations for staging and production.
+SHOP is an e-commerce storefront and merchant workspace built with Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, Prisma, and Stripe Elements. It runs as a single application. Local development uses SQLite, and the repository includes a separate PostgreSQL schema and migrations for staging and production.
 
 ## Current features
 
@@ -50,7 +50,7 @@ The app opens at [localhost:3000](http://localhost:3000). The demo uses a separa
 ```sh
 npm test
 npm run lint
-npx --no-install tsc --noEmit --incremental false
+npm run typecheck
 npm run build
 npm run start
 ```
@@ -63,3 +63,7 @@ Run `npx playwright install chromium` once, then `npm run test:e2e` for the brow
 - [Architecture and configuration](ARCHITECTURE.md) and [deployment guide](DEPLOYMENT.md)
 - [Task status and verification evidence](TASKS.md) and [changelog](CHANGELOG.md)
 - [Original audit](PRODUCTION_AUDIT.md) and [engineering handoff](FINAL_PROJECT_REPORT.md)
+
+## Framework tooling
+
+Use Node 24.24.0 and npm 11. `npm run build` and `npm run dev` select Turbopack. Lint runs independently through `npm run lint` using ESLint 10, and `npm run typecheck` generates framework route types before invoking TypeScript. Next generates `next-env.d.ts` for the current build mode. See the [tested compatibility matrix](DEPENDENCY_MAINTENANCE.md#phase-73-nextjs-and-eslint) and [framework rollback procedure](DEPLOYMENT.md#nextjs-16-framework-rollback).

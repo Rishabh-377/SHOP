@@ -444,3 +444,188 @@ test("owner changes public settings and reads redacted merchant activity on mobi
   expect(await page.locator("body").evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390);
   expect(errors).toEqual([]);
 });
+
+test("Proxy preserves private headers, redirects and framework asset exclusions", async ({ request }) => {
+  const guestRedirect = await request.get("/admin/products", { maxRedirects: 0 });
+  expect(guestRedirect.status()).toBe(307);
+  expect(guestRedirect.headers().location).toContain("/admin/login?from=");
+  const accountRedirect = await request.get("/account", { maxRedirects: 0 });
+  expect(accountRedirect.status()).toBe(307);
+  expect(accountRedirect.headers().location).toContain("/login");
+
+  for (const response of [
+    guestRedirect,
+    accountRedirect,
+    ...await Promise.all([
+      "/account/orders", "/orders/private-owner-order", "/checkout/success",
+      "/verify-email", "/reset-password", "/forgot-password", "/wishlist",
+    ].map((route) => request.get(route, { maxRedirects: 0 }))),
+  ]) {
+    const headers = response.headers();
+    expect(headers["cache-control"]).toMatch(/\bprivate\b/);
+    expect(headers["cache-control"]).toMatch(/\bno-store\b/);
+    expect(headers["x-robots-tag"]).toBe("noindex, nofollow");
+    expect(headers["referrer-policy"]).toBe("strict-origin");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-dns-prefetch-control"]).toBe("on");
+    expect(headers["permissions-policy"]).toBe("camera=(), microphone=(), geolocation=(), browsing-topics=()");
+    expect(headers["strict-transport-security"]).toBe("max-age=63072000; includeSubDomains; preload");
+    const policy = headers["content-security-policy"];
+    expect(policy).toContain("script-src 'self' 'unsafe-inline' https://js.stripe.com;");
+    expect(policy).toContain("frame-src https://js.stripe.com https://hooks.stripe.com;");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).not.toContain("'unsafe-eval'");
+  }
+
+  const publicPage = await request.get("/");
+  expect(publicPage.ok()).toBe(true);
+  expect(publicPage.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(publicPage.headers()["x-robots-tag"]).toBeUndefined();
+  const script = (await publicPage.text()).match(/<script[^>]+src="(\/_next\/static\/[^"]+\.js)"/)?.[1];
+  if (!script) throw new Error("Production storefront script not found");
+  for (const route of [script, "/_next/image?url=%2Fdemo%2Fhero.webp&w=640&q=75", "/favicon.ico"]) {
+    const asset = await request.get(route);
+    expect(asset.status()).toBe(route === "/favicon.ico" ? 404 : 200);
+    expect(asset.headers()["content-security-policy"] ?? "").not.toContain("js.stripe.com");
+    expect(asset.headers()["referrer-policy"]).toBeUndefined();
+    expect(asset.headers()["x-robots-tag"]).toBeUndefined();
+  }
+});
+
+test("two simultaneous customer sessions see only their own private order data", async ({ browser, baseURL }) => {
+  const owner = await browser.newContext({ baseURL });
+  const stranger = await browser.newContext({ baseURL });
+  try {
+    await Promise.all([owner, stranger].map((session) => session.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      return url.origin === baseURL && url.pathname !== "/_next/image" ? route.continue() : route.abort();
+    })));
+    const ownerPage = await owner.newPage();
+    const strangerPage = await stranger.newPage();
+    const strangerEmail = "other-order-reader@example.test";
+    const strangerPassword = "fixture-other-reader-password";
+    await strangerPage.goto("/register");
+    await strangerPage.locator('[name="name"]').fill("Other Fixture Reader");
+    await strangerPage.locator('[name="email"]').fill(strangerEmail);
+    await strangerPage.locator('[name="password"]').fill(strangerPassword);
+    await strangerPage.locator('button[type="submit"]').click();
+    await expect(strangerPage.getByRole("status").getByText(/check your inbox/i)).toBeVisible();
+
+    for (const [page, email, password] of [
+      [ownerPage, "order-owner@example.test", "fixture-owner-browser-password"],
+      [strangerPage, strangerEmail, strangerPassword],
+    ] as const) {
+      await page.goto("/login");
+      await page.locator('[name="email"]').fill(email);
+      await page.locator('[name="password"]').fill(password);
+      await page.locator('button[type="submit"]').click();
+      await expect(page).toHaveURL(/\/account$/);
+    }
+
+    const route = "/orders/private-owner-order";
+    for (let visit = 0; visit < 2; visit++) {
+      const [allowed, denied] = await Promise.all([ownerPage.goto(route), strangerPage.goto(route)]);
+      expect(allowed?.status()).toBe(200);
+      expect(denied?.status()).toBe(404);
+      expect(denied?.headers()["cache-control"]).toContain("no-store");
+      await expect(ownerPage.getByText("Order #OWNER-ONLY")).toBeVisible();
+      await expect(strangerPage.getByText("Order #OWNER-ONLY")).toHaveCount(0);
+      await expect(strangerPage.getByText("Private Fixture Address")).toHaveCount(0);
+    }
+    await Promise.all([ownerPage.goto("/account/orders"), strangerPage.goto("/account/orders")]);
+    await expect(ownerPage.locator(`a[href="${route}"]`)).toBeVisible();
+    await expect(strangerPage.locator(`a[href="${route}"]`)).toHaveCount(0);
+  } finally {
+    await Promise.all([owner.close(), stranger.close()]);
+  }
+});
+
+test("storefront category navigation and guest wishlist survive client transitions", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Fixture category", exact: true }).click();
+  await expect(page).toHaveURL(/category=fixture-category/);
+  await expect(page.getByRole("link", { name: "View details for Fixture Category Item" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View details for Fixture Reserved Item" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add to wishlist", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Remove from wishlist", exact: true })).toBeVisible();
+  await page.goto("/wishlist");
+  await expect(page.getByRole("heading", { name: "Saved Wishlist (1)" })).toBeVisible();
+  await expect(page.getByText("Fixture Category Item", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Saved Wishlist (1)" })).toBeVisible();
+});
+
+test("password recovery redeems a synthetic link once and invalidates the original session", async ({ page }) => {
+  await page.goto("/forgot-password");
+  await page.getByLabel("Email").fill("unregistered-recovery@example.test");
+  await page.getByRole("button", { name: "Request reset link" }).click();
+  await expect(page.getByRole("status")).toHaveText(/check your inbox/i);
+
+  await page.goto("/login");
+  await page.locator('[name="email"]').fill("recovery-browser@example.test");
+  await page.locator('[name="password"]').fill("fixture-old-browser-password");
+  await page.locator('button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/account$/);
+
+  const recoveryToken = process.env.SHOP_E2E_RESET_TOKEN;
+  if (!recoveryToken) throw new Error("Synthetic recovery fixture missing");
+  const resetUrl = `/reset-password#${recoveryToken}`;
+  await page.goto(resetUrl);
+  await page.getByLabel("New password").fill("fixture-new-browser-password");
+  await page.getByRole("button", { name: "Reset password" }).click();
+  await expect(page.getByRole("status")).toHaveText(/request completed/i);
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/login/);
+
+  await page.goto(resetUrl);
+  await page.getByLabel("New password").fill("fixture-other-browser-password");
+  await page.getByRole("button", { name: "Reset password" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /link could not be used/i })).toBeVisible();
+
+  await page.goto("/login");
+  await page.locator('[name="email"]').fill("recovery-browser@example.test");
+  await page.locator('[name="password"]').fill("fixture-new-browser-password");
+  await page.locator('button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/account$/);
+});
+
+test("the merchant refund page records a fixture commitment and releases it on decline", async ({ page }) => {
+  await page.goto("/admin/refunds");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_FINANCE_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_FINANCE_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/refunds$/);
+  await page.goto("/admin/refunds?order=fixture-return-order");
+  await expect(page.getByText("Stripe refund execution is disabled in this environment.")).toBeVisible();
+  await expect(page.getByText("1200 USD minor units available.")).toBeVisible();
+
+  await page.getByLabel("Amount in minor units").fill("325");
+  await page.getByLabel("I reviewed the amount and reason").check();
+  await page.getByRole("button", { name: "Record refund request" }).click();
+  await expect(page.getByText("Refund request recorded for approval.")).toBeVisible();
+  await expect(page.getByText("RETURN-BROWSER · 325 USD minor units · requested")).toBeVisible();
+  await expect(page.getByText("875 USD minor units available.")).toBeVisible();
+  await expect(page.getByText("Review approval")).toHaveCount(0);
+
+  await page.getByText("Decline this request").click();
+  await page.getByLabel("Private reason").fill("Fixture decline after verifying the original commitment.");
+  await page.getByLabel("Release this commitment").check();
+  await page.getByRole("button", { name: "Decline refund request" }).click();
+  await expect(page.getByText("1200 USD minor units available.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("RETURN-BROWSER · 325 USD minor units · rejected")).toBeVisible();
+});
+
+test("a manager can read the customer directory while owner-only routes stay private", async ({ page }) => {
+  await page.goto("/admin/customers");
+  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_MANAGER_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.SHOP_E2E_MANAGER_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/customers$/);
+  await expect(page.getByRole("heading", { name: "Customers", exact: true })).toBeVisible();
+  const denied = await page.goto("/admin/staff");
+  expect(denied?.status()).toBe(404);
+  expect(denied?.headers()["cache-control"]).toContain("no-store");
+  await expect(page.getByText(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!, { exact: true })).toHaveCount(0);
+});
