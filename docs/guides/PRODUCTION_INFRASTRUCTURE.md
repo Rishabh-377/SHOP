@@ -364,7 +364,7 @@ DATABASE_URL="postgresql://..." ./scripts/restore-db.sh backups/shop_backup_2026
 
 ## 8. CI/CD Pipeline
 
-The Phase 5D GitHub Actions workflow runs lint, type checking, both Prisma schema validations, unit tests, the configured production build and Chrome journeys, a disposable PostgreSQL migration and concurrency suite, and two dependency audits. It uses synthetic fixtures and requires no deployment secrets. Keep production database and Stripe credentials out of GitHub Actions. See [Phase 5D verification](TASKS.md#phase-5d-dependency-security).
+The Phase 5D GitHub Actions workflow runs lint, type checking, both Prisma schema validations, unit tests, the configured production build and Chrome journeys, a disposable PostgreSQL migration and concurrency suite, and two dependency audits. It uses synthetic fixtures and requires no deployment secrets. Keep production database and Stripe credentials out of GitHub Actions. See [Phase 5D verification](../engineering/TASKS.md#phase-5d-dependency-security).
 
 ---
 

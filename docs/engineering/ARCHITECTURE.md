@@ -40,7 +40,7 @@ The browser confirms payment through Stripe Elements and returns to `/checkout/s
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional server and browser monitoring configuration. |
 | `BACKUP_DIR`, `BACKUP_RETAIN_DAYS` | Optional backup script destination and retention. |
 
-Use names from [.env.example](.env.example) and configuration from the target environment. A configured local build needs explicit auth and Stripe values. Test fixtures suffice for compilation. An actual gateway test needs valid test-mode credentials and a reachable webhook. PostgreSQL tooling is required for backup and restore. See [deployment guidance](DEPLOYMENT.md) and [operations notes](PRODUCTION_INFRASTRUCTURE.md) for historical deployment plans.
+Use names from [.env.example](../../.env.example) and configuration from the target environment. A configured local build needs explicit auth and Stripe values. Test fixtures suffice for compilation. An actual gateway test needs valid test-mode credentials and a reachable webhook. PostgreSQL tooling is required for backup and restore. See [deployment guidance](../guides/DEPLOYMENT.md) and [operations notes](../guides/PRODUCTION_INFRASTRUCTURE.md) for historical deployment plans.
 
 ## Administrator provisioning and session cutover
 
@@ -102,7 +102,7 @@ Review each override by 2027-01-15. Refresh the parent package and remove the ov
 
 ## Phase 5E local staging and telemetry
 
-`npm run staging -- start` runs a production-mode application from an isolated copy on loopback, initializes a fresh PostgreSQL cluster, applies the actual migrations, and seeds synthetic product, coupon, customer, and administrator data. It requires Stripe sandbox credentials in a private ignored file. `start --fixture` runs without provider credentials and directs the Stripe server SDK to loopback. Each run has fresh application and cleanup credentials. Status and payment verification are local operator commands. This adds no diagnostics route. See the [staging runbook](STAGING_PAYMENTS.md).
+`npm run staging -- start` runs a production-mode application from an isolated copy on loopback, initializes a fresh PostgreSQL cluster, applies the actual migrations, and seeds synthetic product, coupon, customer, and administrator data. It requires Stripe sandbox credentials in a private ignored file. `start --fixture` runs without provider credentials and directs the Stripe server SDK to loopback. Each run has fresh application and cleanup credentials. Status and payment verification are local operator commands. This adds no diagnostics route. See the [staging runbook](../guides/STAGING_PAYMENTS.md).
 
 Structured operational logs carry environment and correlation IDs for webhook retries, durable reconciliation outcomes, and cleanup runs. Sentry filters private request paths and Stripe return URL or breadcrumb references. Stripe and checkout exceptions are correlated through structured logs without sending the raw payment request or customer details. Existing admin data and mutations remain guarded by database-backed staff authorization. The current reconciliation records have no resolved status. Staff disposition is tracked outside the system until approved functionality is available.
 
@@ -209,7 +209,7 @@ SQLite uses `better-sqlite3` with the existing Unix-millisecond timestamp format
 
 PostgreSQL uses `pg`. Each client owns a pool with a limit of ten connections, five-second connect timeout and ten-second idle timeout. The driver sets the validated schema as the connection search path for existing raw SQL and uses UTC. Factor the number of running app processes into the deployment connection budget. Before hosted release, verify pool sizing and trusted TLS against the approved infrastructure. Operator, test and staging clients disconnect after use.
 
-The Prisma change requires no database reset or data rewrite. Keep the original migration files. Check [deployment rollback](DEPLOYMENT.md#prisma-7-rollback) and [dependency status](DEPENDENCY_MAINTENANCE.md#prisma-7-checkpoint).
+The Prisma change requires no database reset or data rewrite. Keep the original migration files. Check [deployment rollback](../guides/DEPLOYMENT.md#prisma-7-rollback) and [dependency status](DEPENDENCY_MAINTENANCE.md#prisma-7-checkpoint).
 
 
 ### Prisma adapter failure handling

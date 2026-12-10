@@ -4,20 +4,20 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 
 ## 2026-12-08
 
-- Added [agent guidance](AGENTS.md), [product context](PROJECT_CONTEXT.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [task status](TASKS.md), and [bug register](BUGS.md). Added this changelog as the baseline for future verified changes.
+- Added [agent guidance](AGENTS.md), [product context](docs/engineering/PROJECT_CONTEXT.md), [architecture](docs/engineering/ARCHITECTURE.md), [roadmap](docs/product/ROADMAP.md), [task status](docs/engineering/TASKS.md), and [bug register](docs/engineering/BUGS.md). Added this changelog as the baseline for future verified changes.
 - Recorded the audit's local verification results, release blockers, and remaining deployment checks. This release entry covers documentation only.
 
 ### Phase 3 repository foundation
 
 - Initialized local `main` from the supplied workspace and committed the reviewed snapshot at `c946d0241105f9057070ec9941d57d7e4c8f0368`. Created `fix/p0-security-hardening` for the next phase.
 - Added [.gitignore](.gitignore) and reviewed 112 candidate files for secret or generated content before making the baseline commit.
-- Verified tests, lint, TypeScript, both Prisma schemas, and a configured production build on Node 20 and Node 24. Recorded commands, warnings, and open verification in [TASKS.md](TASKS.md#phase-3-verification). No application behavior or dependency versions changed.
+- Verified tests, lint, TypeScript, both Prisma schemas, and a configured production build on Node 20 and Node 24. Recorded commands, warnings, and open verification in [TASKS.md](docs/engineering/TASKS.md#phase-3-verification). No application behavior or dependency versions changed.
 
 ### Phase 4 framework and administrator security
 
 - Patched Next.js, React, React DOM, Sentry, Zod, and affected PostCSS packages. Moved bcrypt and Zod into the runtime dependency set.
 - Replaced shared admin authentication with exact identity and role validation, versioned administrator sessions, database-backed protected routes and actions, safe redirects, and an operator-only administrator provisioner.
-- Added admin action and session regression tests plus production-mode browser coverage of administrator, customer, and native form journeys. Recorded results, dependency advisories, and remaining release work in [TASKS.md](TASKS.md#phase-4-framework-and-authentication).
+- Added admin action and session regression tests plus production-mode browser coverage of administrator, customer, and native form journeys. Recorded results, dependency advisories, and remaining release work in [TASKS.md](docs/engineering/TASKS.md#phase-4-framework-and-authentication).
 
 ### Phase 5A authentication and order privacy
 
@@ -41,13 +41,13 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 
 - Pin Node 24 LTS for development and CI, remediate npm advisories, remove unused direct dependencies, and require explicit Prisma client generation after a lifecycle-disabled install.
 - Verify npm registry provenance and SHA-512 package integrity. Run full and production npm advisory gates in Actions alongside lint, type checks, schema validation, build, Chrome, and disposable PostgreSQL. Add conservative Dependabot version-update configuration.
-- Verify 93 automated, six browser, and 23 real PostgreSQL tests locally. Both npm audit scopes reported zero findings. See the [advisory and verification ledger](TASKS.md#phase-5d-dependency-security). Production release remains on hold.
+- Verify 93 automated, six browser, and 23 real PostgreSQL tests locally. Both npm audit scopes reported zero findings. See the [advisory and verification ledger](docs/engineering/TASKS.md#phase-5d-dependency-security). Production release remains on hold.
 
 ### Phase 5E payment staging
 
 - Add isolated loopback PostgreSQL staging with a private sandbox configuration, synthetic data, offline cleanup smoke tests, local diagnostics, and a read-only Stripe payment verification command.
 - Add structured payment and cleanup signals and withhold private checkout requests and Stripe return references from Sentry. Cover signed synthetic retry, deduplication, and log privacy on the existing database suites.
-- Add the [reproducible staging and staff runbook](STAGING_PAYMENTS.md). Real Stripe and alert delivery evidence remains blocked pending test credentials and an approved destination.
+- Add the [reproducible staging and staff runbook](docs/guides/STAGING_PAYMENTS.md). Real Stripe and alert delivery evidence remains blocked pending test credentials and an approved destination.
 
 ### 2026-12-09 staging startup fix
 
@@ -80,15 +80,15 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Added confirmed CSV imports, catalog filters and bulk status, guarded low-stock thresholds and durable inventory movements.
 - Added a protected customer directory and actual purchase segments without linking old guest orders by email.
 - Added public branding and policy settings, reporting offsets, redacted merchant activity, image host restrictions and extended synthetic orders. Fixed native browser registration and login while preserving server-side redirect validation.
-- Applied additive local SQLite migrations after verified protected backups. See [Phase 7 verification](TASKS.md#phase-7-verification) for results and release gates.
+- Applied additive local SQLite migrations after verified protected backups. See [Phase 7 verification](docs/engineering/TASKS.md#phase-7-verification) for results and release gates.
 
 ### Phase 7.1 dependency maintenance · 2026-12-09
 
 - Moved Dependabot version updates to the default branch and added routine major-version exclusions for the Prisma CLI and client.
 - Updated the Node LTS security pin and engine minimum to 24.24.0. Preserved the resolved npm dependencies.
-- Documented the verified dependency inventory, Prisma 7 migration plan and repository safeguards. [Phase 7.1 verification](TASKS.md#phase-71-dependency-maintenance)
+- Documented the verified dependency inventory, Prisma 7 migration plan and repository safeguards. [Phase 7.1 verification](docs/engineering/TASKS.md#phase-71-dependency-maintenance)
 
 ### Phase 7.2 Prisma migration · 2026-12-10
 
 - Migrated to Prisma 7.10.1 with SQLite and PostgreSQL adapters, explicit database configs and generated clients.
-- Kept existing SQL migrations and added a regression for writes outside a rolling-back interactive transaction. Recorded preserved data, release limits and rollback steps. [Phase 7.2 verification](TASKS.md#phase-72-controlled-prisma-7-migration)
+- Kept existing SQL migrations and added a regression for writes outside a rolling-back interactive transaction. Recorded preserved data, release limits and rollback steps. [Phase 7.2 verification](docs/engineering/TASKS.md#phase-72-controlled-prisma-7-migration)
