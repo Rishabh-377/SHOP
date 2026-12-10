@@ -1,69 +1,122 @@
+<div align="center">
+
 # SHOP
 
-SHOP is an e-commerce storefront and merchant workspace built with Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, Prisma, and Stripe Elements. It runs as a single application. Local development uses SQLite, and the repository includes a separate PostgreSQL schema and migrations for staging and production.
+**A full-stack commerce platform for independent retailers.**
 
-## Current features
+Storefront · Customer accounts · Merchant operations · Inventory · Payments
 
-- Server-rendered catalog and product pages with category filters, price sorting, and product metadata.
-- Browser-persistent cart and wishlist, plus customer registration, sign-in, and order history.
-- Stripe PaymentIntent checkout and signed webhook handling for order creation.
-- Merchant dashboard, catalog updates, fulfillment controls, and customer and coupon directories. Server-side checks enforce staff identity and role.
+![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-24_LTS-339933?logo=nodedotjs&logoColor=white)
 
-Phases 5A–5D added private order access, authoritative checkout pricing, transactional stock reservations, and dependency security checks. **Production release remains on hold** pending Stripe test-mode evidence and operational release gates. [Roadmap](ROADMAP.md) · [Known issues](BUGS.md)
+[Quick start](#quick-start) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Documentation](#documentation)
 
-## Local setup
+</div>
 
-Use `nvm install` if needed, then select the Node 24 LTS patch pinned in `.nvmrc`. CI uses the same patch. Generate the SQLite Prisma client explicitly after installing dependencies.
+> **Development status:** Verified local and staging-fixture workflows; not approved for live commerce. The current checkout is USD-based. Indian localization, payment integration, hosted operational checks and privileged MFA remain release gates.
+
+## Overview
+
+SHOP combines a customer-facing storefront and a role-protected merchant workspace in one application. It is designed for independently deployed, customizable stores, with SQLite for local development and PostgreSQL for staging and production-oriented workflows.
+
+## Capabilities
+
+| Storefront | Merchant workspace |
+| --- | --- |
+| Catalog, search, filters and product pages | Product, category and coupon management |
+| Cart, wishlist and customer accounts | Inventory reservations and movement history |
+| Saved addresses and private order history | Fulfillment, manual tracking and returns |
+| Email verification and account recovery | Refund review and independent approval |
+| Stripe PaymentIntent checkout | Staff permissions, customer directory and analytics |
+
+Financial and identity controls include server-authoritative prices, signed webhook verification, bounded inventory and coupon reservations, scoped guest recovery, session revocation and audited merchant operations.
+
+## Quick start
+
+**Requirements:** Node.js 24 LTS (see `.nvmrc`), npm 11 and native build tooling for SQLite. Use a local checkout of this private repository.
 
 ```sh
+nvm install
 nvm use
 npm run security:lockfile
 npm ci --ignore-scripts
 npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
 npm run prisma:generate
-cp .env.example .env
 ```
 
-Edit `.env` before starting the app. Generate `AUTH_SECRET` with `openssl rand -base64 32` and keep the value private. Catalog-only development can retain the template's Stripe placeholders while working on the storefront. Use matching Stripe **test-mode** keys and the test webhook signing secret when exercising payments.
-
-| Variable | Local setup |
-| --- | --- |
-| `DATABASE_URL` | Use `file:./dev.db` for SQLite. The path resolves relative to the Prisma schema. |
-| `AUTH_SECRET` | Set a locally generated signing secret. |
-| `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Set matching test-mode values for actual gateway tests. The publishable key is the only Stripe key intended for the browser. |
-| `NEXT_PUBLIC_APP_URL` | Use `http://localhost:3000` for local development. |
-| `LOG_LEVEL` | Optional. |
-| `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional monitoring configuration. Leave blank for local development. |
-
-For fresh development, run `npm run db:init` once to create a private SQLite file at `prisma/dev.db`. The command refuses an existing path. Existing workspaces can run `npm run db:check` and use `npm run db:upgrade` if a migration is pending. Use `npm run demo` for a seeded storefront.
+### Commercial demo
 
 ```sh
-npm run db:upgrade
+npm run demo
+```
+
+Open [storefront](http://127.0.0.1:3100/) or [merchant workspace](http://127.0.0.1:3100/admin). The isolated demo uses synthetic records, with no real payment movement. Follow the [demo guide](docs/guides/DEMO_GUIDE.md) for local sign-in and presentation instructions.
+
+### Development
+
+For a fresh checkout only, copy the environment template if it does not already exist. Configure a private signing secret and local SQLite URL; see [architecture and configuration](docs/engineering/ARCHITECTURE.md). Keep credentials outside Git.
+
+```sh
+test -f .env || cp .env.example .env
+# Edit .env privately before continuing.
+npm run db:init   # Fresh database only; refuses an existing file.
 npm run db:check
 npm run dev
 ```
 
-The app opens at [localhost:3000](http://localhost:3000). The demo uses a separate database for its seeded records. Provision a staff identity through the [operator procedure](ARCHITECTURE.md#administrator-provisioning-and-session-cutover), then visit [admin sign-in](http://localhost:3000/admin/login).
+Open [localhost:3000](http://localhost:3000). For existing databases, skip initialization and consult the [database upgrade and backup instructions](docs/guides/DEMO_GUIDE.md#development-database-and-branding). Never reset a database to resolve a startup error.
 
-## Verification and production-mode commands
+## Architecture
+
+```text
+src/          Application routes, components and domain logic
+prisma/       SQLite and PostgreSQL schemas, historical migrations
+scripts/      Local launchers, fixtures, verification and recovery
+tests/        Browser regression suites
+public/       Storefront assets
+.github/      CI and dependency automation
+docs/         Engineering, operations, product and historical records
+```
+
+Next.js 16 App Router and React render the storefront and merchant workspace. Server-side authorization, validation and transaction boundaries protect Prisma-backed data. PostgreSQL staging uses a separately selected client and schema. Stripe checkout and reconciliation remain subject to approved sandbox verification.
+
+## Verification
+
+Phase 7.3 local verification passed **159 automated tests · 21 Chrome tests · 61 PostgreSQL integration tests**. SHOP uses Next.js 16.5.1 with Turbopack and ESLint 10.16.0. Type checks generate framework route types before running TypeScript. See the [verification ledger](docs/engineering/TASKS.md#phase-73-nextjs-and-eslint-migration).
 
 ```sh
 npm test
 npm run lint
 npm run typecheck
 npm run build
-npm run start
+npx --no-install playwright install chromium
+npm run test:e2e
+npm run test:stock:postgres
+npm run security:lockfile
+npm audit --audit-level=low
+npm audit --omit=dev --audit-level=low
 ```
 
-Run `npx playwright install chromium` once, then `npm run test:e2e` for the browser authentication checks. The browser runner creates a temporary SQLite fixture, builds the app, and starts a loopback server.
+Use isolated fixtures and follow the [engineering conventions](AGENTS.md) and [staging guide](docs/guides/STAGING_PAYMENTS.md) before running database-backed checks.
 
-## Project documentation
+## Documentation
 
-- [Development conventions](AGENTS.md) and [project context](PROJECT_CONTEXT.md)
-- [Architecture and configuration](ARCHITECTURE.md) and [deployment guide](DEPLOYMENT.md)
-- [Task status and verification evidence](TASKS.md) and [changelog](CHANGELOG.md)
-- [Original audit](PRODUCTION_AUDIT.md) and [engineering handoff](FINAL_PROJECT_REPORT.md)
+| Area | Start here |
+| --- | --- |
+| Engineering | [Architecture](docs/engineering/ARCHITECTURE.md) · [Verification ledger](docs/engineering/TASKS.md) · [Known issues](docs/engineering/BUGS.md) · [Dependency maintenance](docs/engineering/DEPENDENCY_MAINTENANCE.md) |
+| Operations | [Commercial demo](docs/guides/DEMO_GUIDE.md) · [Staging payments](docs/guides/STAGING_PAYMENTS.md) · [Deployment and rollback](docs/guides/DEPLOYMENT.md) |
+| Product | [Roadmap](docs/product/ROADMAP.md) · [Project context](docs/engineering/PROJECT_CONTEXT.md) |
+| History | [Changelog](CHANGELOG.md) · [Historical reports](docs/archive/README.md) |
 
-## Framework tooling
+[Complete documentation index](docs/README.md)
 
-Use Node 24.24.0 and npm 11. `npm run build` and `npm run dev` select Turbopack. Lint runs independently through `npm run lint` using ESLint 10, and `npm run typecheck` generates framework route types before invoking TypeScript. Next generates `next-env.d.ts` for the current build mode. See the [tested compatibility matrix](DEPENDENCY_MAINTENANCE.md#phase-73-nextjs-and-eslint) and [framework rollback procedure](DEPLOYMENT.md#nextjs-16-framework-rollback).
+## Security and release policy
+
+Never commit secrets or customer records. Use synthetic data and approved sandbox credentials. Preserve historical migrations, ownership checks and financial integrity. Deployment and live payments require explicit owner approval and completion of the outstanding release gates.
+
+---
+
+Private repository · SHOP development project

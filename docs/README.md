@@ -1,0 +1,27 @@
+# SHOP documentation
+
+Use the current engineering and operational guides for development. Historical reports are retained for traceability and may describe superseded architecture or release decisions.
+
+## Engineering
+- [Architecture](engineering/ARCHITECTURE.md)
+- [Project context](engineering/PROJECT_CONTEXT.md)
+- [Task and verification ledger](engineering/TASKS.md)
+- [Known issues](engineering/BUGS.md)
+- [Dependency maintenance](engineering/DEPENDENCY_MAINTENANCE.md)
+
+## Operations
+- [Commercial demo](guides/DEMO_GUIDE.md)
+- [Deployment and rollback](guides/DEPLOYMENT.md)
+- [Staging payments](guides/STAGING_PAYMENTS.md)
+- [Infrastructure planning](guides/PRODUCTION_INFRASTRUCTURE.md)
+
+## Product
+- [Roadmap](product/ROADMAP.md)
+- [Original project plan](product/PROJECT_PLAN.md)
+
+## History
+- [Archived reports](archive/README.md)
+- [Changelog](../CHANGELOG.md)
+- [Engineering conventions](../AGENTS.md)
+
+Production release remains on hold. Do not interpret historical reports as authorization to deploy.

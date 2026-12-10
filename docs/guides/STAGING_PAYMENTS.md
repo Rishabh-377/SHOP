@@ -134,7 +134,7 @@ For rehearsal, use only a successfully completed synthetic order in the same Str
 - [ ] Cancellation, provider duplicates and retry delivery proven at the appropriate boundary.
 - [ ] Sandbox refund rehearsed and approved monitoring route receives a synthetic alert.
 - [ ] One-minute production scheduler, service limits, staff case ownership and refund policy approved.
-- [ ] Customer account security gates in the [roadmap](ROADMAP.md#phase-5e-handoff) satisfied.
+- [ ] Customer account security gates in the [roadmap](../product/ROADMAP.md#phase-5e-handoff) satisfied.
 
 ## Resume after sandbox credential exposure
 

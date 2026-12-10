@@ -37,7 +37,7 @@ Use the checked-in PostgreSQL schema and config. Confirm the target from the ope
 1. **Generate the client** with `npx --no-install prisma generate --config prisma.postgresql.config.ts`.
 2. **Deploy checked-in migrations** through `scripts/deploy-migrations.sh` after backup and release approval. Configure a direct PostgreSQL connection for migrations and consider the deployment connection budget for the application pool.
 
-3. **Provision administrators** using the [trusted operator procedure](ARCHITECTURE.md#administrator-provisioning-and-session-cutover). The demo seed is restricted to local SQLite development.
+3. **Provision administrators** using the [trusted operator procedure](../engineering/ARCHITECTURE.md#administrator-provisioning-and-session-cutover). The demo seed is restricted to local SQLite development.
 
 ---
 
@@ -66,7 +66,7 @@ Use the checked-in PostgreSQL schema and config. Confirm the target from the ope
 
 ## Phase 5B checkout schema and rollback
 
-Apply the additive [PostgreSQL migration](prisma/migrations/20261208000000_checkout_financial_integrity/migration.sql) on an isolated staging database first. Generate the Prisma client against the target provider. For local SQLite, back up the database and apply [the SQLite SQL](prisma/checkout_financial_integrity_sqlite.sql) once, or synchronize an isolated development fixture with the default Prisma schema. Existing orders retain their records and prior access rules.
+Apply the additive [PostgreSQL migration](../../prisma/migrations/20261208000000_checkout_financial_integrity/migration.sql) on an isolated staging database first. Generate the Prisma client against the target provider. For local SQLite, back up the database and apply [the SQLite SQL](../../prisma/checkout_financial_integrity_sqlite.sql) once, or synchronize an isolated development fixture with the default Prisma schema. Existing orders retain their records and prior access rules.
 
 Drain or reconcile in-flight PaymentIntents before changing webhook consumers. Incoming paid events without a matching snapshot are held for staff review. Keep the new tables and their records for audit and recovery if the application is rolled back. Pause checkout and coordinate webhook replay and coupon reservations before rolling back to a build that does not read these tables. Do not drop the new tables or decrement reservation counters in bulk.
 
@@ -74,7 +74,7 @@ Verify successful, delayed, declined, canceled, and duplicate events in Stripe t
 
 ## Phase 5C stock migration and cleanup
 
-Apply the [PostgreSQL stock migration](prisma/migrations/20261208010000_stock_reservations/migration.sql) after Phase 5B. For a backed-up local SQLite fixture, apply the [additive SQLite SQL](prisma/stock_reservations_sqlite.sql) once. Regenerate Prisma for the target provider. The migration preserves orders, previous attempts, and inventory counts. Existing counts become availability. Resolve any pre-existing negative balances by inventory audit before applying constraints.
+Apply the [PostgreSQL stock migration](../../prisma/migrations/20261208010000_stock_reservations/migration.sql) after Phase 5B. For a backed-up local SQLite fixture, apply the [additive SQLite SQL](../../prisma/stock_reservations_sqlite.sql) once. Regenerate Prisma for the target provider. The migration preserves orders, previous attempts, and inventory counts. Existing counts become availability. Resolve any pre-existing negative balances by inventory audit before applying constraints.
 
 Keep the reservations and counters through rollback. A pre-Phase 5C webhook would consume stock a second time for an already reserved checkout. Pause checkout and retire or reconcile all pending Phase 5C attempts before routing payment webhooks to a Phase 5B build.
 
@@ -136,7 +136,7 @@ The last verified pre-Prisma-7 main checkpoint is `464128bca90f48ada5a357876ee50
 2. Verify a protected recovery copy and rehearse with both provider configs as applicable. Install from the rollback lockfile with scripts disabled. Explicitly generate the Prisma 6 client from the selected schema, using `npm run prisma:generate` for SQLite or `npx --no-install prisma generate --schema prisma/schema.postgresql.prisma` for PostgreSQL. Build and run the rollback release checks before promotion.
 3. Keep the database and current records in place. Phase 7.2 adds no applied schema migration. If the affected release includes later schema changes, review their compatibility separately before rollback. Preserve new financial and identity records if a separate data recovery operation becomes necessary.
 
-Prisma 6 is unsupported. Use this as a temporary emergency measure and plan a return to the supported runtime once the incident is resolved. [Adapter details](ARCHITECTURE.md#prisma-7-runtime)
+Prisma 6 is unsupported. Use this as a temporary emergency measure and plan a return to the supported runtime once the incident is resolved. [Adapter details](../engineering/ARCHITECTURE.md#prisma-7-runtime)
 
 ### Rehearse Prisma rollback with disposable data
 
