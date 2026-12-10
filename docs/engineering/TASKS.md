@@ -7,7 +7,7 @@ Last updated 2026-12-08. Status describes work in the supplied workspace.
 - [x] Read-only onboarding audit of source, configuration, data schema, tests, and historical reports.
 - [x] Verified 33 of 33 Vitest tests across seven files, lint, TypeScript, both Prisma schema validations, and an isolated configured production build. The build warned about the `jose` Edge import chain and Sentry configuration deprecation.
 - [x] Verified SQLite integrity and foreign keys read-only. Earlier isolated QA covered customer signup/login, cart persistence, public route checks, and signed webhook creation and sequential replay.
-- [x] Created the seven root-level handoff documents recorded in [CHANGELOG.md](CHANGELOG.md).
+- [x] Created the seven root-level handoff documents recorded in [CHANGELOG.md](../../CHANGELOG.md).
 
 - [x] Initialized local `main` and committed the reviewed workspace as `c946d0241105f9057070ec9941d57d7e4c8f0368`. Created and checked out `fix/p0-security-hardening` during Phase 3. The private SHOP origin was connected in a later checkpoint.
 - [x] Added repository exclusions and scanned the 112 candidate files before staging. Reran the requested checks on Node 20 and Node 24.
@@ -24,7 +24,7 @@ No application implementation is active in Phase 5D. See the checkpoint and rele
 - [ ] P1 fix seed setup and verify end-to-end payment confirmation and retries with Stripe test mode.
 - [x] P1 cover admin, ownership, checkout, inventory concurrency, and PostgreSQL migration paths in regression suites.
 - [ ] P1 harden redirects, JSON-LD serialization, runtime validation, and rate limiting.
-- [ ] P2 finish search, addresses, operational notifications, and UI accessibility. See the remaining [roadmap](ROADMAP.md).
+- [ ] P2 finish search, addresses, operational notifications, and UI accessibility. See the remaining [roadmap](../product/ROADMAP.md).
 
 ## Blocked or awaiting evidence
 
@@ -62,7 +62,7 @@ NEXT_TELEMETRY_DISABLED=1 npm run build
 
 Both Prisma checks warned that `package.json#prisma` is deprecated. The initial `git diff --cached --check` reported existing whitespace in the imported snapshot. Those files were preserved.
 
-The [root ignore rules](.gitignore) exclude environment overrides, runtime SQLite and journal files, dumps, dependency and build output, logs, coverage, temp files, macOS metadata, and credential files. The template, schemas, migrations, tests, and documentation are tracked. The scan used local patterns for common provider tokens, private-key headers, credentialed URLs, and hardcoded secrets, plus exact comparisons against credential-like values in the excluded local environment. Findings were reviewed by location. No unresolved suspected real credential was found in the reviewed files. Stripe placeholder matches and fixed demo credentials were retained. Seeding fixed demo accounts into a deployed database would create a known-credential risk.
+The [root ignore rules](../../.gitignore) exclude environment overrides, runtime SQLite and journal files, dumps, dependency and build output, logs, coverage, temp files, macOS metadata, and credential files. The template, schemas, migrations, tests, and documentation are tracked. The scan used local patterns for common provider tokens, private-key headers, credentialed URLs, and hardcoded secrets, plus exact comparisons against credential-like values in the excluded local environment. Findings were reviewed by location. No unresolved suspected real credential was found in the reviewed files. Stripe placeholder matches and fixed demo credentials were retained. Seeding fixed demo accounts into a deployed database would create a known-credential risk.
 
 Phase 4 starts with the framework update and admin role enforcement. Historical Git provenance, staging PostgreSQL and restore, real Stripe test-mode checkout, and monitoring delivery remain unverified.
 
@@ -218,7 +218,7 @@ Base `99c665508ac02da9292b68a1371e80b7cb81e62e` was verified against the private
 
 SHOP creates PaymentIntents idempotently from immutable integer-cent snapshots. Stripe Elements confirms the payment and returns the browser to a status page. Only the verified server-side payment path can create the paid order. The endpoint accepts signed, mode-matching `payment_intent.succeeded`, `payment_intent.payment_failed`, and `payment_intent.canceled` events. The checkout attempt governs ownership, pricing, stock and coupon reservations. The protected cleanup POST and staff action use the same lease-based service. A staff recovery action can link a verified intent to an expired attempt. Refund state transitions, a durable disposition workflow, and an approved scheduler and alert route are absent.
 
-The [staging runbook](STAGING_PAYMENTS.md) covers setup, account isolation, Stripe forwarding, both storefront purchase paths, scenario labels, scheduler supply and metrics, staff cases and the sandbox refund rehearsal. The fixture harness generates database, session, webhook, cleanup, and test-login configuration in a fresh temporary directory and uses the same Prisma migrations as PostgreSQL staging. Each run is independent. Stop closes the app and cluster and removes the session file.
+The [staging runbook](../guides/STAGING_PAYMENTS.md) covers setup, account isolation, Stripe forwarding, both storefront purchase paths, scenario labels, scheduler supply and metrics, staff cases and the sandbox refund rehearsal. The fixture harness generates database, session, webhook, cleanup, and test-login configuration in a fresh temporary directory and uses the same Prisma migrations as PostgreSQL staging. Each run is independent. Stop closes the app and cluster and removes the session file.
 
 ### Verification
 
@@ -252,7 +252,7 @@ Known tool warnings remain from Next's lint command, inactive ESLint line, Prism
 | In-app refund handling and reconciliation acknowledgment | NOT IMPLEMENTED | Phase 6 scope or an approved separate operational feature. SHOP does not issue refunds automatically. |
 | Production cleanup scheduling | NOT IMPLEMENTED | Local ticks passed. Hosting capacity, authenticated scheduler, deadline, and rollout approval remain open. |
 | Operational alerts | BLOCKED | Local structured signals and telemetry filtering verified. No approved external alert destination. |
-| Mailbox verification, password reset, distributed rate limiting, customer profile/address editing, legacy guest recovery | NOT IMPLEMENTED | See [Phase 5E handoff](ROADMAP.md#phase-5e-handoff) for precise requirements. |
+| Mailbox verification, password reset, distributed rate limiting, customer profile/address editing, legacy guest recovery | NOT IMPLEMENTED | See [Phase 5E handoff](../product/ROADMAP.md#phase-5e-handoff) for precise requirements. |
 
 Resume by configuring the isolated Stripe sandbox from the runbook, then record redacted evidence for both checkout paths, retries, an expired intent and a sandbox refund. Rehearse alerts using a separate approved test project. Local privacy evidence covers the new operational signals and the private-route Sentry filter. A whole-app log review remains open for older generic error loggers. Production remains on hold.
 
@@ -266,7 +266,7 @@ A guest storefront checkout created a USD 19.00 Stripe sandbox PaymentIntent aft
 
 ### Payment completion checkpoint after credential exposure
 
-The owner reported the prior sandbox API and webhook signing secrets exposed. The local values matched the previous launcher session. Staging and its disposable PostgreSQL process were stopped gracefully with the database directory preserved. No new Stripe operations were sent using those credentials. Follow the [rotation steps](STAGING_PAYMENTS.md#resume-after-sandbox-credential-exposure) before resuming.
+The owner reported the prior sandbox API and webhook signing secrets exposed. The local values matched the previous launcher session. Staging and its disposable PostgreSQL process were stopped gracefully with the database directory preserved. No new Stripe operations were sent using those credentials. Follow the [rotation steps](../guides/STAGING_PAYMENTS.md#resume-after-sandbox-credential-exposure) before resuming.
 
 | Scenario | Result |
 | --- | --- |
@@ -413,4 +413,4 @@ Branch: `feature/phase7-merchant-management`, based on the verified Phase 6 merg
 - Ran `node scripts/verify-prisma-rollback.cjs /absolute/path/to/pre-migration/SHOP` on disposable SQLite and again with `SHOP_ROLLBACK_POSTGRES_URL` targeting disposable loopback PostgreSQL 17.12. Each run wrote fixtures under Prisma 6, read them and wrote a separate set under 7.10.1, then checked both full snapshots through a newly opened Prisma 6 client.
 - Both rehearsals passed. They preserved the existing checkout, price, coupon, reservation, verification, and identity-token assertions and added role and permission checks, staff version changes, customer session invalidation, guest ownership and recovery, refund history and committed minor units, return quantities, exactly-once restocking with duplicate rollback, inventory ledger reconciliation, and complete synthetic audit rows.
 - All 11 PostgreSQL migration files and the 11 standalone historical SQL files matched their SHA-256 checksums on the pre-migration checkpoint. PostgreSQL also matched all 11 applied checksums in its migration table. SQLite passed integrity and foreign-key checks. No operational database was used.
-- The locked install and lockfile provenance checks passed on both worktrees. Both Prisma schema validations, ESLint, TypeScript, 157 automated tests and 61 PostgreSQL integration tests passed. Both npm audit scopes reported zero findings. The SQLite production build and 15 Chrome tests passed, along with the PostgreSQL production build and signed loopback smoke. Follow the [rehearsal and operational rollback instructions](DEPLOYMENT.md#prisma-7-rollback).
+- The locked install and lockfile provenance checks passed on both worktrees. Both Prisma schema validations, ESLint, TypeScript, 157 automated tests and 61 PostgreSQL integration tests passed. Both npm audit scopes reported zero findings. The SQLite production build and 15 Chrome tests passed, along with the PostgreSQL production build and signed loopback smoke. Follow the [rehearsal and operational rollback instructions](../guides/DEPLOYMENT.md#prisma-7-rollback).

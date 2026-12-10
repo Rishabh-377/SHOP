@@ -4,17 +4,17 @@ Production release is on hold. Account and payment safety take precedence over V
 
 | Priority | Milestone | Exit criteria |
 | --- | --- | --- |
-| P0 · Complete | Establish the versioned baseline | The supplied folder is recorded on local `main` at `c946d0241105f9057070ec9941d57d7e4c8f0368`. Phase 4 is preserved on `fix/p0-security-hardening`. See [Phase 3 evidence](TASKS.md#phase-3-verification). |
-| P0 · Complete | Patch the framework and restore trusted admin access | Next.js maintenance backport, exact admin identity checks, versioned admin sessions, and protected reads and mutations. See [Phase 4 evidence](TASKS.md#phase-4-framework-and-authentication). |
+| P0 · Complete | Establish the versioned baseline | The supplied folder is recorded on local `main` at `c946d0241105f9057070ec9941d57d7e4c8f0368`. Phase 4 is preserved on `fix/p0-security-hardening`. See [Phase 3 evidence](../engineering/TASKS.md#phase-3-verification). |
+| P0 · Complete | Patch the framework and restore trusted admin access | Next.js maintenance backport, exact admin identity checks, versioned admin sessions, and protected reads and mutations. See [Phase 4 evidence](../engineering/TASKS.md#phase-4-framework-and-authentication). |
 | P0 · Complete | Protect order data | Account access uses stored owner IDs. Guest access uses a scoped checkout-browser credential. |
 | P0 · Complete | Enforce purchase totals and stock commitments | The checkout snapshot and stock reservation paths passed isolated SQLite, browser, and PostgreSQL verification. Stripe test-mode evidence remains a release gate. |
-| P0 · Complete | Patch dependency advisories and move to supported Node | Phase 5D produced clean production and full npm audits, verified regression suites on Node 24 LTS, and configured fixture-only CI. See the [audit ledger](TASKS.md#phase-5d-dependency-security). |
+| P0 · Complete | Patch dependency advisories and move to supported Node | Phase 5D produced clean production and full npm audits, verified regression suites on Node 24 LTS, and configured fixture-only CI. See the [audit ledger](../engineering/TASKS.md#phase-5d-dependency-security). |
 | P1 | Prove payment and deployment readiness | Cover success, failure, pending state, retries, catalog price changes, and reconciliation with Stripe test mode. Align the PostgreSQL client, schema, migrations, and CI. Fix local seeding and prove staging restore and monitoring delivery. |
 | P1 | Harden application boundaries | Validate return destinations and fulfillment transitions, serialize JSON-LD safely, and align rate limiting and secret validation with the deployment. Add critical-journey tests to CI. |
 | P2 | Deliver customer operations and accessible discovery | Fix search and address management. Connect contact and transactional messages. Complete or revise promotion, review, wishlist, and tracking promises. Verify keyboard and mobile navigation. Paginate growing lists. |
 | P3 | Improve operations and maintainability | Consolidate contradictory runbooks. Address build warnings, image host restrictions, loose types, and excessive list payloads. Establish performance baselines with representative data. |
 
-Phase 5D clears the dependency audit blocker for the reviewed lockfile. Production remains on hold. See [task status](TASKS.md) and [known defects](BUGS.md).
+Phase 5D clears the dependency audit blocker for the reviewed lockfile. Production remains on hold. See [task status](../engineering/TASKS.md) and [known defects](../engineering/BUGS.md).
 
 ### Phase 5A handoff
 
@@ -34,13 +34,13 @@ Phase 5E should focus on disposable staging, Stripe test-mode purchase and provi
 
 ### Phase 5E handoff
 
-Local PostgreSQL staging and cleanup verification are available through the [payment runbook](STAGING_PAYMENTS.md). Stripe sandbox purchases and refunds, registered-endpoint retries, monitored cleanup scheduling, and external alert delivery require configured test accounts and approved destinations.
+Local PostgreSQL staging and cleanup verification are available through the [payment runbook](../guides/STAGING_PAYMENTS.md). Stripe sandbox purchases and refunds, registered-endpoint retries, monitored cleanup scheduling, and external alert delivery require configured test accounts and approved destinations.
 
 The subsequent customer account security phase should add mailbox verification and password recovery with hashed, expiring, single-use purpose-bound tokens, neutral responses and throttled delivery. Password resets must revoke existing sessions. Add shared atomic rate limiting with deployment-trusted client identity for authentication, recovery, checkout, coupon validation, and guest checks. Ship customer-scoped profile and address mutations with reauthentication for sensitive identity changes. Preserve account and guest ownership checks. For legacy guest orders require verified possession of a strong order-linked credential or audited staff review using independent proof. Email equality or a predictable order number must never confer ownership.
 
 ### Phase 5E.1 handoff
 
-The repaired development site and isolated commercial demo can run without payment credentials. The demo includes private account and merchant workflows with synthetic data, and the admin listing, stock, category and coupon tools are available. Use [the demo guide](DEMO_GUIDE.md) for local startup and presentation. Resume real Stripe verification after confirmed credential rotation, then schedule the account-security and recovery work described above. Production deployment remains on hold.
+The repaired development site and isolated commercial demo can run without payment credentials. The demo includes private account and merchant workflows with synthetic data, and the admin listing, stock, category and coupon tools are available. Use [the demo guide](../guides/DEMO_GUIDE.md) for local startup and presentation. Resume real Stripe verification after confirmed credential rotation, then schedule the account-security and recovery work described above. Production deployment remains on hold.
 
 ### Phase 5F handoff
 
@@ -52,4 +52,4 @@ Verify real Stripe sandbox checkout and refunds after credential rotation. Befor
 
 ### Phase 7 handoff
 
-Staff roles, analytics and CSV, catalog imports and stock movements, the customer directory, and merchant settings and activity have separate checkpoints on the Phase 7 branch. See [task status](TASKS.md#phase-7-merchant-management) for verification. Keep production blocked pending rotated Stripe checkout and refund evidence, privileged MFA, approved mail delivery and operational monitoring. For Phase 8 planning, prioritize those release gates and rehearsals before opening new commerce scope.
+Staff roles, analytics and CSV, catalog imports and stock movements, the customer directory, and merchant settings and activity have separate checkpoints on the Phase 7 branch. See [task status](../engineering/TASKS.md#phase-7-merchant-management) for verification. Keep production blocked pending rotated Stripe checkout and refund evidence, privileged MFA, approved mail delivery and operational monitoring. For Phase 8 planning, prioritize those release gates and rehearsals before opening new commerce scope.
