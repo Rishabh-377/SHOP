@@ -29,6 +29,9 @@ async function signInStaff(page: Page, role: FixtureRole) {
   const staff = staffFixture(role);
   await enterStaffPassword(page, staff);
   await expect(page.getByLabel("Authenticator code")).toBeVisible();
+  // Use the preceding valid step so the current one remains available for step-up.
+  const remaining = 30_000 - Date.now() % 30_000;
+  if (remaining < 3_000) await new Promise(resolve => setTimeout(resolve, remaining + 100));
   const step = Math.floor(Date.now() / 30_000) - 1;
   await page.getByLabel("Authenticator code").fill(codeFor(staff.seed!, step));
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -664,8 +667,10 @@ test("existing owner activates securely, replaces a lost authenticator and signs
   await page.getByLabel("Activation code").fill(staff.activation!);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const seed = await page.getByTestId("mfa-setup-key").innerText();
-  const valid = codeFor(seed);
-  await page.getByLabel("Authenticator code").fill(valid === "000000" ? "999999" : "000000");
+  const step = Math.floor(Date.now() / 30_000);
+  const eligible = new Set([codeFor(seed, step), codeFor(seed, step - 1)]);
+  const invalid = ["000000", "000001", "000002"].find(candidate => !eligible.has(candidate));
+  await page.getByLabel("Authenticator code").fill(invalid!);
   await page.getByRole("button", { name: "Confirm authenticator" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Verification failed" })).toBeVisible();
   await page.getByLabel("Authenticator code").fill(codeFor(seed));
