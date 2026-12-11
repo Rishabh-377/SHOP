@@ -1,3 +1,4 @@
+import type { FreshGuard } from "./staff-security";
 import { staffAllowed } from "./staff-permissions";
 import { prisma } from "./prisma";
 import { stockTransaction } from "./stock-transaction";
@@ -46,7 +47,7 @@ async function checkProviderEvidence(kind: Kind, evidenceId: string) {
   return JSON.stringify({ id: refund.id, state: refund.status, amount: refund.amount, currency: refund.currency });
 }
 
-export async function reviewReconciliation(input: { actor: string; kind: Kind; evidenceId: string; decision: Decision; note: string }) {
+export async function reviewReconciliation(input: { actor: string; kind: Kind; evidenceId: string; decision: Decision; note: string }, guard: FreshGuard) {
   if (!["PAYMENT", "REFUND"].includes(input.kind) || !reviewDecisions.includes(input.decision) ||
       !/^[\w:-]{1,220}$/.test(input.evidenceId) || input.note.length < 3 || input.note.length > 300 ||
       /[\u0000-\u001f\u007f]/.test(input.note)) return false;
@@ -61,7 +62,7 @@ export async function reviewReconciliation(input: { actor: string; kind: Kind; e
   return stockTransaction(async tx => {
     const exists = input.kind === "PAYMENT" ? await tx.paymentReconciliation.findUnique({ where: { paymentIntentId: input.evidenceId } }) :
       await tx.refundException.findUnique({ where: { key: input.evidenceId } });
-    if (!exists || !await staffAllowed(tx, input.actor, "reconciliation.write")) return false;
+    if (!exists || !await guard(tx) || !await staffAllowed(tx, input.actor, "reconciliation.write")) return false;
     const current = await tx.reconciliationReview.findUnique({ where: { key } });
     if (current?.status !== previous?.status || current?.updatedAt.getTime() !== previous?.updatedAt.getTime()) return false;
     const data = {

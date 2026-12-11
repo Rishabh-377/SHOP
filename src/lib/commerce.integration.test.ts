@@ -11,6 +11,9 @@ import { afterAll, beforeAll, afterEach, expect, it, vi } from "vitest";
 import { approveRefund, claimRefundExecution, reconcileRefund, rejectRefund, requestRefund } from "./refunds";
 import { executeRefund, processRefundEvent } from "./stripe-refunds";
 
+// These cases exercise commerce invariants below the staff security boundary.
+const fixtureFreshVerification = async () => true;
+
 const fixture = vi.hoisted(() => ({
   client: null as unknown as PrismaClient,
   cleanup: vi.fn(),
@@ -99,9 +102,9 @@ it("serializes competing commitments and requires a second administrator", async
   const accepted = outcomes.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
   expect(accepted).toHaveLength(1);
   const refund = accepted[0];
-  expect(await approveRefund(refund.id, refund.requestedBy!)).toBeNull();
-  expect(await approveRefund(refund.id, customer)).toBeNull();
-  const approved = await approveRefund(refund.id, refund.requestedBy === admin ? reviewer : admin);
+  expect(await approveRefund(refund.id, refund.requestedBy!, fixtureFreshVerification)).toBeNull();
+  expect(await approveRefund(refund.id, customer, fixtureFreshVerification)).toBeNull();
+  const approved = await approveRefund(refund.id, refund.requestedBy === admin ? reviewer : admin, fixtureFreshVerification);
   expect(approved?.status).toBe("PENDING");
   const leases = await Promise.allSettled([claimRefundExecution(refund.id, new Date()), claimRefundExecution(refund.id, new Date())]);
   expect(leases.filter(entry => entry.status === "fulfilled" && entry.value)).toHaveLength(1);
@@ -110,7 +113,7 @@ it("serializes competing commitments and requires a second administrator", async
 it("reconciles full refunds once and keeps the original purchase and stock separate", async () => {
   const { order, intent } = await orderFixture();
   const refund = await requested(order.id, admin, order.totalAmount);
-  await approveRefund(refund!.id, reviewer);
+  await approveRefund(refund!.id, reviewer, fixtureFreshVerification);
   const settled = outcome(intent, { amount: order.totalAmount, metadata: { shopRefundId: refund!.id } });
   await reconcileRefund(settled, intent, "event-success");
   await reconcileRefund(settled, intent, "event-duplicate");
@@ -125,7 +128,7 @@ it("imports partial external refunds, releases failed commitments and records mi
   await reconcileRefund(outcome(intent), intent, "external");
   const refund = await requested(order.id, admin, 900);
   expect(refund).not.toBeNull();
-  await approveRefund(refund!.id, reviewer);
+  await approveRefund(refund!.id, reviewer, fixtureFreshVerification);
   await reconcileRefund(outcome(intent, { status: "failed", amount: 900, metadata: { shopRefundId: refund!.id } }), intent, "failed");
   expect(await requested(order.id, admin, 900)).not.toBeNull();
   const mismatch = outcome(intent, { currency: "eur" });
@@ -141,7 +144,7 @@ it("retries an uncertain provider response without issuing a second refund after
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture_only");
   const { order, intent } = await orderFixture();
   const refund = await requested(order.id, admin, 300);
-  await approveRefund(refund!.id, reviewer);
+  await approveRefund(refund!.id, reviewer, fixtureFreshVerification);
   const settled = outcome(intent, { metadata: { shopRefundId: refund!.id } });
   fixture.provider.paymentIntents.retrieve.mockResolvedValue(intent);
   fixture.provider.refunds.list.mockResolvedValueOnce({ has_more: false, data: [] })
@@ -265,7 +268,7 @@ it("acknowledges immutable evidence without marking funds corrected and requires
     attemptId: attempt.id, eventId: "evidence_fixture", reason: "AMOUNT_MISMATCH", currency: "usd", receivedAmount: 200 } });
   const decide = (decision: Parameters<typeof reviewReconciliation>[0]["decision"], actor = admin) => reviewReconciliation({
     actor, kind: "PAYMENT", evidenceId: intent.id, decision, note: "Synthetic provider review",
-  });
+  }, fixtureFreshVerification);
   expect(await decide("ACKNOWLEDGED", customer)).toBe(false);
   expect(await decide("RESOLVED")).toBe(false);
   expect(await decide("ACKNOWLEDGED")).toBe(true);
@@ -322,18 +325,18 @@ it("requires current owner credentials, provisions forced staff activation and p
   const email = `analyst-${randomUUID()}@example.test`;
   const initial = randomUUID();
   const input = { operation: "CREATE", email, role: "ANALYST", name: "Synthetic analyst", temporaryPassword: initial };
-  expect(await changeStaff(actor, "incorrect", input)).toBe(false);
-  expect(await changeStaff({ userId: customer, version: 0 }, secret, input)).toBe(false);
-  expect(await changeStaff(actor, secret, input)).toBe(true);
+  expect(await changeStaff(actor, "incorrect", input, fixtureFreshVerification)).toBe(false);
+  expect(await changeStaff({ userId: customer, version: 0 }, secret, input, fixtureFreshVerification)).toBe(false);
+  expect(await changeStaff(actor, secret, input, fixtureFreshVerification)).toBe(true);
   const staff = await independent.user.findUniqueOrThrow({ where: { email } });
   expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(false);
   const next = randomUUID();
-  expect(await changeOwnStaffPassword({ userId: staff.id, version: 0 }, initial, next)).toBe(true);
+  expect(await changeOwnStaffPassword({ userId: staff.id, version: 0 }, initial, next, fixtureFreshVerification)).toBe(true);
   expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(true);
   expect(await staffAllowed(independent, staff.id, "customers.read")).toBe(false);
-  expect(await changeStaff({ userId: staff.id, version: 1 }, next, { operation: "ROLE", id: staff.id, role: "OWNER" })).toBe(false);
-  expect(await changeStaff(actor, secret, { operation: "DISABLE", id: owner.id })).toBe(false);
-  expect(await changeStaff(actor, secret, { operation: "DISABLE", id: staff.id })).toBe(true);
+  expect(await changeStaff({ userId: staff.id, version: 1 }, next, { operation: "ROLE", id: staff.id, role: "OWNER" }, fixtureFreshVerification)).toBe(false);
+  expect(await changeStaff(actor, secret, { operation: "DISABLE", id: owner.id }, fixtureFreshVerification)).toBe(false);
+  expect(await changeStaff(actor, secret, { operation: "DISABLE", id: staff.id }, fixtureFreshVerification)).toBe(true);
   expect(await staffAllowed(independent, staff.id, "finance.read")).toBe(false);
   expect(await independent.user.findUnique({ where: { id: staff.id } })).toMatchObject({ staffVersion: 2 });
   expect(await independent.auditLog.count({ where: { targetId: staff.id, action: { startsWith: "STAFF_" } } })).toBe(3);
@@ -348,8 +351,8 @@ it("prevents concurrent mutual owner deactivation", async () => {
     email: `owner-race-${randomUUID()}@example.test`, role: "ADMIN", staffRole: "OWNER", passwordHash,
   } })));
   const outcomes = await Promise.allSettled([
-    changeStaff({ userId: left.id, version: 0 }, secret, { operation: "DISABLE", id: right.id }),
-    changeStaff({ userId: right.id, version: 0 }, secret, { operation: "DISABLE", id: left.id }),
+    changeStaff({ userId: left.id, version: 0 }, secret, { operation: "DISABLE", id: right.id }, fixtureFreshVerification),
+    changeStaff({ userId: right.id, version: 0 }, secret, { operation: "DISABLE", id: left.id }, fixtureFreshVerification),
   ]);
   expect(outcomes.filter(item => item.status === "fulfilled" && item.value)).toHaveLength(1);
   expect(await independent.user.count({ where: { id: { in: [left.id, right.id] }, staffDisabledAt: null } })).toBe(1);
@@ -365,8 +368,8 @@ it("keeps demo refund approval independent of the requester", async () => {
   vi.stubEnv("DATABASE_URL", "file:./commercial-demo.db");
   const draft = await requested(order.id, admin, 100);
   expect(draft?.source).toBe("DEMO");
-  expect(await approveRefund(draft!.id, admin)).toBeNull();
-  expect(await approveRefund(draft!.id, reviewer)).toMatchObject({ status: "SUCCEEDED", source: "DEMO" });
+  expect(await approveRefund(draft!.id, admin, fixtureFreshVerification)).toBeNull();
+  expect(await approveRefund(draft!.id, reviewer, fixtureFreshVerification)).toMatchObject({ status: "SUCCEEDED", source: "DEMO" });
 });
 
 it("separates captured sales and recorded refunds by period with accurate product and category totals", async () => {
@@ -472,10 +475,10 @@ it("validates store settings, applies reporting offsets and projects audit activ
   const settings = { name: "Verified Fixture", headline: "Synthetic accessories", supportEmail: "help@example.test",
     contact: "", businessAddress: "", announcement: "", returnPolicy: "Contact support.", shippingPolicy: "US only.",
     orderNotificationPreference: true, lowStockDefault: 7, reportingOffsetMinutes: 330 };
-  expect(await saveMerchantSettings(settings, customer)).toBe(false);
-  expect(await saveMerchantSettings({ ...settings, announcement: "<script>alert(1)</script>" }, admin)).toBe(false);
-  expect(await saveMerchantSettings({ ...settings, reportingOffsetMinutes: 13 }, admin)).toBe(false);
-  expect(await saveMerchantSettings(settings, admin)).toBe(true);
+  expect(await saveMerchantSettings(settings, customer, fixtureFreshVerification)).toBe(false);
+  expect(await saveMerchantSettings({ ...settings, announcement: "<script>alert(1)</script>" }, admin, fixtureFreshVerification)).toBe(false);
+  expect(await saveMerchantSettings({ ...settings, reportingOffsetMinutes: 13 }, admin, fixtureFreshVerification)).toBe(false);
+  expect(await saveMerchantSettings(settings, admin, fixtureFreshVerification)).toBe(true);
   expect(await getPublicStore()).toMatchObject({ name: settings.name, returnPolicy: settings.returnPolicy });
   expect(await getPublicStore()).not.toHaveProperty("orderNotificationPreference");
   await fixture.client.auditLog.create({ data: { userId: admin, action: "STOCK_ON_HAND_UPDATED",
@@ -564,3 +567,132 @@ if (process.env.SHOP_PHASE5C_POSTGRES_URL && process.env.SHOP_PHASE5C_POSTGRES_C
     } finally { await db.$disconnect(); }
   });
 }
+
+async function privilegedFixture(role = "OWNER") {
+  const crypto = await import("node:crypto");
+  const bcrypt = (await import("bcryptjs")).default;
+  const security = await import("./staff-security");
+  const cryptoMfa = await import("./staff-mfa-crypto");
+  const { Secret, TOTP } = await import("otpauth");
+  vi.stubEnv("SHOP_MFA_ACTIVE_KEY", "fixture");
+  vi.stubEnv("SHOP_MFA_KEYS", JSON.stringify({ fixture: crypto.randomBytes(32).toString("base64") }));
+  const password = randomUUID();
+  const user = await fixture.client.user.create({ data: { email: `mfa-${randomUUID()}@example.test`,
+    role: "ADMIN", staffRole: role, passwordHash: await bcrypt.hash(password, 4) } });
+  const actor = { userId: user.id, version: user.staffVersion };
+  const code = (seed: string, offset = 0) => new TOTP({ secret: Secret.fromBase32(seed) }).generate({
+    timestamp: Date.now() + offset * 30_000,
+  });
+  async function paired() {
+    const seed = cryptoMfa.newMfaSeed();
+    await fixture.client.staffAuthenticator.create({ data: { userId: user.id,
+      secret: cryptoMfa.sealSeed(seed, user.id, "authenticator"), lastStep: -1 } });
+    return seed;
+  }
+  async function challenge() {
+    const token = await security.startStaffChallenge(actor, false, "/admin/orders");
+    return { token: token!, row: (await security.getStaffChallenge(token!))! };
+  }
+  return { actor, challenge, code, paired, password, security, cryptoMfa };
+}
+
+it("binds enrollment to activation, expires the challenge and serializes concurrent confirmation", async () => {
+  const { actor, challenge, code, security, cryptoMfa } = await privilegedFixture();
+  const { token, row } = await challenge();
+  const activation = security.opaqueToken();
+  expect(await security.readStaffSession(token)).toBeNull();
+  expect(await security.beginEnrollment(row, activation, false)).toBeNull();
+  await fixture.client.$transaction(tx => security.issueActivation(tx, actor, activation));
+  const fresh = await challenge();
+  const enrollment = await security.beginEnrollment(fresh.row, activation, false);
+  expect(await security.beginEnrollment(fresh.row, activation, false)).toBeNull();
+  const pending = (await security.getStaffChallenge(enrollment!))!;
+  expect(await independent.staffAuthenticator.findUnique({ where: { userId: actor.userId } })).toBeNull();
+  const seed = cryptoMfa.openSeed(pending.pending!, actor.userId, "pending");
+  const results = await Promise.allSettled([security.confirmEnrollment(pending, code(seed)), security.confirmEnrollment(pending, code(seed))]);
+  const successes = results.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
+  expect(successes).toHaveLength(1);
+  expect(successes[0].codes).toHaveLength(10);
+  expect(await security.readStaffSession(successes[0].token)).toMatchObject({ userId: actor.userId, version: 1 });
+  expect(await security.getStaffChallenge(enrollment!)).toBeNull();
+  expect(await independent.staffRecoveryCode.count({ where: { userId: actor.userId } })).toBe(10);
+});
+
+it("rejects cross-account, expired and replayed challenges and enforces idle and absolute expiry", async () => {
+  const { actor, challenge, code, paired, security } = await privilegedFixture();
+  const seed = await paired();
+  const expired = await challenge();
+  await independent.staffChallenge.update({ where: { digest: expired.row.digest }, data: { expiresAt: new Date(0) } });
+  expect(await security.finishStaffLogin(expired.row, code(seed))).toBeNull();
+  const first = await challenge();
+  const second = await challenge();
+  expect(await security.finishStaffLogin({ ...first.row, userId: "foreign-actor" }, code(seed))).toBeNull();
+  const otp = code(seed);
+  const results = await Promise.allSettled([security.finishStaffLogin(first.row, otp), security.finishStaffLogin(second.row, otp)]);
+  const sessions = results.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
+  expect(sessions).toHaveLength(1);
+  const token = sessions[0];
+  const staff = (await security.readStaffSession(token))!;
+  expect(staff.userId).toBe(actor.userId);
+  await independent.staffSession.update({ where: { id: staff.sessionId }, data: { seenAt: new Date(Date.now() - 31 * 60_000) } });
+  expect(await security.readStaffSession(token)).toBeNull();
+  await independent.staffSession.update({ where: { id: staff.sessionId }, data: { expiresAt: new Date(0), seenAt: new Date() } });
+  expect(await security.readStaffSession(token)).toBeNull();
+});
+
+it("consumes fresh authentication once at the operation boundary and rejects revoked sessions", async () => {
+  const { challenge, code, paired, password, security } = await privilegedFixture();
+  const seed = await paired();
+  const login = await challenge();
+  const token = (await security.finishStaffLogin(login.row, code(seed, -1)))!;
+  const staff = (await security.readStaffSession(token))!;
+  const otp = code(seed);
+  const guard = security.freshStaffGuard(staff, "settings.write", "FIXTURE_CHANGE", "store", password, otp);
+  const wrongSession = security.freshStaffGuard({ ...staff, sessionId: randomUUID() }, "settings.write", "FIXTURE_CHANGE", "store", password, otp);
+  expect(await fixture.client.$transaction(wrongSession)).toBe(false);
+  const verified = await Promise.allSettled([fixture.client.$transaction(guard), fixture.client.$transaction(guard)]);
+  expect(verified.filter(result => result.status === "fulfilled" && result.value)).toHaveLength(1);
+  expect(await independent.auditLog.count({ where: { userId: staff.userId, action: "STAFF_FRESH_AUTH_CONSUMED", targetId: "store" } })).toBe(1);
+  await security.revokeStaffSessions(staff, staff.sessionId);
+  expect(await security.readStaffSession(token)).toBeNull();
+  expect(await fixture.client.$transaction(guard)).toBe(false);
+});
+
+it("consumes a recovery verifier once, revokes prior sessions and requires a replacement authenticator", async () => {
+  const { actor, challenge, code, paired, security, cryptoMfa } = await privilegedFixture("FINANCE");
+  const seed = await paired();
+  const codeRaw = randomUUID().replaceAll("-", "");
+  await fixture.client.staffRecoveryCode.createMany({ data: [
+    { userId: actor.userId, digest: security.verifier("recovery", codeRaw), expiresAt: new Date(Date.now() + 60_000) },
+    { userId: actor.userId, digest: security.verifier("recovery", "f".repeat(32)), expiresAt: new Date(0) },
+  ] });
+  const session = (await security.finishStaffLogin((await challenge()).row, code(seed)))!;
+  const first = await challenge();
+  const second = await challenge();
+  expect(await security.beginEnrollment(first.row, "f".repeat(32), true)).toBeNull();
+  const attempts = await Promise.allSettled([security.beginEnrollment(first.row, codeRaw, true), security.beginEnrollment(second.row, codeRaw, true)]);
+  const successful = attempts.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
+  expect(successful).toHaveLength(1);
+  const pending = (await security.getStaffChallenge(successful[0]))!;
+  expect(await security.readStaffSession(successful[0], "refunds.approve")).toBeNull();
+  expect(await security.readStaffSession(session)).toBeNull();
+  expect(await independent.staffRecoveryCode.count({ where: { userId: actor.userId } })).toBe(0);
+  const replacement = cryptoMfa.openSeed(pending.pending!, actor.userId, "pending");
+  expect(replacement).not.toBe(seed);
+  const activated = (await security.confirmEnrollment(pending, code(replacement)))!;
+  expect(await security.readStaffSession(activated.token, "refunds.approve")).toMatchObject({ staffRole: "FINANCE" });
+});
+
+it.each(["OWNER", "MANAGER", "CATALOG", "FULFILLMENT", "SUPPORT", "FINANCE", "ANALYST"])(
+  "%s requires an authenticator and keeps the existing role permission boundary", async role => {
+    const { actor, challenge, paired, code, security } = await privilegedFixture(role);
+    const { staffPermissions } = await import("./staff-permissions");
+    const seed = await paired();
+    const login = await challenge();
+    expect(await security.readStaffSession(login.token)).toBeNull();
+    const token = (await security.finishStaffLogin(login.row, code(seed)))!;
+    expect(await security.readStaffSession(token)).toMatchObject({ staffRole: role, permissions: staffPermissions(role) });
+    await independent.user.update({ where: { id: actor.userId }, data: { staffVersion: { increment: 1 } } });
+    expect(await security.readStaffSession(token)).toBeNull();
+  },
+);

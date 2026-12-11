@@ -1,10 +1,12 @@
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import { SignJWT } from "jose/jwt/sign";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loginAdmin, logoutAdmin, toggleProductActive, updateOrderFulfillmentStatus } from "@/app/admin/actions";
-import { ADMIN_COOKIE_NAME, LEGACY_ADMIN_COOKIE_NAME, signAdminToken } from "./admin-session";
+import { ADMIN_COOKIE_NAME, LEGACY_ADMIN_COOKIE_NAME } from "./admin-session";
 import { getCurrentAdmin, requireAdminPage, signUserToken } from "./auth";
 import { getLoginRedirect } from "./login-redirect";
+import { CHALLENGE_COOKIE, STAFF_COOKIE, verifier } from "./staff-security";
 import { sessionSecret } from "./session-secret";
 
 const mocks = vi.hoisted(() => {
@@ -12,6 +14,8 @@ const mocks = vi.hoisted(() => {
   return {
     cookies,
     findUser: vi.fn(),
+    createChallenge: vi.fn(),
+    findSession: vi.fn(),
     findProduct: vi.fn(),
     updateProduct: vi.fn(),
     findOrder: vi.fn(),
@@ -38,13 +42,18 @@ vi.mock("./prisma", () => ({
   prisma: {
     $transaction: (fn: (tx: unknown) => unknown) => fn({
       $executeRaw: async () => 1, $queryRaw: async () => [],
-      user: { findFirst: mocks.findUser }, order: { findUniqueOrThrow: mocks.findOrder, update: mocks.updateOrder },
+      user: { findFirst: mocks.findUser, updateMany: async () => ({ count: 1 }) },
+      staffAuthenticator: { findUnique: async () => ({ userId: "admin-test" }) },
+      staffChallenge: { deleteMany: async () => ({ count: 0 }), create: mocks.createChallenge },
+      staffSession: { updateMany: async () => ({ count: 1 }), findFirst: async () => ({ id: "session-fixture" }) },
+      order: { findUniqueOrThrow: mocks.findOrder, update: mocks.updateOrder },
       refund: { aggregate: async () => ({ _sum: { amount: null } }), findFirst: async () => null },
       checkoutAttempt: { findUnique: mocks.findAttempt }, paymentReconciliation: { findUnique: async () => null },
       fulfillmentEvent: { create: vi.fn() }, auditLog: { create: vi.fn() },
     }),
     merchantSettings: { findUnique: async () => null },
     user: { findUnique: mocks.findUser },
+    staffSession: { findFirst: mocks.findSession },
     product: { findUnique: mocks.findProduct, update: mocks.updateProduct },
     order: { findUnique: mocks.findOrder, updateMany: mocks.updateOrder },
   },
@@ -69,6 +78,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
   mocks.cookies.clear();
+  vi.stubEnv("SHOP_MFA_ACTIVE_KEY", "fixture");
+  vi.stubEnv("SHOP_MFA_KEYS", JSON.stringify({ fixture: randomBytes(32).toString("base64") }));
+  mocks.findSession.mockResolvedValue(null);
   mocks.findUser.mockImplementation(async ({ where }) => {
     if (where.email === admin.email || where.id === admin.id) return { ...admin, passwordHash: adminHash };
     if (where.email === customer.email || where.id === customer.id) {
@@ -89,17 +101,27 @@ function credentials(email?: string, password?: string, from?: string) {
 }
 
 async function activateAdminSession() {
-  const token = await signAdminToken({ userId: admin.id, email: admin.email, role: admin.role, version: 0 });
-  mocks.cookies.set(ADMIN_COOKIE_NAME, token);
+  const token = randomBytes(32).toString("base64url");
+  mocks.cookies.set(STAFF_COOKIE, token);
+  mocks.findSession.mockImplementation(async ({ where }) => {
+    if (where.digest !== verifier("session", token)) return null;
+    const user = await mocks.findUser({ where: { id: admin.id } });
+    return user ? { id: "session-fixture", version: 0, seenAt: new Date(),
+      user: { ...user, staffAuthenticator: { secret: "v1.fixture" } } } : null;
+  });
   return token;
 }
 
 describe("admin server action authentication", () => {
   it("normalizes the email and signs in the exact administrator", async () => {
     await expect(loginAdmin(null, credentials(" ADMIN@EXAMPLE.TEST ", adminPassword, "/admin/orders")))
-      .rejects.toThrow("redirect:/admin/orders");
+      .rejects.toThrow("redirect:/admin/login/verify");
     expect(mocks.findUser).toHaveBeenCalledWith(expect.objectContaining({ where: { email: admin.email } }));
-    expect(await getCurrentAdmin()).toMatchObject({ userId: admin.id, role: "ADMIN" });
+    expect(mocks.createChallenge).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      userId: admin.id, returnTo: "/admin/orders", purpose: "LOGIN",
+    }) }));
+    expect(mocks.cookies.has(CHALLENGE_COOKIE)).toBe(true);
+    expect(await getCurrentAdmin()).toBeNull();
   });
 
   it.each([
@@ -113,7 +135,7 @@ describe("admin server action authentication", () => {
     [admin.email, "🙂".repeat(19)],
   ])("rejects invalid or unauthorized credentials (%s)", async (email, password) => {
     await expect(loginAdmin(null, credentials(email, password))).resolves.toEqual(invalid);
-    expect(mocks.cookies.has(ADMIN_COOKIE_NAME)).toBe(false);
+    expect(mocks.cookies.has(STAFF_COOKIE)).toBe(false);
   });
 
   it("disregards the former shared passphrase", async () => {
@@ -123,7 +145,8 @@ describe("admin server action authentication", () => {
 
   it("redirects a successful sign-in to the dashboard when the return URL is unsafe", async () => {
     await expect(loginAdmin(null, credentials(admin.email, adminPassword, "https://outside.example")))
-      .rejects.toThrow("redirect:/admin");
+      .rejects.toThrow("redirect:/admin/login/verify");
+    expect(mocks.createChallenge).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ returnTo: "/admin" }) }));
   });
 });
 
@@ -158,6 +181,7 @@ describe("admin authorization", () => {
     }
     mocks.cookies.set(LEGACY_ADMIN_COOKIE_NAME, token);
     mocks.cookies.set(ADMIN_COOKIE_NAME, token);
+    mocks.cookies.set(STAFF_COOKIE, token);
     await expect(toggleProductActive("test-product")).resolves.toHaveProperty("error");
     expect(mocks.updateProduct).not.toHaveBeenCalled();
   });
@@ -171,7 +195,7 @@ describe("admin authorization", () => {
     await expect(toggleProductActive("test-product")).resolves.toHaveProperty("success", true);
     expect(mocks.updateProduct).toHaveBeenCalledTimes(1);
     await expect(logoutAdmin()).rejects.toThrow("redirect:/admin/login");
-    expect(mocks.cookies.has(ADMIN_COOKIE_NAME)).toBe(false);
+    expect(mocks.cookies.has(STAFF_COOKIE)).toBe(false);
     expect(mocks.cookies.has("shop_customer_jwt")).toBe(true);
     await expect(toggleProductActive("test-product")).resolves.toHaveProperty("error");
   });
@@ -245,8 +269,7 @@ it("limits first-login staff to credential activation", async () => {
   await activateAdminSession();
   mocks.findUser.mockResolvedValue({ ...admin, staffMustChangePassword: true });
   expect(await getCurrentAdmin()).toBeNull();
-  expect(await getCurrentAdmin(undefined, true)).toHaveProperty("mustChangePassword", true);
-  await expect(requireAdminPage("/admin/orders", "orders.read")).rejects.toThrow("redirect:/admin/staff/security");
+  await expect(requireAdminPage("/admin/orders", "orders.read")).rejects.toThrow("redirect:/admin/login?");
 });
 
 it("denies restricted or customer CSV requests at the route entry point", async () => {

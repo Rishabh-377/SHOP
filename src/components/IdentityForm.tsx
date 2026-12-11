@@ -3,11 +3,12 @@
 import { useActionState, useEffect, useState } from "react";
 import type { IdentityResult } from "@/app/actions/identity";
 
-export function IdentityForm({ action, submit, children, receiveToken = false }: {
+export function IdentityForm({ action, submit, children, receiveToken = false, hideSubmit = false }: {
   action: (state: IdentityResult, data: FormData) => Promise<IdentityResult>;
   submit: string;
   children?: React.ReactNode;
   receiveToken?: boolean;
+  hideSubmit?: boolean;
 }) {
   const [state, submitAction, pending] = useActionState(action, null);
   const [token, setToken] = useState("");
@@ -23,8 +24,8 @@ export function IdentityForm({ action, submit, children, receiveToken = false }:
         required maxLength={43} value={token} onChange={(event) => setToken(event.target.value)} />
     </label>}
     {children}
-    <button disabled={pending} className="rounded-lg bg-slate-900 px-4 py-2 text-white">{submit}</button>
-    {state?.message && <p role="status">{state.message}</p>}
+    {!hideSubmit && <button disabled={pending} className="rounded-lg bg-slate-900 px-4 py-2 text-white">{submit}</button>}
+    {state?.message && <p role="status" className="whitespace-pre-line break-all">{state.message}</p>}
     {state?.error && <p role="alert">{state.error}</p>}
   </form>;
 }

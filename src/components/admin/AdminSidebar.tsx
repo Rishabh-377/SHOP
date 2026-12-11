@@ -58,6 +58,7 @@ export function AdminSidebar({ permissions, storeName }: { permissions: readonly
       current: pathname.startsWith("/admin/coupons"),
     },
     { name: "Activity", href: "/admin/activity", permission: "audit.read", icon: ShieldCheck, current: pathname === "/admin/activity" },
+    { name: "Security", permission: "overview", href: "/admin/staff/security", icon: Tag, current: pathname === "/admin/staff/security" },
     { name: "Settings", href: "/admin/settings", permission: "settings.write", icon: Tag, current: pathname === "/admin/settings" },
   ];
 

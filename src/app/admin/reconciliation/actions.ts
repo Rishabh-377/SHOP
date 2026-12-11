@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { prepareFreshGuard } from "@/lib/staff-security";
 import { getCurrentAdmin } from "@/lib/auth";
 import { reviewDecisions, reviewReconciliation } from "@/lib/reconciliation-review";
 
@@ -12,7 +13,9 @@ export async function manageReconciliation(_state: { message?: string; error?: s
   const refused = { error: "Unable to record the review. The state, independent approval or provider evidence may be missing." };
   if (!admin || !input.success) return refused;
   try {
-    if (!await reviewReconciliation({ ...input.data, actor: admin.userId })) return refused;
+    const guard = await prepareFreshGuard(admin, "reconciliation.write", `RECONCILIATION_${input.data.decision}`,
+      `${input.data.kind}:${input.data.evidenceId}`, form);
+    if (!await reviewReconciliation({ ...input.data, actor: admin.userId }, guard)) return refused;
     revalidatePath("/admin/reconciliation");
     return { message: "Case review recorded." };
   } catch {

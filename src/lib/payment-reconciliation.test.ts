@@ -521,12 +521,12 @@ it("attaches an expired unlinked attempt only after the provider confirms its id
     .mockResolvedValueOnce({ ...verified, amount: 1 } as never)
     .mockResolvedValue(verified as never);
   try {
-    await expect(attachExpiredCheckoutIntent(name, verified.id)).rejects.toThrow("association");
-    await expect(attachExpiredCheckoutIntent(name, verified.id)).rejects.toThrow("payment details");
+    await expect(attachExpiredCheckoutIntent(name, verified.id, async () => true)).rejects.toThrow("association");
+    await expect(attachExpiredCheckoutIntent(name, verified.id, async () => true)).rejects.toThrow("payment details");
     expect(await fixture.db.checkoutAttempt.findUniqueOrThrow({ where: { id: name } }))
       .toMatchObject({ paymentIntentId: null, status: "OPEN" });
     await stock(name, 2, 1);
-    await attachExpiredCheckoutIntent(name, verified.id);
+    await attachExpiredCheckoutIntent(name, verified.id, async () => true);
     expect(await fixture.db.checkoutAttempt.findUniqueOrThrow({ where: { id: name } }))
       .toMatchObject({ paymentIntentId: verified.id, status: "CANCELLED" });
     await stock(name, 3, 0);

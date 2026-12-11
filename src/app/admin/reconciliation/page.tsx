@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FreshCredentials } from "@/components/admin/FreshCredentials";
 import { IdentityForm } from "@/components/IdentityForm";
 import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -39,6 +40,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
             <input type="hidden" name="kind" value={kind} /><input type="hidden" name="evidenceId" value={item.id} />
             <label>Decision <select name="decision" className="rounded border p-2">{actions.map(action => <option key={action}>{action}</option>)}</select></label>
             <label className="grid">Private review note <textarea name="note" className="rounded border p-2" maxLength={300} required /></label>
+      <FreshCredentials />
           </IdentityForm>
         </details>}
         {staff.permissions.includes("reconciliation.write") && !!review?.events.length && <details><summary>Case history</summary><ul>{review.events.map(event => <li key={event.id}>

@@ -1,3 +1,4 @@
+import type { FreshGuard } from "./staff-security";
 import type { CheckoutAttempt } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { resolveCheckoutIntent } from "./checkout-intent";
@@ -17,19 +18,22 @@ function eligible(now: Date) {
   };
 }
 
-async function linkVerifiedIntent(attempt: CheckoutAttempt, intent: Stripe.PaymentIntent) {
+async function linkVerifiedIntent(attempt: CheckoutAttempt, intent: Stripe.PaymentIntent, guard?: FreshGuard) {
   if (intent.metadata.checkoutAttemptId !== attempt.id ||
       (attempt.paymentIntentId && attempt.paymentIntentId !== intent.id)) {
     throw new Error("PaymentIntent association does not match");
   }
-  const linked = await prisma.checkoutAttempt.updateMany({
-    where: { id: attempt.id, status: "OPEN", OR: [{ paymentIntentId: null }, { paymentIntentId: intent.id }] },
-    data: { paymentIntentId: intent.id },
+  await stockTransaction(async tx => {
+    if (guard && !await guard(tx)) throw new Error("Fresh authentication required");
+    const linked = await tx.checkoutAttempt.updateMany({
+      where: { id: attempt.id, status: "OPEN", OR: [{ paymentIntentId: null }, { paymentIntentId: intent.id }] },
+      data: { paymentIntentId: intent.id },
+    });
+    if (!linked.count) {
+      const current = await tx.checkoutAttempt.findUnique({ where: { id: attempt.id } });
+      if (current?.paymentIntentId !== intent.id) throw new Error("PaymentIntent association changed");
+    }
   });
-  if (!linked.count) {
-    const current = await prisma.checkoutAttempt.findUnique({ where: { id: attempt.id } });
-    if (current?.paymentIntentId !== intent.id) throw new Error("PaymentIntent association changed");
-  }
 }
 
 async function reconcileTerminal(intent: Stripe.PaymentIntent) {
@@ -104,7 +108,7 @@ export async function cleanExpiredReservations() {
   return results;
 }
 
-export async function attachExpiredCheckoutIntent(attemptId: string, paymentIntentId: string) {
+export async function attachExpiredCheckoutIntent(attemptId: string, paymentIntentId: string, guard: FreshGuard) {
   const attempt = await prisma.checkoutAttempt.findFirst({
     where: { id: attemptId, status: "OPEN", reservationExpiresAt: { lte: new Date() } },
   });
@@ -113,7 +117,7 @@ export async function attachExpiredCheckoutIntent(attemptId: string, paymentInte
   if (intent.id !== paymentIntentId || intent.amount !== attempt.totalAmount || intent.currency !== attempt.currency) {
     throw new Error("Stripe payment details do not match checkout");
   }
-  await linkVerifiedIntent(attempt, intent);
+  await linkVerifiedIntent(attempt, intent, guard);
   await reconcileTerminal(intent);
   await prisma.checkoutAttempt.updateMany({
     where: { id: attempt.id, status: "OPEN", paymentIntentId },

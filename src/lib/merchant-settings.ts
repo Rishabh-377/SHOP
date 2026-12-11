@@ -1,3 +1,4 @@
+import type { FreshGuard } from "./staff-security";
 import { cache } from "react";
 import { z } from "zod";
 import { prisma } from "./prisma";
@@ -35,11 +36,11 @@ export async function getPublicStore() {
   return { ...storeBrand, name, headline, supportEmail, contact, businessAddress, announcement, returnPolicy, shippingPolicy };
 }
 
-export async function saveMerchantSettings(input: unknown, actor: string) {
+export async function saveMerchantSettings(input: unknown, actor: string, guard: FreshGuard) {
   const validated = merchantSettingsSchema.safeParse(input);
   if (!validated.success) return false;
   return stockTransaction(async tx => {
-    if (!await staffAllowed(tx, actor, "settings.write")) return false;
+    if (!await guard(tx) || !await staffAllowed(tx, actor, "settings.write")) return false;
     await tx.merchantSettings.upsert({ where: { id: "store" }, update: validated.data,
       create: { id: "store", ...validated.data } });
     await tx.auditLog.create({ data: { userId: actor, action: "STORE_SETTINGS_UPDATED", targetId: "store" } });

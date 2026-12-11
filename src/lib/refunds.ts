@@ -1,3 +1,4 @@
+import type { FreshGuard } from "./staff-security";
 import { staffAllowed } from "./staff-permissions";
 import type { Prisma, Refund } from "@/generated/prisma/client";
 import type Stripe from "stripe";
@@ -69,9 +70,9 @@ export async function requestRefund(input: { orderId: string; actor: string; amo
   }, true);
 }
 
-export async function approveRefund(id: string, actor: string) {
+export async function approveRefund(id: string, actor: string, guard: FreshGuard) {
   return stockTransaction(async (tx) => {
-    if (!await staffAllowed(tx, actor, "refunds.approve")) return null;
+    if (!await guard(tx) || !await staffAllowed(tx, actor, "refunds.approve")) return null;
     const refund = await tx.refund.findUnique({ where: { id }, include: { order: true } });
     if (!refund || refund.status !== "REQUESTED" || refund.requestedBy === actor || !await lockOrder(tx, refund.orderId)) return null;
     const demo = refund.source === "DEMO" && syntheticCommerce();
