@@ -160,3 +160,7 @@ The verified pre-framework baseline is `b1b50a330ae270de0079f4e6d7186dc3f52a6ebf
 ## Staff MFA cutover
 
 Apply the additive MFA migration and configure a separate MFA encryption key ring. Verify that a legitimate owner has activated and enrolled through trusted operator delivery before allowing merchant traffic. A rollback must preserve the MFA boundary or keep merchant access offline. [Rollout and recovery procedure](../engineering/PRIVILEGED_AUTHENTICATION.md#rollout-and-recovery)
+
+### Phase 8A replacement-session correction
+
+Apply the additive replacement-session migration before enabling the corrected build. It invalidates the earlier temporary enrollment challenges because their originating flows cannot be verified. Ask affected staff to restart activation, recovery enrollment or replacement as appropriate. Active authenticators, recovery codes and sessions remain available. [Staff authentication lifecycle](../engineering/PRIVILEGED_AUTHENTICATION.md#authentication-and-persistence)

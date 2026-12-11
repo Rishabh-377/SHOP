@@ -1,5 +1,7 @@
 import { getMerchantSettings } from "@/lib/merchant-settings";
 import type { Prisma } from "@/generated/prisma/client";
+import { authorizeStaffMutation } from "@/lib/staff-security";
+import { stockTransaction } from "@/lib/stock-transaction";
 import { getCurrentAdmin } from "@/lib/auth";
 import { encodeCsv } from "@/lib/csv";
 import { merchantAnalytics, reportOrderScope } from "@/lib/merchant-analytics";
@@ -61,9 +63,15 @@ export async function GET(request: Request) {
           ...list.map(row => [row.sku, row.slug, row.title, row.description, row.priceInCents, row.inventoryCount,
             row.category?.slug, row.imageUrl.startsWith("/") && !row.imageUrl.startsWith("//") ? row.imageUrl : "", row.isActive])];
     }
-    if (report.length > maxRows + 1) return new Response("Refine the date range to at most 1,000 records.", { status: 422, headers: privateHeaders });
-    await prisma.auditLog.create({ data: { userId: staff.userId, action: "BUSINESS_DATA_EXPORTED",
-      details: JSON.stringify({ type, start: window.start, end: window.end, rows: report.length - 1 }) } });
+    const rows = report.length - 1;
+    const authorized = await stockTransaction(async tx => {
+      if (!await authorizeStaffMutation(tx, staff, "exports.read", allowed[type])) return false;
+      if (rows <= maxRows) await tx.auditLog.create({ data: { userId: staff.userId, action: "BUSINESS_DATA_EXPORTED",
+        details: JSON.stringify({ type, start: window.start, end: window.end, rows }) } });
+      return true;
+    });
+    if (!authorized) return new Response(null, { status: 404, headers: privateHeaders });
+    if (rows > maxRows) return new Response("Refine the date range to at most 1,000 records.", { status: 422, headers: privateHeaders });
     return new Response(encodeCsv(report), { headers: { ...privateHeaders, "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="shop-${type}.csv"` } });
   } catch {

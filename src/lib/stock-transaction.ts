@@ -8,7 +8,11 @@ function canRetry(error: unknown, retryDuplicateAttempt: boolean) {
   if ("code" in error && (error.code === "P2034" || (retryDuplicateAttempt && error.code === "P2002"))) {
     return true;
   }
-  // Prisma's PostgreSQL connector can wrap a deadlock or serialization SQLSTATE as an unknown request error.
+  // Prisma 7 can surface a confirmed PostgreSQL abort directly from COMMIT.
+  if (error instanceof Error && error.name === "DriverAdapterError" && error.cause &&
+      typeof error.cause === "object" && "kind" in error.cause && error.cause.kind === "TransactionWriteConflict" &&
+      "originalCode" in error.cause && ["40001", "40P01"].includes(String(error.cause.originalCode))) return true;
+  // The connector can also wrap these SQLSTATEs as an unknown request error.
   return error instanceof Error && error.name === "PrismaClientUnknownRequestError" &&
     /PostgresError \{ code: "(?:40P01|40001)"/.test(error.message);
 }

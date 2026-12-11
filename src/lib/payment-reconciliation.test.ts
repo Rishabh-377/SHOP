@@ -436,9 +436,9 @@ it("preserves active holds when staff edit the on-hand quantity", async () => {
     const { updateOnHandStock } = await import("./admin-stock");
     const inventoryStaff = await fixture.db.user.create({ data: { email: "inventory-fixture@example.test", role: "ADMIN",
       staffRole: "CATALOG", passwordHash: "unusable-inventory-fixture" } });
-    expect(await updateOnHandStock("staff_hold", 0, inventoryStaff.id, "Fixture count")).toBe(false);
+    expect(await updateOnHandStock("staff_hold", 0, inventoryStaff.id, "Fixture count", async () => true)).toBe(false);
     await stock("staff_hold", 2, 1);
-    expect(await updateOnHandStock("staff_hold", 5, inventoryStaff.id, "Fixture count")).toBe(true);
+    expect(await updateOnHandStock("staff_hold", 5, inventoryStaff.id, "Fixture count", async () => true)).toBe(true);
     await stock("staff_hold", 4, 1);
   }, "staff_hold");
 });

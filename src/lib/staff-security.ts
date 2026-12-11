@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
-import { staffPermissions, type Permission } from "./staff-permissions";
+import { staffPermissions, staffRoles, type Permission } from "./staff-permissions";
 import { takeLimit } from "./shared-rate-limit";
 import { stockTransaction } from "./stock-transaction";
 import { mfaKeys, newMfaSeed, openSeed, sealSeed, totpStep } from "./staff-mfa-crypto";
@@ -17,7 +17,13 @@ const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 type Tx = Prisma.TransactionClient;
 type Account = { userId: string; version: number };
 export type StaffActor = Account & { sessionId: string };
-type Stage = "TEMP" | "ACTIVATION" | "LOGIN" | "ENROLL";
+type EnrollmentStage = "ENROLL" | "RECOVERY_ENROLL" | "REPLACE";
+type Stage = "TEMP" | "ACTIVATION" | "LOGIN" | EnrollmentStage;
+const enrollmentStages = ["ENROLL", "RECOVERY_ENROLL", "REPLACE"] as const;
+
+export function isEnrollmentStage(stage: string): stage is EnrollmentStage {
+  return enrollmentStages.some(value => value === stage);
+}
 type Challenge = Account & { digest: string; returnTo: string };
 
 export const opaqueToken = () => randomBytes(32).toString("base64url");
@@ -25,7 +31,8 @@ export const verifier = (purpose: string, token: string) =>
   createHash("sha256").update(JSON.stringify(["shop", purpose, token])).digest("hex");
 
 function accountFilter(actor: Account) {
-  return { id: actor.userId, role: "ADMIN", staffVersion: actor.version, staffDisabledAt: null };
+  return { id: actor.userId, role: "ADMIN", staffRole: { in: [...staffRoles] },
+    staffVersion: actor.version, staffDisabledAt: null };
 }
 
 async function lockAccount(tx: Tx, actor: Account, mustChange = false) {
@@ -43,22 +50,25 @@ function challengeFilter(token: string) {
   return { digest: verifier("challenge", token), expiresAt: { gt: new Date() } };
 }
 
-export async function getStaffChallenge(token: string | undefined) {
+export async function getStaffChallenge(token: string | undefined, sessionToken?: string) {
   if (!token || !tokenPattern.test(token)) return null;
   mfaKeys();
   const record = await prisma.staffChallenge.findFirst({ where: challengeFilter(token),
     include: { user: { select: { id: true, email: true, staffVersion: true, role: true, staffRole: true, staffDisabledAt: true } } } });
   if (!record || record.user.staffVersion !== record.version || record.user.role !== "ADMIN" ||
       record.user.staffDisabledAt || !staffPermissions(record.user.staffRole).length) return null;
+  if (record.purpose === "REPLACE" &&
+      !await replacementOriginIsLive(prisma, record, sessionToken)) return null;
   return record;
 }
 
-async function createChallenge(tx: Tx, actor: Account, stage: Stage, returnTo: string) {
+async function createChallenge(tx: Tx, actor: Account, stage: Stage, returnTo: string, originSessionId?: string) {
   const token = opaqueToken();
   await tx.staffChallenge.create({ data: {
     digest: verifier("challenge", token), ...actor, purpose: stage, returnTo,
     expiresAt: new Date(Date.now() + CHALLENGE_SECONDS * 1000),
-    ...(stage === "ENROLL" ? { pending: sealSeed(newMfaSeed(), actor.userId, "pending") } : {}),
+    originSessionId,
+    ...(isEnrollmentStage(stage) ? { pending: sealSeed(newMfaSeed(), actor.userId, "pending") } : {}),
   } });
   return token;
 }
@@ -116,7 +126,7 @@ export async function beginEnrollment(challenge: Challenge, proof: string, recov
       purpose: "ISSUED", expiresAt: { gt: new Date() },
     } });
     if (consumed.count !== 1) return null;
-    await tx.staffChallenge.deleteMany({ where: { userId: challenge.userId, purpose: { in: ["ACTIVATION", "LOGIN", "ENROLL", "ISSUED"] } } });
+    await tx.staffChallenge.deleteMany({ where: { userId: challenge.userId, purpose: { in: ["ACTIVATION", "LOGIN", ...enrollmentStages, "ISSUED"] } } });
     let version = challenge.version;
     if (recovery) {
       await tx.staffSession.deleteMany({ where: { userId: challenge.userId } });
@@ -125,7 +135,7 @@ export async function beginEnrollment(challenge: Challenge, proof: string, recov
       version = (await tx.user.update({ where: { id: challenge.userId }, data: { staffVersion: { increment: 1 } } })).staffVersion;
       await event(tx, "STAFF_RECOVERY_CODE_CONSUMED", challenge.userId);
     }
-    const token = await createChallenge(tx, { userId: challenge.userId, version }, "ENROLL", challenge.returnTo);
+    const token = await createChallenge(tx, { userId: challenge.userId, version }, recovery ? "RECOVERY_ENROLL" : "ENROLL", challenge.returnTo);
     await event(tx, "STAFF_ENROLLMENT_STARTED", challenge.userId);
     return token;
   });
@@ -148,15 +158,32 @@ async function generateRecoveryCodes(tx: Tx, userId: string) {
   return codes.map(code => code.match(/.{4}/g)!.join("-"));
 }
 
-export async function confirmEnrollment(challenge: Challenge, code: unknown) {
+async function replacementOriginIsLive(db: Pick<Tx, "staffSession">,
+  challenge: { userId: string; version: number; originSessionId: string | null }, token?: string) {
+  if (!challenge.originSessionId || !token || !tokenPattern.test(token)) return false;
+  const origin = await db.staffSession.findFirst({ where: {
+    id: challenge.originSessionId, userId: challenge.userId, version: challenge.version,
+    digest: verifier("session", token), ...liveSession(new Date()),
+  }, select: { user: { select: { staffAuthenticator: { select: { secret: true } } } } } });
+  if (!origin?.user.staffAuthenticator) return false;
+  try {
+    openSeed(origin.user.staffAuthenticator.secret, challenge.userId, "authenticator");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function confirmEnrollment(challenge: Challenge, code: unknown, sessionToken?: string) {
   return stockTransaction(async tx => {
     if (!await lockAccount(tx, challenge)) return null;
     const current = await tx.staffChallenge.findUnique({ where: { digest: challenge.digest } });
     if (!current?.pending || current.userId !== challenge.userId || current.version !== challenge.version ||
-        current.purpose !== "ENROLL" || current.expiresAt <= new Date()) return null;
+        !isEnrollmentStage(current.purpose) || current.expiresAt <= new Date()) return null;
+    if (current.purpose === "REPLACE" && !await replacementOriginIsLive(tx, current, sessionToken)) return null;
     const seed = openSeed(current.pending, challenge.userId, "pending");
     const step = totpStep(seed, code);
-    if (step === null || !await consumeChallenge(tx, challenge, "ENROLL")) return null;
+    if (step === null || !await consumeChallenge(tx, challenge, current.purpose)) return null;
     const factor = { secret: sealSeed(seed, challenge.userId, "authenticator"), lastStep: step };
     await tx.staffAuthenticator.upsert({ where: { userId: challenge.userId }, update: factor,
       create: { userId: challenge.userId, ...factor } });
@@ -225,7 +252,34 @@ export async function readStaffSession(token: string | undefined, permission?: P
     role: user.role, staffRole: user.staffRole, permissions };
 }
 
-export type FreshGuard = (tx: Tx) => Promise<boolean>;
+export type StaffGuard = (tx: Tx) => Promise<boolean>;
+export type FreshGuard = StaffGuard;
+
+async function lockedStaffSession(tx: Tx, actor: StaffActor, permissions: readonly Permission[]) {
+  // The account row serializes authorization with revocation and staff identity changes.
+  if (!await lockAccount(tx, actor)) return null;
+  const session = await tx.staffSession.findFirst({ where: {
+    id: actor.sessionId, userId: actor.userId, version: actor.version, ...liveSession(new Date()),
+  }, select: { user: { select: { passwordHash: true, staffRole: true, staffAuthenticator: { select: { secret: true } } } } } });
+  const user = session?.user;
+  if (!user?.staffAuthenticator) return null;
+  const allowed = staffPermissions(user.staffRole);
+  if (!allowed.length || !permissions.every(permission => allowed.includes(permission))) return null;
+  try {
+    openSeed(user.staffAuthenticator.secret, actor.userId, "authenticator");
+  } catch {
+    return null;
+  }
+  return user;
+}
+
+export async function authorizeStaffMutation(tx: Tx, actor: StaffActor, ...permissions: Permission[]) {
+  return !!await lockedStaffSession(tx, actor, permissions);
+}
+
+export function staffMutationGuard(actor: StaffActor, ...permissions: Permission[]): StaffGuard {
+  return tx => authorizeStaffMutation(tx, actor, ...permissions);
+}
 
 export async function prepareFreshGuard(actor: StaffActor, permission: Permission | null, purpose: string,
   target: string, form: FormData): Promise<FreshGuard> {
@@ -244,14 +298,10 @@ export function freshStaffGuard(actor: StaffActor, permission: Permission | null
   password: unknown, code: unknown): FreshGuard {
   // Credentials authorize only this server-selected operation and target. No elevated token is issued.
   return async tx => {
-    if (typeof password !== "string" || !password || bcrypt.truncates(password) || !await lockAccount(tx, actor)) return false;
-    const now = new Date();
-    const session = await tx.staffSession.updateMany({ where: { id: actor.sessionId, userId: actor.userId, version: actor.version,
-      ...liveSession(now) }, data: { seenAt: now } });
-    if (session.count !== 1) return false;
-    const user = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { passwordHash: true, staffRole: true } });
-    if ((permission && !staffPermissions(user.staffRole).includes(permission)) ||
-        !await bcrypt.compare(password, user.passwordHash) || !await acceptCode(tx, actor.userId, code)) {
+    if (typeof password !== "string" || !password || bcrypt.truncates(password)) return false;
+    const user = await lockedStaffSession(tx, actor, permission ? [permission] : []);
+    if (!user) return false;
+    if (!await bcrypt.compare(password, user.passwordHash) || !await acceptCode(tx, actor.userId, code)) {
       await event(tx, "STAFF_FRESH_AUTH_DENIED", actor.userId, target, { purpose });
       return false;
     }
@@ -266,11 +316,35 @@ export async function revokeStaffSessions(actor: StaffActor, id?: string) {
       version: actor.version, ...liveSession(new Date()) }, select: { id: true } })) return;
     if (!id) {
       await tx.user.update({ where: { id: actor.userId }, data: { staffVersion: { increment: 1 } } });
-      await tx.staffChallenge.deleteMany({ where: { userId: actor.userId } });
     }
-    await tx.staffSession.updateMany({ where: { userId: actor.userId, version: actor.version, revokedAt: null,
+    await tx.staffChallenge.deleteMany({ where: { userId: actor.userId,
+      ...(id ? { originSessionId: id } : {}) } });
+    const revoked = await tx.staffSession.updateMany({ where: { userId: actor.userId, version: actor.version, revokedAt: null,
       ...(id ? { id } : {}) }, data: { revokedAt: new Date() } });
-    await event(tx, id ? "STAFF_SESSION_REVOKED" : "STAFF_SESSIONS_REVOKED", actor.userId);
+    if (revoked.count) await event(tx, id ? "STAFF_SESSION_REVOKED" : "STAFF_SESSIONS_REVOKED", actor.userId);
+  });
+}
+
+export async function revokePresentedStaffSession(sessionToken: string | undefined, challengeToken?: string) {
+  const sessionDigest = sessionToken && tokenPattern.test(sessionToken) ? verifier("session", sessionToken) : null;
+  const challengeDigest = challengeToken && tokenPattern.test(challengeToken) ? verifier("challenge", challengeToken) : null;
+  if (!sessionDigest && !challengeDigest) return;
+  await stockTransaction(async tx => {
+    const session = sessionDigest ? await tx.staffSession.findUnique({ where: { digest: sessionDigest },
+      select: { id: true, userId: true } }) : null;
+    const challenge = challengeDigest ? await tx.staffChallenge.findUnique({ where: { digest: challengeDigest },
+      select: { userId: true } }) : null;
+    // Bearer possession authorizes cancellation only. Acquire the same account locks as confirmation.
+    const accounts = [...new Set([session?.userId, challenge?.userId].filter(id => typeof id === "string"))].sort();
+    for (const id of accounts) {
+      await tx.user.updateMany({ where: { id }, data: { staffVersion: { increment: 0 } } });
+    }
+    if (challengeDigest) await tx.staffChallenge.deleteMany({ where: { digest: challengeDigest } });
+    if (!session || !sessionDigest) return;
+    await tx.staffChallenge.deleteMany({ where: { originSessionId: session.id } });
+    const revoked = await tx.staffSession.updateMany({ where: { digest: sessionDigest, revokedAt: null },
+      data: { revokedAt: new Date() } });
+    if (revoked.count) await event(tx, "ADMIN_LOGOUT", session.userId);
   });
 }
 
@@ -283,7 +357,7 @@ export async function renewStaffFactor(actor: StaffActor, guard: FreshGuard, rep
       return { codes };
     }
     await tx.staffChallenge.deleteMany({ where: { userId: actor.userId } });
-    const token = await createChallenge(tx, { userId: actor.userId, version: actor.version }, "ENROLL", "/admin/staff/security");
+    const token = await createChallenge(tx, { userId: actor.userId, version: actor.version }, "REPLACE", "/admin/staff/security", actor.sessionId);
     await event(tx, "STAFF_FACTOR_REPLACEMENT_STARTED", actor.userId);
     return { token };
   });

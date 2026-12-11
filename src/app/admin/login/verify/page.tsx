@@ -6,14 +6,17 @@ import QRCode from "qrcode";
 import { IdentityForm } from "@/components/IdentityForm";
 import { AuthenticatorCode } from "@/components/admin/FreshCredentials";
 import { getCurrentAdmin } from "@/lib/auth";
-import { CHALLENGE_COOKIE, getStaffChallenge } from "@/lib/staff-security";
+import { CHALLENGE_COOKIE, getStaffChallenge, isEnrollmentStage, STAFF_COOKIE } from "@/lib/staff-security";
 import { openSeed, provisioningUri } from "@/lib/staff-mfa-crypto";
+import { logoutAdmin } from "../../actions";
 import { verifyStaff } from "./actions";
 
 export default async function VerifyStaffPage() {
-  const challenge = await getStaffChallenge((await cookies()).get(CHALLENGE_COOKIE)?.value).catch(() => null);
+  const store = await cookies();
+  const challenge = await getStaffChallenge(store.get(CHALLENGE_COOKIE)?.value, store.get(STAFF_COOKIE)?.value).catch(() => null);
+  const enrollment = challenge && isEnrollmentStage(challenge.purpose);
   if (!challenge && !await getCurrentAdmin()) redirect("/admin/login");
-  const pending = challenge?.purpose === "ENROLL" ? challenge.pending : null;
+  const pending = enrollment ? challenge.pending : null;
   const setup = challenge && pending
     ? await (async () => {
       const seed = openSeed(pending, challenge.userId, "pending");
@@ -30,7 +33,7 @@ export default async function VerifyStaffPage() {
       <Image src={setup.qr} width={232} height={232} alt="Authenticator setup QR code" unoptimized />
       <p>Setup key <code className="break-all" data-testid="mfa-setup-key">{setup.seed}</code></p>
     </div>}
-    {challenge?.purpose === "ENROLL" && !setup ? <p role="alert">Setup is unavailable. Contact an authorized operator.</p> :
+    {enrollment && !setup ? <p role="alert">Setup is unavailable. Contact an authorized operator.</p> :
       <IdentityForm action={verifyStaff} submit={setup ? "Confirm authenticator" : "Continue"} hideSubmit={!challenge}>
         {!challenge ? null : challenge.purpose === "TEMP" ? <><label className="grid gap-1">New password
           <input className="rounded border p-2" name="password" type="password" minLength={16} autoComplete="new-password" required />
@@ -49,5 +52,6 @@ export default async function VerifyStaffPage() {
       </IdentityForm>
     </details>}
     <Link href={setup || !challenge ? "/admin" : "/admin/login"} className="underline">{setup || !challenge ? "Continue to merchant dashboard" : "Back to sign in"}</Link>
+    {challenge && <form action={logoutAdmin}><button className="underline" type="submit">Cancel and sign out</button></form>}
   </main>;
 }

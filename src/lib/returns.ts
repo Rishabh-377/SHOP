@@ -1,3 +1,4 @@
+import type { StaffGuard } from "./staff-security";
 import { recordInventory } from "./inventory-movements";
 import { staffAllowed, type Permission } from "./staff-permissions";
 import type { Prisma } from "@/generated/prisma/client";
@@ -68,17 +69,18 @@ const transitions = {
   RESOLVE: ["INSPECTED", "RESOLVED"],
 } as const;
 
-async function staffReturn(tx: Prisma.TransactionClient, returnId: string, actor: string, permission: Permission) {
+async function staffReturn(tx: Prisma.TransactionClient, returnId: string, actor: string, permission: Permission, guard: StaffGuard) {
+  if (!await guard(tx)) return null;
   const request = await tx.returnRequest.findUnique({ where: { id: returnId } });
   if (!request || !await staffAllowed(tx, actor, permission) ||
       !await lockOrder(tx, request.orderId)) return null;
   return request;
 }
 
-export async function reviewReturn(input: { id: string; actor: string; stage: Stage; reason: string }) {
+export async function reviewReturn(input: { id: string; actor: string; stage: Stage; reason: string }, guard: StaffGuard) {
   if (!reviewStages.includes(input.stage) || input.reason.length < 3 || input.reason.length > 300) return false;
   return stockTransaction(async tx => {
-    const request = await staffReturn(tx, input.id, input.actor, "returns.write");
+    const request = await staffReturn(tx, input.id, input.actor, "returns.write", guard);
     const [from, to] = transitions[input.stage];
     if (!request || request.status !== from) return false;
     if (to === "INSPECTED" && await tx.returnItem.count({
@@ -96,11 +98,11 @@ export async function reviewReturn(input: { id: string; actor: string; stage: St
 
 export async function inspectReturnItem(input: { id: string; itemId: string; actor: string; received: number;
   disposition: typeof dispositions[number]; reason: string;
-}) {
+}, guard: StaffGuard) {
   if (!dispositions.includes(input.disposition) || !Number.isInteger(input.received) || input.received < 0 ||
       input.reason.length < 3 || input.reason.length > 300 || (input.disposition === "RESELLABLE" && input.received === 0)) return false;
   return stockTransaction(async tx => {
-    const request = await staffReturn(tx, input.id, input.actor, "returns.write");
+    const request = await staffReturn(tx, input.id, input.actor, "returns.write", guard);
     if (!request || request.status !== "RECEIVED") return false;
     const changed = await tx.returnItem.updateMany({ where: {
       id: input.itemId, returnId: request.id, quantity: { gte: input.received },
@@ -112,11 +114,11 @@ export async function inspectReturnItem(input: { id: string; itemId: string; act
   });
 }
 
-export async function restockReturnItem(input: { id: string; itemId: string; actor: string; reason: string }) {
+export async function restockReturnItem(input: { id: string; itemId: string; actor: string; reason: string }, guard: StaffGuard) {
   if (input.reason.length < 3 || input.reason.length > 300) return false;
   try {
     return await stockTransaction(async tx => {
-      const request = await staffReturn(tx, input.id, input.actor, "returns.restock");
+      const request = await staffReturn(tx, input.id, input.actor, "returns.restock", guard);
       if (!request || request.status !== "INSPECTED") return false;
       const item = await tx.returnItem.findFirst({ where: {
         id: input.itemId, returnId: request.id, disposition: "RESELLABLE", restock: null,

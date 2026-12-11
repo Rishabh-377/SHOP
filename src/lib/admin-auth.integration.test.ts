@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
     findUser: vi.fn(),
     createChallenge: vi.fn(),
     findSession: vi.fn(),
+    revokeSession: vi.fn(),
     findProduct: vi.fn(),
     updateProduct: vi.fn(),
     findOrder: vi.fn(),
@@ -46,7 +47,9 @@ vi.mock("./prisma", () => ({
       user: { findFirst: mocks.findUser, updateMany: async () => ({ count: 1 }) },
       staffAuthenticator: { findUnique: async () => ({ userId: "admin-test" }) },
       staffChallenge: { deleteMany: async () => ({ count: 0 }), create: mocks.createChallenge },
-      staffSession: { updateMany: async () => ({ count: 1 }), findFirst: async () => ({ id: "session-fixture" }) },
+      staffSession: { updateMany: mocks.revokeSession, findFirst: mocks.findSession,
+        findUnique: async () => ({ id: "session-fixture", userId: "admin-test" }) },
+      product: { findUnique: mocks.findProduct, update: mocks.updateProduct },
       order: { findUniqueOrThrow: mocks.findOrder, update: mocks.updateOrder },
       refund: { aggregate: async () => ({ _sum: { amount: null } }), findFirst: async () => null },
       checkoutAttempt: { findUnique: mocks.findAttempt }, paymentReconciliation: { findUnique: async () => null },
@@ -82,6 +85,7 @@ beforeEach(() => {
   vi.stubEnv("SHOP_MFA_ACTIVE_KEY", "fixture");
   vi.stubEnv("SHOP_MFA_KEYS", JSON.stringify({ fixture: randomBytes(32).toString("base64") }));
   mocks.findSession.mockResolvedValue(null);
+  mocks.revokeSession.mockResolvedValue({ count: 1 });
   mocks.findUser.mockImplementation(async ({ where }) => {
     if (where.email === admin.email || where.id === admin.id) return { ...admin, passwordHash: adminHash };
     if (where.email === customer.email || where.id === customer.id) {
@@ -106,7 +110,7 @@ async function activateAdminSession() {
   mocks.cookies.set(STAFF_COOKIE, token);
   const secret = sealSeed(newMfaSeed(), admin.id, "authenticator");
   mocks.findSession.mockImplementation(async ({ where }) => {
-    if (where.digest !== verifier("session", token)) return null;
+    if (where.digest ? where.digest !== verifier("session", token) : where.id !== "session-fixture") return null;
     const user = await mocks.findUser({ where: { id: admin.id } });
     return user ? { id: "session-fixture", version: 0, seenAt: new Date(),
       user: { ...user, staffAuthenticator: { secret } } } : null;
@@ -282,4 +286,12 @@ it("denies restricted or customer CSV requests at the route entry point", async 
   mocks.findUser.mockResolvedValue({ ...admin, staffRole: "ANALYST" });
   expect((await GET(new Request(url))).status).toBe(404);
   expect((await GET(new Request("http://127.0.0.1/api/admin/exports?type=sales&period=99"))).status).toBe(400);
+});
+
+
+it("warns when logout clears the browser cookie but cannot confirm database revocation", async () => {
+  await activateAdminSession();
+  mocks.revokeSession.mockRejectedValueOnce(new Error("fixture database unavailable"));
+  await expect(logoutAdmin()).rejects.toThrow("redirect:/admin/login?logout=unconfirmed");
+  expect(mocks.cookies.has(STAFF_COOKIE)).toBe(false);
 });

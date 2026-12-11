@@ -1,3 +1,4 @@
+import type { StaffGuard } from "./staff-security";
 import type { FreshGuard } from "./staff-security";
 import { staffAllowed } from "./staff-permissions";
 import type { Prisma, Refund } from "@/generated/prisma/client";
@@ -49,11 +50,11 @@ export async function committedAmount(tx: Prisma.TransactionClient, orderId: str
   return result._sum.amount ?? 0;
 }
 
-export async function requestRefund(input: { orderId: string; actor: string; amount: number; reason: RefundReason; key: string }) {
+export async function requestRefund(input: { orderId: string; actor: string; amount: number; reason: RefundReason; key: string }, guard: StaffGuard) {
   if (!Number.isSafeInteger(input.amount) || input.amount < 1 || input.amount > 2147483647 ||
       !refundReasons.includes(input.reason) || !/^[a-f0-9-]{36}$/.test(input.key)) return null;
   return stockTransaction(async (tx) => {
-    if (!await staffAllowed(tx, input.actor, "refunds.request") ||
+    if (!await guard(tx) || !await staffAllowed(tx, input.actor, "refunds.request") ||
         !await lockOrder(tx, input.orderId)) return null;
     const prior = await tx.refund.findUnique({ where: { requestKey: input.key } });
     if (prior) return prior.orderId === input.orderId && prior.requestedBy === input.actor &&
@@ -89,10 +90,10 @@ export async function approveRefund(id: string, actor: string, guard: FreshGuard
   });
 }
 
-export async function rejectRefund(id: string, actor: string, note: string) {
+export async function rejectRefund(id: string, actor: string, note: string, guard: StaffGuard) {
   if (note.length < 3 || note.length > 300 || /[\u0000-\u001f\u007f]/.test(note)) return false;
   return stockTransaction(async tx => {
-    if (!await staffAllowed(tx, actor, "refunds.request")) return false;
+    if (!await guard(tx) || !await staffAllowed(tx, actor, "refunds.request")) return false;
     const refund = await tx.refund.findUnique({ where: { id } });
     if (!refund || (refund.source === "DEMO") !== syntheticCommerce() || !await lockOrder(tx, refund.orderId)) return false;
     const result = await tx.refund.updateMany({ where: { id, status: "REQUESTED" }, data: { status: "REJECTED" } });

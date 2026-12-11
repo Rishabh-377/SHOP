@@ -452,3 +452,13 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 - Local regression passed 172 automated and 22 Chrome tests. Added RFC TOTP vectors and crypto, enrollment, session, role, recovery and replay regressions. Browser coverage includes existing owner activation, temporary-password staff onboarding, system and individual revocation, invalid-code retry and protected-route denial.
 - Locked npm graph passed provenance and both audit scopes. Both Prisma schema validations and production builds passed using disposable fixtures. The guarded SQLite upgrade retained a pre-migration owner and passed integrity and foreign-key checks. The operator command issued activation into a mode-0600 file and refused to overwrite it. The staging smoke verified signed synthetic cancellation and exactly-once stock release.
 - See [privileged authentication](PRIVILEGED_AUTHENTICATION.md) for boundaries and the offline owner activation and recovery procedure.
+
+
+### Phase 8A CTO review corrections
+
+- Replacement challenges bind to the originating session. Initial enrollment and recovery keep their restricted flows. Individual revocation, account-wide revocation and logout cancel the applicable pending challenges.
+- Logout revokes the presented token by digest even during an MFA key failure. A database error clears browser state and displays an unconfirmed-revocation warning.
+- Merchant writes and CSV release revalidate identity, account version, live session and current permissions at the authorization boundary. Already-claimed checkout maintenance follows the existing service controls.
+- Provider regressions cover concurrent replacement confirmation and revocation, scoped logout during key failures, revocation before inventory and refund writes, enrollment expiry, recovery regeneration, key rotation, reuse of fresh codes and the trusted operator owner reset. The browser suite also exercises cancellation and replay of the cancelled browser tokens.
+- Local verification passed 183 automated tests, 23 Chrome tests and 82 PostgreSQL tests. The PostgreSQL suite passed twice after adding a narrow bounded retry for the driver's confirmed serialization abort at commit. Both production builds, schema validations, lint and type checks passed. Strict locked installation and lockfile provenance passed. Full and production npm audits reported zero vulnerabilities.
+- Verified Git blob hashes for all 23 SQL files on the supplied pre-Phase 8A main. Rehearsed the additive correction from the reviewed Phase 8A SQLite schema. The owner factor and session stayed intact, the ambiguous old challenge was removed, and integrity and foreign-key checks passed.
