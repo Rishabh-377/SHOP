@@ -6,7 +6,12 @@ const keyPattern = /^[A-Za-z0-9+/]{43}=$/;
 
 export function mfaKeys() {
   const active = process.env.SHOP_MFA_ACTIVE_KEY ?? "";
-  const source: unknown = JSON.parse(process.env.SHOP_MFA_KEYS ?? "{}");
+  let source: unknown;
+  try {
+    source = JSON.parse(process.env.SHOP_MFA_KEYS ?? "{}");
+  } catch {
+    throw new Error("Invalid MFA key configuration");
+  }
   if (!keyIdPattern.test(active) || !source || typeof source !== "object" || Array.isArray(source)) {
     throw new Error("MFA key configuration unavailable");
   }

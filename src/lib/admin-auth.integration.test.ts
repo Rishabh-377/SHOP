@@ -7,6 +7,7 @@ import { ADMIN_COOKIE_NAME, LEGACY_ADMIN_COOKIE_NAME } from "./admin-session";
 import { getCurrentAdmin, requireAdminPage, signUserToken } from "./auth";
 import { getLoginRedirect } from "./login-redirect";
 import { CHALLENGE_COOKIE, STAFF_COOKIE, verifier } from "./staff-security";
+import { newMfaSeed, sealSeed } from "./staff-mfa-crypto";
 import { sessionSecret } from "./session-secret";
 
 const mocks = vi.hoisted(() => {
@@ -103,11 +104,12 @@ function credentials(email?: string, password?: string, from?: string) {
 async function activateAdminSession() {
   const token = randomBytes(32).toString("base64url");
   mocks.cookies.set(STAFF_COOKIE, token);
+  const secret = sealSeed(newMfaSeed(), admin.id, "authenticator");
   mocks.findSession.mockImplementation(async ({ where }) => {
     if (where.digest !== verifier("session", token)) return null;
     const user = await mocks.findUser({ where: { id: admin.id } });
     return user ? { id: "session-fixture", version: 0, seenAt: new Date(),
-      user: { ...user, staffAuthenticator: { secret: "v1.fixture" } } } : null;
+      user: { ...user, staffAuthenticator: { secret } } } : null;
   });
   return token;
 }

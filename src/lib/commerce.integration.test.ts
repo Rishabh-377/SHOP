@@ -634,6 +634,10 @@ it("rejects cross-account, expired and replayed challenges and enforces idle and
   const token = sessions[0];
   const staff = (await security.readStaffSession(token))!;
   expect(staff.userId).toBe(actor.userId);
+  const originalKey = process.env.SHOP_MFA_KEYS!;
+  vi.stubEnv("SHOP_MFA_KEYS", JSON.stringify({ fixture: (await import("node:crypto")).randomBytes(32).toString("base64") }));
+  expect(await security.readStaffSession(token)).toBeNull();
+  vi.stubEnv("SHOP_MFA_KEYS", originalKey);
   await independent.staffSession.update({ where: { id: staff.sessionId }, data: { seenAt: new Date(Date.now() - 31 * 60_000) } });
   expect(await security.readStaffSession(token)).toBeNull();
   await independent.staffSession.update({ where: { id: staff.sessionId }, data: { expiresAt: new Date(0), seenAt: new Date() } });

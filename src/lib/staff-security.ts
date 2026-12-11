@@ -202,7 +202,6 @@ function liveSession(now: Date) {
 
 export async function readStaffSession(token: string | undefined, permission?: Permission) {
   if (!token || !tokenPattern.test(token)) return null;
-  const { keys } = mfaKeys();
   const now = new Date();
   const session = await prisma.staffSession.findFirst({ where: { digest: verifier("session", token), ...liveSession(now) },
     include: { user: { select: { id: true, email: true, name: true, role: true, staffVersion: true, staffRole: true,
@@ -211,8 +210,13 @@ export async function readStaffSession(token: string | undefined, permission?: P
   const user = session.user;
   const permissions = staffPermissions(user.staffRole);
   if (user.role !== "ADMIN" || user.staffVersion !== session.version || user.staffDisabledAt ||
-      user.staffMustChangePassword || !user.staffAuthenticator || !keys.has(user.staffAuthenticator.secret.split(".")[1]) || !permissions.length ||
+      user.staffMustChangePassword || !user.staffAuthenticator || !permissions.length ||
       (permission && !permissions.includes(permission))) return null;
+  try {
+    openSeed(user.staffAuthenticator.secret, user.id, "authenticator");
+  } catch {
+    return null;
+  }
   if (session.seenAt.getTime() <= now.getTime() - 60_000) {
     await prisma.staffSession.updateMany({ where: { id: session.id, ...liveSession(now),
       seenAt: { gt: new Date(now.getTime() - idle), lte: new Date(now.getTime() - 60_000) } }, data: { seenAt: now } });
