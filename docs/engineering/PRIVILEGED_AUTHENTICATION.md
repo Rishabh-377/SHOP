@@ -36,7 +36,7 @@ OTPAuth 9.6.0 implements SHA-1 TOTP. SHOP uses 160-bit random seeds, six digits,
 
 ## Key custody
 
-Set `SHOP_MFA_KEYS` to a JSON object mapping key IDs to canonical base64 encodings of independently generated 32-byte keys. `SHOP_MFA_ACTIVE_KEY` names the write key. Store these values separately from `AUTH_SECRET`, database backups and deployed source. Staff authentication fails closed when its key configuration or required key ID is unavailable. Keep encrypted backups and maintain separate, access-controlled key backups.
+Set `SHOP_MFA_KEYS` to a JSON object mapping key IDs to canonical base64 encodings of independently generated 32-byte keys. `SHOP_MFA_ACTIVE_KEY` names the write key. Store these values separately from `AUTH_SECRET`, database backups and deployed source. Staff authentication fails closed when its key configuration is invalid or stored ciphertext fails authentication with the configured key ring. Keep encrypted backups and maintain separate, access-controlled key backups.
 
 Each AES-256-GCM ciphertext carries its version, key ID, random nonce and authentication tag. Associated data binds the ciphertext to the staff account, key ID and pending or active purpose. Rotate by deploying old and new keys to every instance, then switch the active key ID. Successful authenticator use rewraps old ciphertext with the active key. Retain old material until the persisted authenticator inventory contains no old key references, pending challenges have expired, and required backup-retention periods permit removal. Keep key IDs unique across rotations.
 

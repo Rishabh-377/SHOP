@@ -27,14 +27,15 @@ The browser confirms payment through Stripe Elements and returns to `/checkout/s
 
 - Prisma models cover users, addresses, categories, products, coupons, orders, order items, reviews, wishlist items, and audit logs. Unique order numbers and Stripe references identify orders. Cart and wishlist browser state uses local storage.
 - `prisma/schema.prisma` defaults to SQLite. `prisma/schema.postgresql.prisma` and the PostgreSQL migration chain target staging and production. After a clean install, generate the client explicitly for the active provider. CI validates both schemas and tests the migration chain against disposable PostgreSQL. Hosting and deployment remain unverified.
-- The local SQLite database passed integrity and foreign-key checks. The audit counted 7 products, 2 users, 12 reviews, 3 coupons, and 0 orders.
-- Identity uses bcrypt password hashes and separate HTTP-only signed cookies for customers and admins. Middleware sets response security headers. Every protected admin page and mutation verifies the admin token and checks the current database role and identity. Protected pages issue a relative server-side login redirect when authorization fails. Order visibility still has open ownership defects.
+- The original local SQLite audit passed integrity and foreign-key checks and counted 7 products, 2 users, 12 reviews, 3 coupons, and 0 orders.
+- Identity uses bcrypt password hashes. Customers use versioned signed cookies. Staff use separately scoped restricted challenges, password and TOTP, and revocable database session records. Proxy adds the private response headers. Protected pages, operations and exports enforce the current database permissions. [Privileged authentication](PRIVILEGED_AUTHENTICATION.md)
 
 ## Configuration and operations
 
 | Variables | Role |
 | --- | --- |
-| `DATABASE_URL`, `AUTH_SECRET` | Database connection and JWT signing. |
+| `DATABASE_URL`, `AUTH_SECRET` | Database connection and customer JWT signing. |
+| `SHOP_MFA_KEYS`, `SHOP_MFA_ACTIVE_KEY` | Dedicated staff authenticator encryption key ring and active key ID. |
 | `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Matching Stripe environment, client integration, and signature verification. |
 | `NEXT_PUBLIC_APP_URL`, `NODE_ENV`, `VERCEL_ENV`, `LOG_LEVEL` | Site URLs, runtime environment, strict validation switch, and log level. |
 | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Optional server and browser monitoring configuration. |
@@ -50,11 +51,9 @@ Run the provisioner from a trusted operator environment with the generated Prism
 your-secret-manager-command | node scripts/provision-admin.cjs admin@example.com
 ```
 
-The script normalizes email and requires a unique password of at least 16 characters and at most 72 UTF-8 bytes. It creates a new administrator with a bcrypt hash and refuses an existing identity. Use a reviewed database account-management operation for credential resets or role changes. Never run the demo seed as a production provisioning step. Inventory existing staff rows and replace, reset, or revoke previously seeded administrators before enabling access.
+The script normalizes email, requires at least 16 characters and accepts at most 72 UTF-8 bytes. It creates a new administrator with a bcrypt hash and refuses an existing identity. Before first sign-in, complete the independently verified [staff activation procedure](PRIVILEGED_AUTHENTICATION.md#rollout-and-recovery).
 
-The admin cookie is `shop_admin_session_v2`. Its JWT uses HS256, an explicit issuer and admin audience, the user ID as subject, and required time, identity, and role claims. It expires after eight hours. Production cookies use Secure, HTTP-only, and SameSite=Lax. Old admin tokens and customer tokens cannot authorize admin requests. Logout clears both admin cookie names and preserves the customer session. Protected pages and mutations re-read the user row, so deletion, role revocation, and email changes deny further access.
-
-Switch all runtime instances to the patched build together. Remove the unused `ADMIN_SECRET` setting. Require admins to sign in again using provisioned credentials. Use a strong managed `AUTH_SECRET` shared by the patched instances. Rotate it if previously exposed or as part of a controlled cutover. Rotation also invalidates active customer sessions. Serve production over HTTPS.
+Staff use `shop_staff_challenge` during restricted authentication and `shop_staff_session` after TOTP verification. The eight-hour absolute and 30-minute idle limits are enforced against the database session. Legacy administrator cookies are cleared as staff sign in or sign out. Use HTTPS in production, coordinate MFA key custody across all instances, and finish the owner activation rehearsal during the approved cutover.
 
 ## Customer sessions and private order tracking
 
