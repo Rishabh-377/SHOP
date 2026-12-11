@@ -445,3 +445,10 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 - `npm run lint`, `npm run lint:verify` and `npm run typecheck` passed. The fixture check verifies seven ESLint cases and five TypeScript diagnostics. The locked install, lockfile provenance, and both Prisma schema validations passed. Full and production npm audits found zero vulnerabilities.
 - `npm test` passed 159 tests, `npm run test:e2e` passed 21 Chrome tests and the disposable PostgreSQL integration run passed 61 tests. Both Next.js production builds passed. The PostgreSQL build used the same fixture-only settings as hosted CI.
 - Checked tracked Markdown paths and heading links, including the documentation index, engineering notes, runbooks and all archived reports. Repaired machine-local archive links. The removed Middleware file now points to its original Git revision, and the historical environment-file reference points to the checked-in template.
+
+## Phase 8A privileged authentication
+
+- Started from verified main `2f883c4b1a8a8940ca385d82aeef485239411344`. The installed Vitest 5 baseline passed 159 tests.
+- Local regression passed 172 automated and 22 Chrome tests. Added RFC TOTP vectors and crypto, enrollment, session, role, recovery and replay regressions. Browser coverage includes existing owner activation, temporary-password staff onboarding, system and individual revocation, invalid-code retry and protected-route denial.
+- Locked npm graph passed provenance and both audit scopes. Both Prisma schema validations and production builds passed using disposable fixtures. The guarded SQLite upgrade retained a pre-migration owner and passed integrity and foreign-key checks. The operator command issued activation into a mode-0600 file and refused to overwrite it. The staging smoke verified signed synthetic cancellation and exactly-once stock release.
+- See [privileged authentication](PRIVILEGED_AUTHENTICATION.md) for boundaries and the offline owner activation and recovery procedure.

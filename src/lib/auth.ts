@@ -3,8 +3,9 @@ import { jwtVerify } from "jose/jwt/verify";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "./prisma";
-import { ADMIN_COOKIE_NAME, ADMIN_SESSION_SECONDS, LEGACY_ADMIN_COOKIE_NAME, verifyAdminToken } from "./admin-session";
-import { staffPermissions, type Permission } from "./staff-permissions";
+import { STAFF_COOKIE, CHALLENGE_COOKIE, SESSION_SECONDS, CHALLENGE_SECONDS, readStaffSession } from "./staff-security";
+import { ADMIN_COOKIE_NAME, LEGACY_ADMIN_COOKIE_NAME } from "./admin-session";
+import { type Permission } from "./staff-permissions";
 import { sessionSecret } from "./session-secret";
 
 export interface UserSessionPayload {
@@ -51,30 +52,29 @@ export async function verifyUserToken(token: string): Promise<CustomerSession | 
   }
 }
 
-export async function getCurrentAdmin(permission?: Permission, allowPasswordChange = false) {
-  const token = (await cookies()).get(ADMIN_COOKIE_NAME)?.value;
-  const session = token ? await verifyAdminToken(token) : null;
-  if (!session) return null;
-
-  const user = await prisma.user.findUnique({
-    where: { id: session.userId },
-    select: { id: true, email: true, role: true, name: true, staffRole: true,
-      staffVersion: true, staffDisabledAt: true, staffMustChangePassword: true },
-  });
-  if (!user || user.email !== session.email || user.role !== "ADMIN" || user.staffDisabledAt ||
-      user.staffVersion !== session.version || (user.staffMustChangePassword && (!allowPasswordChange || permission))) return null;
-  const permissions = staffPermissions(user.staffRole);
-  if (!permissions.length || (permission && !permissions.includes(permission))) return null;
-  return { userId: user.id, email: user.email, role: user.role, name: user.name, staffRole: user.staffRole,
-    version: user.staffVersion, mustChangePassword: user.staffMustChangePassword, permissions };
+export async function getCurrentAdmin(permission?: Permission) {
+  const token = (await cookies()).get(STAFF_COOKIE)?.value;
+  try {
+    return await readStaffSession(token, permission);
+  } catch {
+    return null;
+  }
 }
 
 export async function requireAdminPage(path: string, permission: Permission) {
-  const staff = await getCurrentAdmin(undefined, true);
+  const staff = await getCurrentAdmin();
   if (!staff) redirect(`/admin/login?from=${encodeURIComponent(path)}`);
-  if (staff.mustChangePassword) redirect("/admin/staff/security");
   if (!staff.permissions.includes(permission)) notFound();
   return staff;
+}
+
+export async function setStaffChallengeCookie(token: string) {
+  const store = await cookies();
+  store.set(CHALLENGE_COOKIE, token, staffCookieOptions(CHALLENGE_SECONDS));
+}
+
+function staffCookieOptions(maxAge: number) {
+  return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge };
 }
 
 export async function getCurrentCustomer(): Promise<CustomerSession | null> {
@@ -93,15 +93,8 @@ export async function getCurrentCustomer(): Promise<CustomerSession | null> {
 }
 
 export async function setAdminSessionCookie(token: string) {
-  const cookieStore = await cookies();
-  cookieStore.delete(LEGACY_ADMIN_COOKIE_NAME);
-  cookieStore.set(ADMIN_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: ADMIN_SESSION_SECONDS,
-  });
+  await clearAdminSessionCookie();
+  (await cookies()).set(STAFF_COOKIE, token, staffCookieOptions(SESSION_SECONDS));
 }
 
 export async function setCustomerSessionCookie(token: string) {
@@ -117,6 +110,8 @@ export async function setCustomerSessionCookie(token: string) {
 
 export async function clearAdminSessionCookie() {
   const cookieStore = await cookies();
+  cookieStore.delete(STAFF_COOKIE);
+  cookieStore.delete(CHALLENGE_COOKIE);
   cookieStore.delete(ADMIN_COOKIE_NAME);
   cookieStore.delete(LEGACY_ADMIN_COOKIE_NAME);
 }

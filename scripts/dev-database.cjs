@@ -81,6 +81,9 @@ function applyIdentityMigration(db) {
 }
 
 const commerceMigrations = [
+  ["privileged_authentication_sqlite.sql", ["staff_authenticators", "staff_recovery_codes", "staff_challenges", "staff_sessions",
+    "staff_recovery_codes_user_id_idx", "staff_challenges_user_id_purpose_idx", "staff_challenges_expires_at_idx",
+    "staff_sessions_digest_key", "staff_sessions_user_id_revoked_at_idx", "staff_sessions_expires_at_idx"]],
   ["refunds_sqlite.sql", ["refunds", "refund_exceptions", "refunds_provider_refund_id_key",
     "refunds_request_key_key", "refunds_order_id_status_idx", "refunds_source_status_retry_after_idx"]],
   ["returns_sqlite.sql", ["return_requests", "return_items", "return_events", "return_restocks",

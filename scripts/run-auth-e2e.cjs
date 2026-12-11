@@ -1,19 +1,18 @@
 const { spawnSync } = require("node:child_process");
 const { createHash, randomBytes } = require("node:crypto");
-const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const bcrypt = require("bcryptjs");
 const { PrismaClient } = require("../src/generated/prisma/client.ts");
 const { createDatabaseAdapter } = require("./prisma-adapter.cjs");
 
+const { newMfaSeed, sealSeed } = require("../src/lib/staff-mfa-crypto.ts");
+const { authorizeStaff } = require("./staff-activation.cjs");
+
 const directory = mkdtempSync(join(tmpdir(), "shop-auth-e2e-"));
 const databaseFile = join(directory, "auth.db");
 const origin = "http://127.0.0.1:38547";
-const adminEmail = "shop-admin@example.test";
-const adminPassword = randomBytes(24).toString("hex");
-const staffOwnerEmail = "shop-staff-owner@example.test";
-const staffOwnerPassword = randomBytes(24).toString("hex");
 const env = {
   ...process.env,
   NODE_ENV: "production",
@@ -33,15 +32,9 @@ const env = {
   SENTRY_AUTH_TOKEN: "",
   NEXT_TELEMETRY_DISABLED: "1",
   SHOP_E2E_ORIGIN: origin,
-  SHOP_E2E_FINANCE_EMAIL: "finance-browser@example.test",
-  SHOP_E2E_FINANCE_PASSWORD: randomBytes(24).toString("hex"),
-  SHOP_E2E_MANAGER_EMAIL: "manager-browser@example.test",
-  SHOP_E2E_MANAGER_PASSWORD: randomBytes(24).toString("hex"),
   SHOP_E2E_RESET_TOKEN: randomBytes(32).toString("base64url"),
-  SHOP_E2E_ADMIN_EMAIL: adminEmail,
-  SHOP_E2E_ADMIN_PASSWORD: adminPassword,
-  SHOP_E2E_STAFF_OWNER_EMAIL: staffOwnerEmail,
-  SHOP_E2E_STAFF_OWNER_PASSWORD: staffOwnerPassword,
+  SHOP_MFA_ACTIVE_KEY: "fixture",
+  SHOP_MFA_KEYS: JSON.stringify({ fixture: randomBytes(32).toString("base64") }),
 };
 
 function run(args, options = {}) {
@@ -52,18 +45,31 @@ function run(args, options = {}) {
 async function main() {
   writeFileSync(databaseFile, "", { flag: "wx" });
   run(["node_modules/prisma/build/index.js", "db", "push", "--config", "prisma7.config.ts"]);
-  run(["scripts/provision-admin.cjs", adminEmail], {
-    input: `${adminPassword}\n`,
-    stdio: ["pipe", "inherit", "inherit"],
-  });
-
-  run(["scripts/provision-admin.cjs", staffOwnerEmail], {
-    input: `${staffOwnerPassword}\n`,
-    stdio: ["pipe", "inherit", "inherit"],
-  });
-
   const prisma = new PrismaClient({ adapter: createDatabaseAdapter(env.DATABASE_URL) });
   try {
+    process.env.SHOP_MFA_ACTIVE_KEY = env.SHOP_MFA_ACTIVE_KEY;
+    process.env.SHOP_MFA_KEYS = env.SHOP_MFA_KEYS;
+    const source = readFileSync("tests/auth.e2e.ts", "utf8");
+    const identities = {};
+    for (const test of source.matchAll(/^test\("([^"]+)"[\s\S]*?(?=^test\(|(?![\s\S]))/gm)) {
+      const roles = new Set([...test[0].matchAll(/(?:staffFixture\(|signInStaff\(page, )"(OWNER|FINANCE|MANAGER|ACTIVATE)"/g)].map(match => match[1]));
+      for (const role of roles) {
+        const kind = role === "ACTIVATE" ? "OWNER" : role;
+        const email = `fixture-${randomBytes(8).toString("hex")}@example.test`;
+        const password = randomBytes(24).toString("base64url");
+        const user = await prisma.user.create({ data: { email, role: "ADMIN", staffRole: kind,
+          passwordHash: await bcrypt.hash(password, 4) } });
+        if (role === "ACTIVATE") {
+          identities[`${test[1]}:${role}`] = { email, password, activation: await authorizeStaff(prisma, user) };
+        } else {
+          const seed = newMfaSeed();
+          await prisma.staffAuthenticator.create({ data: { userId: user.id,
+            secret: sealSeed(seed, user.id, "authenticator"), lastStep: -1 } });
+          identities[`${test[1]}:${role}`] = { email, password, seed };
+        }
+      }
+    }
+    env.SHOP_E2E_STAFF = JSON.stringify(identities);
     const category = await prisma.category.create({ data: { name: "Fixture category", slug: "fixture-category" } });
     await prisma.product.createMany({
       data: [
@@ -92,14 +98,6 @@ async function main() {
     const owner = await prisma.user.create({
       data: { email: "order-owner@example.test", role: "CUSTOMER", passwordHash: await bcrypt.hash("fixture-owner-browser-password", 12) },
     });
-    await prisma.user.create({ data: {
-      email: env.SHOP_E2E_FINANCE_EMAIL, role: "ADMIN", staffRole: "FINANCE",
-      passwordHash: await bcrypt.hash(env.SHOP_E2E_FINANCE_PASSWORD, 12),
-    } });
-    await prisma.user.create({ data: {
-      email: env.SHOP_E2E_MANAGER_EMAIL, role: "ADMIN", staffRole: "MANAGER",
-      passwordHash: await bcrypt.hash(env.SHOP_E2E_MANAGER_PASSWORD, 12),
-    } });
     const recoveryUser = await prisma.user.create({ data: {
       email: "recovery-browser@example.test", role: "CUSTOMER",
       passwordHash: await bcrypt.hash("fixture-old-browser-password", 12),

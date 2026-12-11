@@ -58,6 +58,7 @@ dumps/
 !/prisma/staff_sqlite.sql
 !/prisma/inventory_ledger_sqlite.sql
 !/prisma/merchant_settings_sqlite.sql
+!/prisma/privileged_authentication_sqlite.sql
 !/prisma/stock_reservations_sqlite.sql
 !/prisma/migrations/**/migration.sql
 *.sql.gz

@@ -74,6 +74,9 @@ async function seed(directory, settings) {
           reservedDelta: 0, reason: "Synthetic staging fixture" } } } }),
       prisma.coupon.create({ data: { code: "STAGE500", discountType: "FIXED", discountValue: 500, maxUses: 12 } }),
     ]);
+    const operator = await prisma.user.findUniqueOrThrow({ where: { email: adminEmail } });
+    const { authorizeStaff } = require(join(directory, "app/scripts/staff-activation.cjs"));
+    settings.SHOP_STAGE_ADMIN_ACTIVATION = await authorizeStaff(prisma, operator);
   } finally {
     await prisma.$disconnect();
   }
@@ -105,8 +108,11 @@ async function start(fixture) {
     STOCK_RESERVATION_MINUTES: "15", LOG_LEVEL: "info",
     SENTRY_DSN: config.SENTRY_DSN || "", NEXT_PUBLIC_SENTRY_DSN: config.NEXT_PUBLIC_SENTRY_DSN || "",
     SENTRY_AUTH_TOKEN: "",
+    SHOP_MFA_ACTIVE_KEY: fixture ? "fixture" : config.SHOP_MFA_ACTIVE_KEY || "",
+    SHOP_MFA_KEYS: fixture ? JSON.stringify({ fixture: randomBytes(32).toString("base64") }) : config.SHOP_MFA_KEYS || "",
     SHOP_STAGE_ADMIN_PASSWORD: randomSecret(), SHOP_STAGE_CUSTOMER_PASSWORD: randomSecret(),
   };
+  if (!settings.SHOP_MFA_ACTIVE_KEY || !settings.SHOP_MFA_KEYS) throw new Error("Configure a staging-specific MFA key ring.");
   let running = false;
   try {
     copyCheckout(app);

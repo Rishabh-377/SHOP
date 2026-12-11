@@ -1,6 +1,53 @@
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { Secret, TOTP } from "otpauth";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+type FixtureRole = "OWNER" | "FINANCE" | "MANAGER" | "ACTIVATE";
+type StaffFixture = { email: string; password: string; seed?: string; activation?: string };
+const previousSteps = new Map<string, number>();
+
+function staffFixture(role: FixtureRole): StaffFixture {
+  const roster = JSON.parse(process.env.SHOP_E2E_STAFF ?? "{}") as Record<string, StaffFixture>;
+  const staff = roster[`${test.info().title}:${role}`];
+  if (!staff) throw new Error("Staff browser fixture unavailable");
+  return staff;
+}
+
+function codeFor(seed: string, step = Math.floor(Date.now() / 30_000)) {
+  return new TOTP({ secret: Secret.fromBase32(seed) }).generate({ timestamp: step * 30_000 });
+}
+
+async function enterStaffPassword(page: Page, staff: Pick<StaffFixture, "email" | "password">) {
+  await page.getByLabel("Administrator Email").fill(staff.email);
+  await page.getByLabel("Password").fill(staff.password);
+  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\/login\/verify$/);
+}
+
+async function signInStaff(page: Page, role: FixtureRole) {
+  const staff = staffFixture(role);
+  await enterStaffPassword(page, staff);
+  await expect(page.getByLabel("Authenticator code")).toBeVisible();
+  // Use the preceding valid step so the current one remains available for step-up.
+  const remaining = 30_000 - Date.now() % 30_000;
+  if (remaining < 3_000) await new Promise(resolve => setTimeout(resolve, remaining + 100));
+  const step = Math.floor(Date.now() / 30_000) - 1;
+  await page.getByLabel("Authenticator code").fill(codeFor(staff.seed!, step));
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  previousSteps.set(staff.email, step);
+}
+
+async function freshCredentials(form: Page | Locator, staff: StaffFixture, reserve = true) {
+  let step = Math.floor(Date.now() / 30_000);
+  while (step <= (previousSteps.get(staff.email) ?? -1)) {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    step = Math.floor(Date.now() / 30_000);
+  }
+  await form.getByLabel("Your current password").fill(staff.password);
+  await form.getByLabel("Authenticator code").fill(codeFor(staff.seed!, step));
+  if (reserve) previousSteps.set(staff.email, step);
+}
 
 test.beforeEach(async ({ context, baseURL }) => {
   await context.route("**/*", (route) => {
@@ -14,15 +61,13 @@ test.beforeEach(async ({ context, baseURL }) => {
 test("administrator signs in, manages a product, and signs out", async ({ page, context }) => {
   await page.goto("/admin/products");
   await expect(page).toHaveURL(/\/admin\/login/);
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await expect(page).toHaveURL(/\/admin\/products$/);
   const flags = (await context.cookies()).map(({ name, secure, httpOnly, sameSite }) => ({
     name, secure, httpOnly, sameSite,
   }));
   expect(flags).toContainEqual({
-    name: "shop_admin_session_v2", secure: true, httpOnly: true, sameSite: "Lax",
+    name: "shop_staff_session", secure: true, httpOnly: true, sameSite: "Lax",
   });
 
   const archive = page.getByRole("button", { name: "Archive Fixture Archive Item" });
@@ -37,7 +82,7 @@ test("administrator signs in, manages a product, and signs out", async ({ page, 
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page).toHaveURL(/\/admin\/login$/);
-  expect((await context.cookies()).some((cookie) => cookie.name === "shop_admin_session_v2")).toBe(false);
+  expect((await context.cookies()).some((cookie) => cookie.name === "shop_staff_session")).toBe(false);
   await page.goto("/admin/orders");
   await expect(page).toHaveURL(/\/admin\/login/);
 });
@@ -81,7 +126,7 @@ test("customer registration, login, account, logout and cart persist", async ({ 
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Invalid email or administrative password." })).toBeVisible();
-  expect((await context.cookies()).some((cookie) => cookie.name === "shop_admin_session_v2")).toBe(false);
+  expect((await context.cookies()).some((cookie) => cookie.name === "shop_staff_session")).toBe(false);
 
   await page.goto("/products/fixture-cart");
   await page.getByRole("button", { name: "Add to Cart", exact: true }).click();
@@ -160,9 +205,7 @@ test("shows held stock as unavailable publicly and permits a staff stock adjustm
   expect(await catalog.json()).not.toHaveProperty("reservedCount");
 
   await page.goto("/admin/products");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await expect(page).toHaveURL(/\/admin\/products$/);
   const row = page.getByRole("row").filter({ hasText: "Fixture Reserved Item" });
   await expect(row.getByText("1 on hand · 1 reserved")).toBeVisible();
@@ -186,9 +229,7 @@ test("catalog search filters the storefront and the public search endpoint", asy
 
 test("admin can edit a listing and its storefront price without resetting stock", async ({ page }) => {
   await page.goto("/admin/products");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await page.getByRole("link", { name: "Edit Fixture Cart Item" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Updated Cart Fixture");
   await page.getByLabel("Price (USD)", { exact: true }).fill("15.00");
@@ -224,9 +265,7 @@ test("customer return and merchant disposition preserve private order access", a
     expect((await outsidePage.goto("/orders/fixture-return-order"))?.status()).toBe(404);
   } finally { await outsider.close(); }
 
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await expect(page).toHaveURL(/\/admin\/returns$/);
   const row = page.locator("article").filter({ hasText: "RETURN-BROWSER" });
   for (const status of ["approved", "awaiting return", "received"]) {
@@ -252,14 +291,12 @@ test("customer return and merchant disposition preserve private order access", a
   await row.getByLabel("Restore 1 available units").check();
   await row.getByRole("button", { name: "Restore received units" }).click();
   await expect(row.getByText("1 units restored")).toBeVisible();
-  expect((await context.cookies()).some(cookie => cookie.name === "shop_admin_session_v2")).toBe(true);
+  expect((await context.cookies()).some(cookie => cookie.name === "shop_staff_session")).toBe(true);
 });
 
 test("merchant dispatch and case acknowledgment expose only customer-safe history", async ({ page }) => {
   await page.goto("/admin/orders?q=SHIP-BROWSER");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_ADMIN_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_ADMIN_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await expect(page).toHaveURL(/\/admin\/orders$/);
   await page.goto("/admin/orders?q=SHIP-BROWSER");
   const row = page.getByRole("row").filter({ hasText: "SHIP-BROWSER" });
@@ -280,6 +317,7 @@ test("merchant dispatch and case acknowledgment expose only customer-safe histor
   const review = page.locator("article").filter({ hasText: "pi_browser_case" });
   await review.getByText("Review case", { exact: true }).click();
   await review.getByLabel("Private review note").fill("Acknowledged browser fixture");
+  await freshCredentials(review, staffFixture("OWNER"));
   await review.getByRole("button", { name: "Save case decision" }).click();
   await expect(review.getByRole("heading")).toContainText("acknowledged");
   await page.goto("/admin/refunds");
@@ -297,39 +335,38 @@ test("merchant dispatch and case acknowledgment expose only customer-safe histor
 });
 
 test("owner provisions a restricted staff account and revokes its browser", async ({ page, browser, baseURL }) => {
+  test.setTimeout(90_000);
   const email = `staff-${randomBytes(5).toString("hex")}@example.test`;
   const temporary = randomBytes(20).toString("hex");
   const replacement = randomBytes(20).toString("hex");
   await page.goto("/admin/staff");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await expect(page).toHaveURL(/\/admin\/staff$/);
   const create = page.locator("details").filter({ has: page.locator("summary").getByText("Create staff account", { exact: true }) });
   await create.locator("summary").click();
   await create.getByLabel("Staff name").fill("Browser Analyst");
   await create.getByLabel("Staff email").fill(email);
   await create.getByLabel("Temporary password").fill(temporary);
-  await create.getByLabel("Your current password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+  await freshCredentials(create, staffFixture("OWNER"));
   await create.getByRole("button", { name: "Create staff account" }).click();
-  await expect(page.getByText("Staff change recorded.")).toBeVisible();
+  const status = create.getByRole("status");
+  await expect(status).toContainText("Staff change recorded.");
+  const activation = (await status.innerText()).trim().split(/\s+/).at(-1)!;
 
   const restricted = await browser.newContext({ baseURL });
   try {
     const portal = await restricted.newPage();
-    const signIn = async (secret: string) => {
-      await portal.getByLabel("Administrator Email").fill(email);
-      await portal.getByLabel("Password").fill(secret);
-      await portal.getByRole("button", { name: "Sign in to Dashboard" }).click();
-    };
     await portal.goto("/admin/login");
-    await signIn(temporary);
-    await expect(portal).toHaveURL(/\/admin\/staff\/security$/);
-    await portal.getByLabel("Current password").fill(temporary);
+    await enterStaffPassword(portal, { email, password: temporary });
+    await expect(portal.getByRole("heading", { name: "Replace your temporary password" })).toBeVisible();
+    await portal.getByLabel("Activation code").fill(activation);
     await portal.getByLabel("New password").fill(replacement);
-    await portal.getByRole("button", { name: "Change password and sign out" }).click();
-    await expect(portal).toHaveURL(/\/admin\/login$/);
-    await signIn(replacement);
+    await portal.getByRole("button", { name: "Continue", exact: true }).click();
+    const seed = await portal.getByTestId("mfa-setup-key").innerText();
+    await portal.getByLabel("Authenticator code").fill(codeFor(seed));
+    await portal.getByRole("button", { name: "Confirm authenticator" }).click();
+    await expect(portal.getByRole("status")).toContainText("Save these recovery codes offline");
+    await portal.getByRole("link", { name: "Continue to merchant dashboard" }).click();
     await expect(portal).toHaveURL(/\/admin$/);
     await expect(portal.getByRole("link", { name: "Customers", exact: true })).toHaveCount(0);
     const forbidden = await portal.goto("/admin/customers");
@@ -337,7 +374,7 @@ test("owner provisions a restricted staff account and revokes its browser", asyn
     const manage = page.locator("li").filter({ hasText: "Browser Analyst" });
     await manage.getByText("Manage Browser Analyst").click();
     await manage.getByLabel("Action").selectOption("DISABLE");
-    await manage.getByLabel("Your current password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
+    await freshCredentials(manage, staffFixture("OWNER"));
     await manage.getByRole("button", { name: "Confirm staff change" }).click();
     await expect(manage.getByText("Disabled", { exact: true })).toBeVisible();
     await portal.goto("/admin");
@@ -347,9 +384,7 @@ test("owner provisions a restricted staff account and revokes its browser", asyn
 
 test("merchant analytics filters the captured ledger and exports date-filtered CSV", async ({ page }) => {
   await page.goto("/admin/analytics");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await expect(page).toHaveURL(/\/admin\/analytics$/);
   await expect(page.getByRole("heading", { name: "Captured sales and refunds · minor units" })).toBeVisible();
   await page.getByLabel("Period").selectOption("today");
@@ -367,9 +402,7 @@ test("merchant analytics filters the captured ledger and exports date-filtered C
 
 test("owner previews, imports and finds a listing by SKU and low-stock threshold", async ({ page }) => {
   await page.goto("/admin/products/import");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await expect(page).toHaveURL(/\/admin\/products\/import$/);
   await page.getByLabel("CSV file").setInputFiles({ name: "fixture.csv", mimeType: "text/csv", buffer: Buffer.from(
     "sku,slug,title,description,price_minor,available_stock,category_slug,image_path,active\r\n" +
@@ -399,9 +432,7 @@ test("owner previews, imports and finds a listing by SKU and low-stock threshold
 
 test("merchant customer directory captures order evidence and excludes guest matches", async ({ page }) => {
   await page.goto("/admin/customers");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await page.getByLabel("Name or email").fill("order-owner@example.test");
   await page.getByLabel("Segment").selectOption("returning");
   await page.getByRole("button", { name: "Filter", exact: true }).click();
@@ -421,17 +452,17 @@ test("owner changes public settings and reads redacted merchant activity on mobi
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/admin/settings");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_STAFF_OWNER_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "OWNER");
   await expect(page.getByRole("navigation", { name: "Administration" })).toBeVisible();
   await page.getByLabel("Store name", { exact: true }).fill("Browser Fixture Shop");
   await page.getByLabel("Homepage headline").fill("Browser fixture headline");
   await page.getByLabel("Store announcement").fill("<script>unsafe fixture</script>");
+  await freshCredentials(page, staffFixture("OWNER"), false);
   await page.getByRole("button", { name: "Save store settings" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Check the text" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Check the settings" })).toBeVisible();
   await page.getByLabel("Store announcement").fill("Synthetic browser fixture announcement");
   await page.getByLabel("Reporting timezone offset from UTC in minutes").fill("330");
+  await freshCredentials(page, staffFixture("OWNER"));
   await page.getByRole("button", { name: "Save store settings" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Store settings saved." })).toBeVisible();
   await page.getByRole("link", { name: "Activity", exact: true }).click();
@@ -592,9 +623,7 @@ test("password recovery redeems a synthetic link once and invalidates the origin
 
 test("the merchant refund page records a fixture commitment and releases it on decline", async ({ page }) => {
   await page.goto("/admin/refunds");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_FINANCE_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_FINANCE_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "FINANCE");
   await expect(page).toHaveURL(/\/admin\/refunds$/);
   await page.goto("/admin/refunds?order=fixture-return-order");
   await expect(page.getByText("Stripe refund execution is disabled in this environment.")).toBeVisible();
@@ -619,13 +648,53 @@ test("the merchant refund page records a fixture commitment and releases it on d
 
 test("a manager can read the customer directory while owner-only routes stay private", async ({ page }) => {
   await page.goto("/admin/customers");
-  await page.getByLabel("Administrator Email").fill(process.env.SHOP_E2E_MANAGER_EMAIL!);
-  await page.getByLabel("Password").fill(process.env.SHOP_E2E_MANAGER_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in to Dashboard" }).click();
+  await signInStaff(page, "MANAGER");
   await expect(page).toHaveURL(/\/admin\/customers$/);
   await expect(page.getByRole("heading", { name: "Customers", exact: true })).toBeVisible();
   const denied = await page.goto("/admin/staff");
   expect(denied?.status()).toBe(404);
   expect(denied?.headers()["cache-control"]).toContain("no-store");
-  await expect(page.getByText(process.env.SHOP_E2E_STAFF_OWNER_EMAIL!, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Staff", exact: true })).toHaveCount(0);
+});
+
+test("existing owner activates securely, replaces a lost authenticator and signs out everywhere", async ({ page }) => {
+  const staff = staffFixture("ACTIVATE");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin");
+  await enterStaffPassword(page, staff);
+  await expect(page.getByRole("heading", { name: "Activate your staff account" })).toBeVisible();
+  expect((await page.request.get("/api/admin/exports?type=sales")).status()).toBe(404);
+  await page.getByLabel("Activation code").fill(staff.activation!);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const seed = await page.getByTestId("mfa-setup-key").innerText();
+  const step = Math.floor(Date.now() / 30_000);
+  const eligible = new Set([codeFor(seed, step), codeFor(seed, step - 1)]);
+  const invalid = ["000000", "000001", "000002"].find(candidate => !eligible.has(candidate));
+  await page.getByLabel("Authenticator code").fill(invalid!);
+  await page.getByRole("button", { name: "Confirm authenticator" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Verification failed" })).toBeVisible();
+  await page.getByLabel("Authenticator code").fill(codeFor(seed));
+  await page.getByRole("button", { name: "Confirm authenticator" }).click();
+  const receipt = page.getByRole("status");
+  await expect(receipt).toContainText("Save these recovery codes offline");
+  const recoveryCode = (await receipt.innerText()).match(/[a-f0-9]{4}(?:-[a-f0-9]{4}){7}/)?.[0];
+  if (!recoveryCode) throw new Error("Recovery codes missing");
+  await page.getByRole("link", { name: "Continue to merchant dashboard" }).click();
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await enterStaffPassword(page, staff);
+
+  await page.getByText("Use a recovery code").click();
+  await page.getByLabel("Recovery code").fill(recoveryCode);
+  await page.getByRole("button", { name: "Use recovery code" }).click();
+  const replacement = await page.getByTestId("mfa-setup-key").innerText();
+  expect(replacement).not.toBe(seed);
+  expect((await page.request.get("/api/admin/exports?type=sales")).status()).toBe(404);
+  await page.getByLabel("Authenticator code").fill(codeFor(replacement));
+  await page.getByRole("button", { name: "Confirm authenticator" }).click();
+  await expect(receipt).toContainText("Save these recovery codes offline");
+  await page.goto("/admin/staff/security");
+  await expect(page.getByText("Current session")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out everywhere" }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
+  expect((await page.request.get("/api/admin/exports?type=sales")).status()).toBe(404);
 });

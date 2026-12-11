@@ -1,6 +1,6 @@
 const { spawn, execFileSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
-const { mkdtempSync, chmodSync } = require("node:fs");
+const { mkdtempSync, chmodSync, existsSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { createServer } = require("node:net");
@@ -52,6 +52,11 @@ async function main() {
   env.SHOP_MAIL_CAPTURE_DIRECTORY = mailDirectory;
   console.log(`Private synthetic mail: ${mailDirectory}`);
   if (demo) {
+    const { credentialsPath, readCredentials, writeCredentials } = require("./local-demo-secrets.cjs");
+    const path = credentialsPath("commercial-demo-mfa.json");
+    if (!existsSync(path)) writeCredentials(path, { fixture: randomBytes(32).toString("base64") });
+    env.SHOP_MFA_ACTIVE_KEY = "fixture";
+    env.SHOP_MFA_KEYS = JSON.stringify(readCredentials(path));
     env.AUTH_SECRET = randomBytes(32).toString("hex");
     run(["scripts/seed-commercial-demo.cjs"]);
     env.NODE_ENV = "production";

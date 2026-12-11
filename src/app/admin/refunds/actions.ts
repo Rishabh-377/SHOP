@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { prepareFreshGuard } from "@/lib/staff-security";
 import { getCurrentAdmin } from "@/lib/auth";
 import { approveRefund, rejectRefund, refundReasons, requestRefund, syntheticCommerce } from "@/lib/refunds";
 import { executeRefund, refundExecutionEnabled } from "@/lib/stripe-refunds";
@@ -32,7 +33,8 @@ export async function confirmRefund(_state: { message?: string; error?: string }
   if (!operator || typeof id !== "string" || id.length > 128 || form.get("confirm") !== "yes" ||
       (!syntheticCommerce() && !refundExecutionEnabled())) return { error: "Refund execution is unavailable." };
   try {
-    const refund = await approveRefund(id, operator.userId);
+    const guard = await prepareFreshGuard(operator, "refunds.approve", "REFUND_APPROVAL", id, form);
+    const refund = await approveRefund(id, operator.userId, guard);
     if (!refund) return { error: "This request requires approval by eligible staff." };
     if (refund.source === "SHOP") await executeRefund(id);
     revalidatePath("/admin/refunds");

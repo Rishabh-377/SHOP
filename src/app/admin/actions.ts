@@ -6,10 +6,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { setAdminSessionCookie, clearAdminSessionCookie, getCurrentAdmin } from "@/lib/auth";
+import { setStaffChallengeCookie, clearAdminSessionCookie, getCurrentAdmin } from "@/lib/auth";
 import { updateOnHandStock } from "@/lib/admin-stock";
 import { staffPermissions } from "@/lib/staff-permissions";
-import { signAdminToken } from "@/lib/admin-session";
+import { startStaffChallenge, revokeStaffSessions, prepareFreshGuard } from "@/lib/staff-security";
 import { getLoginRedirect } from "@/lib/login-redirect";
 import { logAuditEvent } from "@/lib/audit";
 import { logger } from "@/lib/logger";
@@ -40,7 +40,6 @@ export async function loginAdmin(_previousState: unknown, formData: FormData) {
     return invalidAdminCredentials;
   }
 
-  let mustChangePassword = false;
   try {
     const user = await prisma.user.findUnique({
       where: { email },
@@ -49,20 +48,20 @@ export async function loginAdmin(_previousState: unknown, formData: FormData) {
     });
     const passwordMatches = await bcrypt.compare(password, user?.passwordHash ?? unknownAdminPasswordHash);
     if (!user || user.role !== "ADMIN" || !passwordMatches || user.staffDisabledAt || !staffPermissions(user.staffRole).length) {
-      await logAuditEvent({ action: "ADMIN_LOGIN_FAILED" });
       return invalidAdminCredentials;
     }
 
-    const token = await signAdminToken({ userId: user.id, email: user.email, role: user.role, version: user.staffVersion });
-    mustChangePassword = user.staffMustChangePassword;
-    await setAdminSessionCookie(token);
-    await logAuditEvent({ userId: user.id, action: "ADMIN_LOGIN_SUCCESS" });
+    const token = await startStaffChallenge({ userId: user.id, version: user.staffVersion }, user.staffMustChangePassword,
+      getLoginRedirect(formData.get("from"), "admin"));
+    if (!token) return invalidAdminCredentials;
+    await clearAdminSessionCookie();
+    await setStaffChallengeCookie(token);
   } catch {
     logger.error("admin_login_unavailable");
     return invalidAdminCredentials;
   }
 
-  redirect(mustChangePassword ? "/admin/staff/security" : getLoginRedirect(formData.get("from"), "admin"));
+  redirect("/admin/login/verify");
 }
 
 /**
@@ -70,8 +69,9 @@ export async function loginAdmin(_previousState: unknown, formData: FormData) {
  */
 export async function logoutAdmin() {
   try {
-    const currentAdmin = await getCurrentAdmin(undefined, true);
+    const currentAdmin = await getCurrentAdmin();
     if (currentAdmin) {
+      await revokeStaffSessions(currentAdmin, currentAdmin.sessionId);
       await logAuditEvent({
         userId: currentAdmin.userId,
         userEmail: currentAdmin.email,
@@ -304,7 +304,9 @@ export async function recoverExpiredReservation(form: FormData) {
     redirect("/admin/orders?recovery=invalid");
   }
   try {
-    await attachExpiredCheckoutIntent(attemptId, intentId);
+    const guard = await prepareFreshGuard(admin, "reconciliation.write", "RESERVATION_INTENT_LINK",
+      `${attemptId}:${intentId}`, form);
+    await attachExpiredCheckoutIntent(attemptId, intentId, guard);
   } catch {
     redirect("/admin/orders?recovery=failed");
   }

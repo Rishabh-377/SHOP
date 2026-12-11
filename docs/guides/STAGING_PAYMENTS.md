@@ -149,3 +149,7 @@ The earlier refund-observation section describes the Phase 5E baseline. Phase 6 
 ## Next.js 16 staging build
 
 The fixture launcher builds with Turbopack in the disposable staging checkout after applying and validating the PostgreSQL migrations and generating its own Prisma client. The smoke command continues to use signed synthetic events and checks cleanup authorization and exactly-once stock release. These fixtures exercise application behavior; real Stripe sandbox acceptance still requires rotated credentials and a separate pass.
+
+## Staging staff MFA
+
+The isolated fixture launcher puts the synthetic administrator activation in its existing private session file. Enter it after the fixture password, then complete authenticator setup. For an approved Stripe test-mode staging session, configure staging-specific `SHOP_MFA_KEYS` and `SHOP_MFA_ACTIVE_KEY` in the existing private staging configuration.

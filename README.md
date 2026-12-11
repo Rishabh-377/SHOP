@@ -16,7 +16,7 @@ Storefront · Customer accounts · Merchant operations · Inventory · Payments
 
 </div>
 
-> **Development status:** Verified local and staging-fixture workflows; not approved for live commerce. The current checkout is USD-based. Indian localization, payment integration, hosted operational checks and privileged MFA remain release gates.
+> **Development status:** Verified local and staging-fixture workflows; not approved for live commerce. The current checkout is USD-based. Indian localization, payment integration, hosted operational checks and the privileged MFA cutover remain release gates.
 
 ## Overview
 
@@ -30,7 +30,7 @@ SHOP combines a customer-facing storefront and a role-protected merchant workspa
 | Cart, wishlist and customer accounts | Inventory reservations and movement history |
 | Saved addresses and private order history | Fulfillment, manual tracking and returns |
 | Email verification and account recovery | Refund review and independent approval |
-| Stripe PaymentIntent checkout | Staff permissions, customer directory and analytics |
+| Stripe PaymentIntent checkout | Staff MFA, permission controls, customer directory and analytics |
 
 Financial and identity controls include server-authoritative prices, signed webhook verification, bounded inventory and coupon reservations, scoped guest recovery, session revocation and audited merchant operations.
 
@@ -85,7 +85,7 @@ Next.js 16 App Router and React render the storefront and merchant workspace. Se
 
 ## Verification
 
-Phase 7.3 local verification passed **159 automated tests · 21 Chrome tests · 61 PostgreSQL integration tests**. SHOP uses Next.js 16.5.1 with Turbopack and ESLint 10.16.0. Type checks generate framework route types before running TypeScript. See the [verification ledger](docs/engineering/TASKS.md#phase-73-nextjs-and-eslint-migration).
+Phase 8A local verification includes **172 automated tests and 22 Chrome tests** alongside the PostgreSQL integration suite. SHOP uses Next.js 16.5.1 with Turbopack and ESLint 10.16.0. Type checks generate framework route types before running TypeScript. See the [verification ledger](docs/engineering/TASKS.md#phase-8a-privileged-authentication).
 
 ```sh
 npm test

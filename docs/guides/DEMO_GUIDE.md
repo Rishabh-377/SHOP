@@ -54,3 +54,7 @@ The existing owner stays in `commercial-demo.json`. The demo provisions Catalog,
 ## Next.js 16 launchers
 
 `npm run dev` still uses `prisma/dev.db` and Next writes its development output to `.next/dev`. `npm run demo` still uses `prisma/commercial-demo.db` and builds then starts a production-mode site from `.next-demo` on port 3100. Both generate a SQLite client and use loopback fixture settings. For PostgreSQL staging use the separate fixture checkout in [the staging guide](STAGING_PAYMENTS.md#local-fixture-setup).
+
+## Demo staff authenticators
+
+The local demo launcher stores a unique fixture MFA key ring alongside the existing owner-only credentials. It writes a separate protected file with expiring activation codes for unpaired synthetic staff. Use the reported file and the matching fixture password to enroll. Later logins require the authenticator. The demo keeps existing enrolled factors between runs.

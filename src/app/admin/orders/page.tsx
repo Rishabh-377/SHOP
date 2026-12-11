@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FreshCredentials } from "@/components/admin/FreshCredentials";
 import { runReservationCleanup, recoverExpiredReservation } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -48,7 +49,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
               <p>{hold.id} · {hold.reservations.map((item) => `${item.quantity} ${item.status}`).join(", ")}</p>
               {hold.cleanupError && <p>{hold.cleanupError}</p>}
               {!paymentDisabled && can("reconciliation.write") && hold.cleanupError === "ATTACH_VERIFIED_INTENT" && (
-                <form action={recoverExpiredReservation} className="flex flex-wrap gap-2">
+                <form action={recoverExpiredReservation} className="flex flex-wrap gap-2"><FreshCredentials />
                   <input type="hidden" name="attemptId" value={hold.id} />
                   <input className="border rounded px-2" name="intentId" aria-label="Stripe PaymentIntent" required />
                   <button className="underline" type="submit">Verify Stripe reference</button>

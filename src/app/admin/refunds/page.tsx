@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { FreshCredentials } from "@/components/admin/FreshCredentials";
 import { IdentityForm } from "@/components/IdentityForm";
 import { requireAdminPage } from "@/lib/auth";
 import { financialSummary } from "@/lib/financial-summary";
@@ -62,6 +63,7 @@ export default async function RefundsPage({ searchParams }: {
         {canApprove && record.status === "REQUESTED" && record.requestedBy !== operator.userId && <details className="mt-2"><summary>Review approval</summary>
           <IdentityForm action={confirmRefund} submit={summary.sample ? "Confirm synthetic refund" : "Approve sandbox refund"}>
             <input type="hidden" name="refundId" value={record.id} />
+      <FreshCredentials />
             <label><input type="checkbox" name="confirm" value="yes" required /> Approve this exact amount</label>
           </IdentityForm>
         </details>}

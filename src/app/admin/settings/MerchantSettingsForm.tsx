@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { ChangeEvent } from "react";
+import { FreshCredentials } from "@/components/admin/FreshCredentials";
 import { IdentityForm } from "@/components/IdentityForm";
 import type { MerchantSettings } from "@/lib/merchant-settings";
 import { updateMerchantSettings } from "./actions";
@@ -37,5 +38,6 @@ export function MerchantSettingsForm({ settings }: { settings: MerchantSettings 
     <p id="reporting-offset" className="text-sm">A fixed offset applies all year. Adjust it if your business follows daylight saving time.</p>
     <label><input type="checkbox" name="orderNotificationPreference" checked={notifications} onChange={event => setNotifications(event.target.checked)} /> Enable order notifications when delivery is configured</label>
     <p className="text-sm">This stores your preference. Order notification delivery has no configured provider.</p>
+      <FreshCredentials />
   </IdentityForm>;
 }

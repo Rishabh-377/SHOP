@@ -4,6 +4,8 @@ const { resolve } = require("node:path");
 const { PrismaClient } = require("../src/generated/prisma/client.ts");
 const { createDatabaseAdapter } = require("./prisma-adapter.cjs");
 const bcrypt = require("bcryptjs");
+const { randomUUID } = require("node:crypto");
+const { authorizeStaff } = require("./staff-activation.cjs");
 const { credentialsPath, readCredentials, writeCredentials, password } = require("./local-demo-secrets.cjs");
 const { DatabaseSync } = require("node:sqlite");
 const { applyIdentityMigration, applyCommerceMigrations } = require("./dev-database.cjs");
@@ -142,6 +144,16 @@ async function main() {
         expectedAmount: 1200, receivedAmount: 1000, currency: "usd",
       } });
     }, { timeout: 15000 });
+    const activate = await prisma.user.findMany({ where: { role: "ADMIN", staffDisabledAt: null,
+      id: { in: ["demo-administrator", ...demoStaff.map(([key]) => `demo-staff-${key}`)] }, staffAuthenticator: null },
+      select: { id: true, email: true, staffRole: true, staffVersion: true } });
+    if (activate.length) {
+      const codes = {};
+      for (const staff of activate) codes[staff.email] = await authorizeStaff(prisma, staff);
+      const activationPath = credentialsPath(`commercial-demo-activation-${randomUUID()}.json`);
+      writeCredentials(activationPath, codes);
+      console.log(`Demo activation codes (owner-only, 15 minutes): ${activationPath}`);
+    }
     console.log(`Demo credentials (owner-only): ${path}`);
     console.log(`Demo staff credentials (owner-only): ${staffPath}`);
   } finally { await prisma.$disconnect(); }
