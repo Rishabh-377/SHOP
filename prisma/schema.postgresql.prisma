@@ -566,9 +566,12 @@ model StaffChallenge {
   expiresAt DateTime @map("expires_at")
   returnTo  String   @map("return_to")
   pending   String?
+  originSessionId String? @map("origin_session_id")
+  originSession StaffSession? @relation(fields: [originSessionId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, purpose])
+  @@index([originSessionId])
   @@index([expiresAt])
   @@map("staff_challenges")
 }
@@ -584,6 +587,8 @@ model StaffSession {
   seenAt    DateTime @map("seen_at")
   revokedAt DateTime? @map("revoked_at")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  replacements StaffChallenge[]
 
   @@index([userId, revokedAt])
   @@index([expiresAt])

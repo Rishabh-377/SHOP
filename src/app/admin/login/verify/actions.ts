@@ -4,9 +4,10 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentAdmin, setAdminSessionCookie, setStaffChallengeCookie } from "@/lib/auth";
 import { beginEnrollment, CHALLENGE_COOKIE, confirmEnrollment, finishStaffLogin, getStaffChallenge, replaceTemporaryPassword,
-  freshStaffGuard, renewStaffFactor, revokeStaffSessions } from "@/lib/staff-security";
+  freshStaffGuard, isEnrollmentStage, renewStaffFactor, revokeStaffSessions, STAFF_COOKIE } from "@/lib/staff-security";
 import { staffPassword } from "@/lib/staff-accounts";
 import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
+import { logoutAdmin } from "../../actions";
 import type { IdentityResult } from "@/app/actions/identity";
 
 const denied = { error: "Verification failed. Check your credentials or wait for a new authenticator code." };
@@ -14,7 +15,9 @@ const denied = { error: "Verification failed. Check your credentials or wait for
 export async function verifyStaff(_state: IdentityResult, form: FormData): Promise<IdentityResult> {
   let destination: string;
   try {
-    const challenge = await getStaffChallenge((await cookies()).get(CHALLENGE_COOKIE)?.value);
+    const store = await cookies();
+    const token = store.get(STAFF_COOKIE)?.value;
+    const challenge = await getStaffChallenge(store.get(CHALLENGE_COOKIE)?.value, token);
     if (!challenge || !await takeLimit("staff-mfa-origin", trustedClient(await headers()), 120, 300) ||
         !await takeLimit("staff-mfa-account", challenge.userId, 10, 300) ||
         !await takeLimit("staff-mfa-challenge", challenge.digest, 8, 300)) return denied;
@@ -25,8 +28,8 @@ export async function verifyStaff(_state: IdentityResult, form: FormData): Promi
       if (!token) return denied;
       await setStaffChallengeCookie(token);
       destination = "/admin/login/verify";
-    } else if (challenge.purpose === "ENROLL") {
-      const result = await confirmEnrollment(challenge, form.get("otp"));
+    } else if (isEnrollmentStage(challenge.purpose)) {
+      const result = await confirmEnrollment(challenge, form.get("otp"), token);
       if (!result) return denied;
       await setAdminSessionCookie(result.token);
       return { message: `Save these recovery codes offline. Each code works once and expires after one year.\n\n${result.codes.join("\n")}` };
@@ -76,6 +79,6 @@ export async function revokeStaffSession(form: FormData) {
   if (typeof submitted !== "string" || (submitted !== "all" && !/^[\da-f-]{36}$/.test(submitted))) return;
   const id = submitted === "all" ? undefined : submitted;
   await revokeStaffSessions(staff, id);
-  if (!id || id === staff.sessionId) redirect("/admin/login");
+  if (!id || id === staff.sessionId) return logoutAdmin();
   redirect("/admin/staff/security");
 }

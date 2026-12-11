@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { staffMutationGuard } from "@/lib/staff-security";
 import { getCurrentAdmin } from "@/lib/auth";
 import { dispositions, inspectReturnItem, restockReturnItem, reviewReturn, reviewStages } from "@/lib/returns";
 
@@ -18,12 +19,14 @@ export async function manageReturn(_state: { message?: string; error?: string } 
   const parsed = actionInput.safeParse(Object.fromEntries(form));
   const refused = { error: "Unable to apply that decision. Check the current status and item quantity." };
   if (!parsed.success) return refused;
-  const operator = await getCurrentAdmin(parsed.data.kind === "restock" ? "returns.restock" : "returns.write");
+  const permission = parsed.data.kind === "restock" ? "returns.restock" : "returns.write";
+  const operator = await getCurrentAdmin(permission);
   if (!operator) return refused;
   try {
     const action = { ...parsed.data, actor: operator.userId };
-    const changed = action.kind === "review" ? await reviewReturn(action) :
-      action.kind === "inspect" ? await inspectReturnItem(action) : await restockReturnItem(action);
+    const guard = staffMutationGuard(operator, permission);
+    const changed = action.kind === "review" ? await reviewReturn(action, guard) :
+      action.kind === "inspect" ? await inspectReturnItem(action, guard) : await restockReturnItem(action, guard);
     if (!changed) return refused;
     revalidatePath("/admin/returns");
     revalidatePath("/orders/[id]", "page");

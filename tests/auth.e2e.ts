@@ -698,3 +698,25 @@ test("existing owner activates securely, replaces a lost authenticator and signs
   await expect(page).toHaveURL(/\/admin\/login$/);
   expect((await page.request.get("/api/admin/exports?type=sales")).status()).toBe(404);
 });
+
+test("cancels an in-progress authenticator replacement and signs out the originating browser", async ({ page, context }) => {
+  await page.goto("/admin/login");
+  await signInStaff(page, "OWNER");
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.goto("/admin/staff/security");
+  const section = page.locator("details").filter({ has: page.getByText("Replace authenticator", { exact: true }) });
+  await section.locator("summary").click();
+  await freshCredentials(section, staffFixture("OWNER"));
+  await section.getByRole("button", { name: "Begin replacement" }).click();
+  await expect(page.getByRole("heading", { name: "Set up your authenticator" })).toBeVisible();
+  const current = (await context.cookies()).filter(cookie =>
+    cookie.name === "shop_staff_challenge" || cookie.name === "shop_staff_session");
+  expect(current).toHaveLength(2);
+
+  await page.getByRole("button", { name: "Cancel and sign out" }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
+  await context.addCookies(current);
+  await page.goto("/admin/login/verify");
+  await expect(page).toHaveURL(/\/admin\/login$/);
+  expect((await page.request.get("/api/admin/exports?type=sales")).status()).toBe(404);
+});

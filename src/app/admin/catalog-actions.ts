@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentAdmin } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { stockTransaction } from "@/lib/stock-transaction";
+import { authorizeStaffMutation } from "@/lib/staff-security";
 import { logAuditEvent } from "@/lib/audit";
 
 function integer(form: FormData, key: string, fallback: number | null) {
@@ -40,10 +41,13 @@ export async function saveCoupon(form: FormData) {
   const data = parsed.data;
   let saved = false;
   try {
-    saved = id ? (await prisma.coupon.updateMany({
-      where: { id, ...(data.maxUses === null ? {} : { currentUses: { lte: data.maxUses } }) },
-      data,
-    })).count === 1 : !!await prisma.coupon.create({ data });
+    saved = await stockTransaction(async tx => {
+      if (!await authorizeStaffMutation(tx, admin, "coupons.write")) return false;
+      return id ? (await tx.coupon.updateMany({
+        where: { id, ...(data.maxUses === null ? {} : { currentUses: { lte: data.maxUses } }) },
+        data,
+      })).count === 1 : !!await tx.coupon.create({ data });
+    });
   } catch {
     // Duplicate codes and concurrent conflicts leave existing usage and holds intact.
   }
@@ -68,8 +72,11 @@ export async function saveCategory(form: FormData) {
   if (!id && !slug) redirect("/admin/categories?result=invalid");
   let saved = false;
   try {
-    saved = id ? (await prisma.category.updateMany({ where: { id }, data: parsed.data })).count === 1
-      : !!await prisma.category.create({ data: { ...parsed.data, slug } });
+    saved = await stockTransaction(async tx => {
+      if (!await authorizeStaffMutation(tx, admin, "coupons.write")) return false;
+      return id ? (await tx.category.updateMany({ where: { id }, data: parsed.data })).count === 1
+        : !!await tx.category.create({ data: { ...parsed.data, slug } });
+    });
   } catch {
     // Preserve the existing category and product relationships on a conflict.
   }
@@ -89,7 +96,10 @@ export async function assignProductCategory(form: FormData) {
   const [id, categoryId] = ids.data;
   let saved = false;
   try {
-    saved = (await prisma.product.updateMany({ where: { id }, data: { categoryId: categoryId || null } })).count === 1;
+    saved = await stockTransaction(async tx => {
+      if (!await authorizeStaffMutation(tx, admin, "categories.write")) return false;
+      return (await tx.product.updateMany({ where: { id }, data: { categoryId: categoryId || null } })).count === 1;
+    });
   } catch {
     // Prisma enforces the category foreign key if a category changes concurrently.
   }

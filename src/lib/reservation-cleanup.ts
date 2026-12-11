@@ -1,4 +1,4 @@
-import type { FreshGuard } from "./staff-security";
+import type { FreshGuard, StaffGuard } from "./staff-security";
 import type { CheckoutAttempt } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { resolveCheckoutIntent } from "./checkout-intent";
@@ -44,7 +44,7 @@ async function reconcileTerminal(intent: Stripe.PaymentIntent) {
   return true;
 }
 
-export async function cleanExpiredReservations() {
+export async function cleanExpiredReservations(guard?: StaffGuard) {
   const candidates = await prisma.checkoutAttempt.findMany({
     where: eligible(new Date()), orderBy: [{ reservationExpiresAt: "asc" }, { id: "asc" }], take: 3,
   });
@@ -53,6 +53,7 @@ export async function cleanExpiredReservations() {
     const now = new Date();
     const leaseUntil = new Date(now.getTime() + leaseMs);
     const attempt = await stockTransaction(async (tx) => {
+      if (guard && !await guard(tx)) throw new Error("Staff session unavailable");
       const claim = await tx.checkoutAttempt.updateMany({
         where: { id: candidate.id, ...eligible(now) }, data: { cleanupAfter: leaseUntil },
       });

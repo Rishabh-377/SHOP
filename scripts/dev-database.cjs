@@ -94,6 +94,7 @@ const commerceMigrations = [
   ["staff_sqlite.sql", [], ["users", "staff_role", "staff_version", "staff_disabled_at", "staff_must_change_password"]],
   ["inventory_ledger_sqlite.sql", ["inventory_movements", "inventory_movements_product_id_created_at_idx"], ["products", "low_stock_threshold"]],
   ["merchant_settings_sqlite.sql", ["merchant_settings"], ["merchant_settings", "low_stock_default", "reporting_offset_minutes"]],
+  ["staff_replacement_origin_sqlite.sql", ["staff_challenges_origin_session_id_idx"], ["staff_challenges", "origin_session_id"]],
 ];
 
 function commerceState(db, names, orderColumn) {

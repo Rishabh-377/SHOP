@@ -1,3 +1,4 @@
+import type { StaffGuard } from "./staff-security";
 import { staffAllowed } from "./staff-permissions";
 import { FulfillmentStatus } from "@/types/enums";
 import { logger } from "./logger";
@@ -20,12 +21,12 @@ export function fulfillmentOptions(order: { fulfillmentStatus: string; paymentSt
 
 export async function recordFulfillment(input: { orderId: string; actor: string; status: FulfillmentStatus;
   carrier?: string; tracking?: string; note?: string;
-}) {
+}, guard: StaffGuard) {
   if (!Object.values(FulfillmentStatus).includes(input.status) || (input.note?.length ?? 0) > 500) return false;
   if (input.status === "SHIPPED" && (!carriers.some(value => value === input.carrier) ||
       !/^[A-Za-z0-9][A-Za-z0-9 -]{2,79}$/.test(input.tracking ?? ""))) return false;
   const updated = await stockTransaction(async tx => {
-    if (!await staffAllowed(tx, input.actor, "fulfillment.write") ||
+    if (!await guard(tx) || !await staffAllowed(tx, input.actor, "fulfillment.write") ||
         !await lockOrder(tx, input.orderId)) return false;
     const order = await tx.order.findUniqueOrThrow({ where: { id: input.orderId } });
     if (order.fulfillmentStatus === input.status) return input.status !== "SHIPPED" ||

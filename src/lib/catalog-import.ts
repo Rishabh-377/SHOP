@@ -1,3 +1,4 @@
+import type { StaffGuard } from "./staff-security";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
@@ -117,11 +118,11 @@ export async function previewCatalog(raw: string, mode: ImportMode) {
   return { rows, errors: planned.errors };
 }
 
-export async function importCatalog(raw: string, mode: ImportMode, actorId: string) {
+export async function importCatalog(raw: string, mode: ImportMode, actorId: string, guard: StaffGuard) {
   const { rows, errors } = parseCatalog(raw);
   if (errors.length) return { count: 0, errors };
   return stockTransaction(async tx => {
-    if (!await staffAllowed(tx, actorId, "products.write") ||
+    if (!await guard(tx) || !await staffAllowed(tx, actorId, "products.write") ||
         (mode === "create" && !await staffAllowed(tx, actorId, "inventory.write"))) {
       return { count: 0, errors: ["Import access is unavailable."] };
     }

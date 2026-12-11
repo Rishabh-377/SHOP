@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prepareFreshGuard } from "@/lib/staff-security";
+import { prepareFreshGuard, staffMutationGuard } from "@/lib/staff-security";
 import { getCurrentAdmin } from "@/lib/auth";
 import { approveRefund, rejectRefund, refundReasons, requestRefund, syntheticCommerce } from "@/lib/refunds";
 import { executeRefund, refundExecutionEnabled } from "@/lib/stripe-refunds";
@@ -18,7 +18,7 @@ export async function submitRefund(_state: { message?: string; error?: string } 
   const parsed = requestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "Enter the amount in minor units and confirm the request." };
   try {
-    const refund = await requestRefund({ ...parsed.data, key: parsed.data.requestKey, actor: operator.userId });
+    const refund = await requestRefund({ ...parsed.data, key: parsed.data.requestKey, actor: operator.userId }, staffMutationGuard(operator, "refunds.request"));
     if (!refund) return { error: "No refundable balance or payment evidence is available for this request." };
     revalidatePath("/admin/refunds");
     return { message: "Refund request recorded for approval." };
@@ -51,7 +51,7 @@ export async function declineRefund(_state: { message?: string; error?: string }
   const refused = { error: "Only outstanding requests can be declined." };
   if (!operator || !parsed.success) return refused;
   try {
-    if (!await rejectRefund(parsed.data.refundId, operator.userId, parsed.data.note)) return refused;
+    if (!await rejectRefund(parsed.data.refundId, operator.userId, parsed.data.note, staffMutationGuard(operator, "refunds.request"))) return refused;
     revalidatePath("/admin/refunds");
     return { message: "Refund request declined and its commitment released." };
   } catch {
