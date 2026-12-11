@@ -3,6 +3,7 @@
 Use the current engineering and operational guides for development. Historical reports are retained for traceability and may describe superseded architecture or release decisions.
 
 ## Engineering
+- [Privileged authentication](engineering/PRIVILEGED_AUTHENTICATION.md)
 - [Architecture](engineering/ARCHITECTURE.md)
 - [Project context](engineering/PROJECT_CONTEXT.md)
 - [Task and verification ledger](engineering/TASKS.md)

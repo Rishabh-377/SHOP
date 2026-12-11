@@ -57,3 +57,7 @@ Staff roles, analytics and CSV, catalog imports and stock movements, the custome
 ### Phase 7.3 handoff
 
 Move to the supported Next.js 16 and ESLint 10 releases after owner review and passing hosted CI. Compare repeat production timings before rollout and continue tracking Sentry 11 and the paired Stripe browser SDK upgrade separately. Real Stripe sandbox verification with rotated credentials remains a production release gate.
+
+### Phase 8A handoff
+
+Privileged MFA, recovery and server-side staff session controls are implemented on the Phase 8A branch. Owner activation, key custody and the recovery ceremony form the rollout gate. [Phase 8A verification](../engineering/TASKS.md#phase-8a-privileged-authentication)

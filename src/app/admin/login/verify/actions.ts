@@ -2,7 +2,6 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import bcrypt from "bcryptjs";
 import { getCurrentAdmin, setAdminSessionCookie, setStaffChallengeCookie } from "@/lib/auth";
 import { beginEnrollment, CHALLENGE_COOKIE, confirmEnrollment, finishStaffLogin, getStaffChallenge, replaceTemporaryPassword,
   freshStaffGuard, renewStaffFactor, revokeStaffSessions } from "@/lib/staff-security";
@@ -22,7 +21,7 @@ export async function verifyStaff(_state: IdentityResult, form: FormData): Promi
     if (challenge.purpose === "TEMP") {
       const password = staffPassword.safeParse(form.get("password"));
       if (!password.success) return { error: "Use at least 16 characters and at most 72 UTF-8 bytes." };
-      const token = await replaceTemporaryPassword(challenge, await bcrypt.hash(password.data, 12), form.get("proof"));
+      const token = await replaceTemporaryPassword(challenge, password.data, form.get("proof"));
       if (!token) return denied;
       await setStaffChallengeCookie(token);
       destination = "/admin/login/verify";

@@ -156,3 +156,7 @@ The verified pre-framework baseline is `b1b50a330ae270de0079f4e6d7186dc3f52a6ebf
 2. Use the lockfile and launchers from the selected revision together. Install with `npm ci --ignore-scripts`, rebuild the locked SQLite addon when using SQLite, generate and verify the intended Prisma 7 client, and build in a clean directory. Run that revision’s lint, type, browser, database and build checks. Do not carry forward build artifacts or generated types between framework versions.
 3. Preserve current databases and financial or identity records. Phase 7.3 contains no schema changes. Verify historical migration checksums and any later schema changes separately. Rehearse the rollback with disposable SQLite and PostgreSQL fixtures before an approved release.
 4. Treat the previous framework and lint toolchain as temporary recovery. Restore the supported Next.js and ESLint toolchain after the incident is resolved. The separate historical Prisma compatibility rehearsal does not form part of this framework rollback.
+
+## Staff MFA cutover
+
+Apply the additive MFA migration and configure a separate MFA encryption key ring. Verify that a legitimate owner has activated and enrolled through trusted operator delivery before allowing merchant traffic. A rollback must preserve the MFA boundary or keep merchant access offline. [Rollout and recovery procedure](../engineering/PRIVILEGED_AUTHENTICATION.md#rollout-and-recovery)

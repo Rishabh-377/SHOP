@@ -79,20 +79,24 @@ async function consumeChallenge(tx: Tx, input: Challenge, purpose: Stage) {
   } })).count === 1;
 }
 
-export async function replaceTemporaryPassword(challenge: Challenge, passwordHash: string, proof: unknown) {
+export async function replaceTemporaryPassword(challenge: Challenge, password: string, proof: unknown) {
   if (typeof proof !== "string" || !tokenPattern.test(proof)) return null;
   return stockTransaction(async tx => {
     if (!await lockAccount(tx, challenge, true)) return null;
     const activation = await tx.staffChallenge.findFirst({ where: { digest: verifier("activation", proof),
       userId: challenge.userId, version: challenge.version, purpose: "ISSUED", expiresAt: { gt: new Date() },
     }, select: { digest: true } });
-    if (!activation || !await consumeChallenge(tx, challenge, "TEMP")) return null;
+    if (!activation) return null;
+    const current = await tx.user.findUniqueOrThrow({ where: { id: challenge.userId }, select: { passwordHash: true } });
+    if (await bcrypt.compare(password, current.passwordHash) || !await consumeChallenge(tx, challenge, "TEMP")) return null;
+    const passwordHash = await bcrypt.hash(password, 12);
     await tx.staffChallenge.deleteMany({ where: { userId: challenge.userId } });
     const user = await tx.user.update({ where: { id: challenge.userId }, data: {
       passwordHash, staffMustChangePassword: false, staffVersion: { increment: 1 },
     }, select: { staffVersion: true } });
     await tx.staffSession.deleteMany({ where: { userId: challenge.userId } });
     await event(tx, "STAFF_PASSWORD_CHANGED", challenge.userId);
+    await event(tx, "STAFF_ENROLLMENT_STARTED", challenge.userId);
     return createChallenge(tx, { userId: challenge.userId, version: user.staffVersion }, "ENROLL", challenge.returnTo);
   });
 }
@@ -276,6 +280,7 @@ export async function renewStaffFactor(actor: StaffActor, guard: FreshGuard, rep
     }
     await tx.staffChallenge.deleteMany({ where: { userId: actor.userId } });
     const token = await createChallenge(tx, { userId: actor.userId, version: actor.version }, "ENROLL", "/admin/staff/security");
+    await event(tx, "STAFF_FACTOR_REPLACEMENT_STARTED", actor.userId);
     return { token };
   });
 }

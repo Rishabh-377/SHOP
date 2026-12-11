@@ -225,3 +225,7 @@ The Node.js Proxy applies the same route matcher, security policies and private 
 Turbopack builds both Prisma targets. Local development writes to `.next/dev`, production SQLite builds use `.next`, and commercial demo builds use `.next-demo`. PostgreSQL staging copies tracked sources into an isolated checkout, generates its PostgreSQL client there and builds its own `.next`. Prisma-generated clients, Next.js route types and build outputs are regenerated for the target environment.
 
 Sentry 10 starts browser instrumentation in `instrumentation-client.ts` with a public DSN only. Server instrumentation uses the server DSN and retains private-request suppression. Browser and server callbacks keep PII disabled and filter private transactions and breadcrumbs. Build-time Sentry source-map generation, publication, release creation and plugin telemetry are disabled. [Sentry manual setup](https://docs.sentry.io/platforms/javascript/guides/nextjs/manual-setup/)
+
+## Privileged staff authentication
+
+Staff authenticate with a password and TOTP. Restricted challenges precede enrollment and returning staff verification. Merchant authorization uses revocable database sessions and keeps the existing role permissions. See the [threat model and operating procedures](PRIVILEGED_AUTHENTICATION.md).
