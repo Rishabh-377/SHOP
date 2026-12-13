@@ -1,6 +1,13 @@
 export const currencies = ["usd", "inr"] as const;
 export type Currency = typeof currencies[number];
 export const maxMinor = 2_147_483_647;
+export const catalogPriceLimit = { usd: 99_999_999, inr: 999_999_999 } as const;
+export const orderAmountLimit = { usd: maxMinor, inr: maxMinor } as const;
+export const stripeUsdAmounts = { minimum: 50, maximum: 99_999_999 } as const;
+
+export function supportedCatalogPrice(amount: number, currency: Currency) {
+  return Number.isSafeInteger(amount) && amount >= 1 && amount <= catalogPriceLimit[currency];
+}
 
 export function currencyOf(value: unknown): Currency | undefined {
   return currencies.find(currency => currency === value);

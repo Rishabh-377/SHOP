@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/auth";
 import { authorizeStaffMutation } from "@/lib/staff-security";
+import { catalogCurrency } from "@/lib/indian-commerce";
+import { catalogPriceLimit } from "@/lib/money";
 import { stockTransaction } from "@/lib/stock-transaction";
 
 export async function saveLowStockThreshold(form: FormData) {
@@ -30,6 +32,12 @@ export async function setBulkProductStatus(form: FormData) {
   const allowed = await stockTransaction(async tx => {
     if (!await authorizeStaffMutation(tx, operator, "products.write")) return false;
     const ids = idList.map(String);
+    if (status === "activate") {
+      const currency = await catalogCurrency(tx);
+      if (await tx.product.count({ where: { id: { in: ids }, isActive: false,
+        OR: [{ currency: { not: currency } }, { priceInCents: { lt: 1 } }, { priceInCents: { gt: catalogPriceLimit[currency] } }],
+      } })) return false;
+    }
     const result = await tx.product.updateMany({ where: { id: { in: ids }, isActive: status !== "activate" }, data: { isActive: status === "activate" } });
     if (result.count) await tx.auditLog.create({ data: { userId: operator.userId, action: status === "activate" ? "CATALOG_BULK_ACTIVATED" : "CATALOG_BULK_ARCHIVED",
       details: JSON.stringify({ ids, changed: result.count }) } });

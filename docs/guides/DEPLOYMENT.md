@@ -168,3 +168,7 @@ Apply the additive replacement-session migration before enabling the corrected b
 ## Phase 8B database compatibility
 
 The INR phase adds PostgreSQL and standalone SQLite migrations. Rehearse them on copies. A rollback after INR catalog repricing must not run a USD-only application against the INR price rows. Follow the [cutover and rollback procedure](../engineering/INDIAN_COMMERCE.md#currency-and-cutover). INR provider payments and statutory document issuance are unavailable in this phase.
+
+### Financial integrity before INR cutover
+
+Export the current catalog and coupon policies, verify the pre-cutover backup, clear outstanding checkout and financial exceptions through their normal reconciliation workflows, and have staff reload open product and coupon forms after repricing. Archived USD listings remain historical and require a deliberately priced INR listing for renewed sale. Reports preserve unmatched records with reconciliation labels. See the [monetary limit and evidence policy](../engineering/INDIAN_COMMERCE.md#financial-integrity-review-corrections).

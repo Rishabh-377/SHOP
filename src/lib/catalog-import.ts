@@ -1,4 +1,6 @@
 import type { StaffGuard } from "./staff-security";
+import { catalogCurrency } from "./indian-commerce";
+import { catalogPriceLimit, supportedCatalogPrice } from "./money";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
@@ -40,7 +42,7 @@ function csvRecords(input: string) {
 }
 
 const slug = z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-const price = z.string().regex(/^\d{1,8}$/).transform(Number).pipe(z.number().int().min(1).max(99_999_999));
+const price = z.string().regex(/^\d{1,9}$/).transform(Number).pipe(z.number().int().min(1).max(catalogPriceLimit.inr));
 const stock = z.string().regex(/^\d{1,10}$/).transform(Number).pipe(z.number().int().min(0).max(2147483647));
 const rowSchema = z.object({
   sku: z.string().min(1).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/),
@@ -53,7 +55,7 @@ const rowSchema = z.object({
   category_slug: z.union([z.literal(""), slug]),
   image_path: z.string().max(180).regex(/^(?:\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|avif))?$/),
   active: z.enum(["true", "false"]),
-});
+}).refine(row => supportedCatalogPrice(row.price_minor, row.currency), { path: ["price_minor"] });
 export type CatalogRow = z.output<typeof rowSchema>;
 export type ImportMode = "create" | "update";
 
@@ -91,8 +93,7 @@ export function parseCatalog(raw: string) {
 
 async function planCatalog(tx: Prisma.TransactionClient, rows: CatalogRow[], mode: ImportMode) {
   const errors: string[] = [];
-  const config = await tx.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
-  const storeCurrency = config ? "inr" : "usd";
+  const storeCurrency = await catalogCurrency(tx);
   const categories = new Map((await tx.category.findMany({ where: { slug: { in: rows.map(row => row.category_slug) } },
     select: { slug: true, id: true } })).map(category => [category.slug, category.id]));
   const skus = Prisma.join(rows.map(row => row.sku.toLowerCase()));

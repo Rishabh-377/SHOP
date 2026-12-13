@@ -58,7 +58,7 @@ try {
   for (const migration of deferred) cpSync(join("prisma/migrations", migration), join(migrationDirectory, migration), { recursive: true });
   run([prisma, "migrate", "deploy", "--config", config]);
   run([prisma, "generate", "--config", config]);
-  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts", "src/lib/commerce.integration.test.ts"]);
+  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts", "src/lib/commerce.integration.test.ts", "src/lib/financial-integrity.integration.test.ts", ...process.argv.slice(2)]);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

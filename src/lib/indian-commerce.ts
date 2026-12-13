@@ -4,9 +4,14 @@ import { indianShippingSettings } from "./indian-shipping";
 import { indianTaxSettings, moneyField, taxClassification } from "./indian-tax";
 import type { FreshGuard } from "./staff-security";
 import { staffAllowed } from "./staff-permissions";
+import { catalogPriceLimit } from "./money";
 import { stockTransaction } from "./stock-transaction";
 
 export const indianCommerceSettings = z.object({ merchant: indianTaxSettings, shipping: indianShippingSettings });
+
+export async function catalogCurrency(db: Pick<Prisma.TransactionClient, "indianCommerceSettings">) {
+  return await db.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } }) ? "inr" : "usd";
+}
 
 export async function readIndianCommerce(db: Pick<Prisma.TransactionClient, "indianCommerceSettings">) {
   const row = await db.indianCommerceSettings.findUnique({ where: { id: "store" } });
@@ -21,8 +26,8 @@ export async function readIndianCommerce(db: Pick<Prisma.TransactionClient, "ind
 
 const cutoverInput = z.object({
   confirm: z.literal("REPRICE USD CATALOG IN INR"),
-  products: z.array(z.object({ id: z.string().min(1).max(128), price: moneyField.min(1),
-    compareAt: moneyField.nullable() }).refine(product => product.compareAt === null || product.compareAt > product.price)).max(200),
+  products: z.array(z.object({ id: z.string().min(1).max(128), price: moneyField.min(1).max(catalogPriceLimit.inr),
+    compareAt: moneyField.max(catalogPriceLimit.inr).nullable() }).refine(product => product.compareAt === null || product.compareAt > product.price)).max(200),
   disableCouponCodes: z.array(z.string().min(1).max(64)).max(200),
 });
 
@@ -38,8 +43,9 @@ async function cutoverCatalog(tx: Prisma.TransactionClient, input: z.output<type
   const coupons = await tx.coupon.findMany({ where: couponScope, select: { code: true }, take: 201 });
   const disable = new Set(input.disableCouponCodes);
   if (coupons.length !== input.disableCouponCodes.length || disable.size !== coupons.length || coupons.some(coupon => !disable.has(coupon.code))) return false;
-  for (const product of input.products) {
-    await tx.product.update({ where: { id: product.id }, data: { currency: "inr", priceInCents: product.price, compareAtCents: product.compareAt } });
+  for (const id of [...repricing.keys()].sort()) {
+    const product = repricing.get(id)!;
+    await tx.product.update({ where: { id }, data: { currency: "inr", priceInCents: product.price, compareAtCents: product.compareAt } });
   }
   await tx.coupon.updateMany({ where: couponScope, data: { isActive: false } });
   return true;

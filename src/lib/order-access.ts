@@ -2,6 +2,8 @@ import { SignJWT } from "jose/jwt/sign";
 import { jwtVerify } from "jose/jwt/verify";
 import { cookies } from "next/headers";
 import { getCurrentCustomer } from "./auth";
+import { refundLedgerEvidence } from "./financial-evidence";
+import { localCommercialDemo } from "./local-demo-mode";
 import { prisma } from "./prisma";
 import { sessionSecret } from "./session-secret";
 
@@ -67,5 +69,10 @@ export async function findAccessibleOrder(reference: string) {
       } },
     },
   });
-  return order;
+  if (!order?.refunds?.length) return order;
+  const evidence = await refundLedgerEvidence(prisma, localCommercialDemo(), order.refunds.map(refund => refund.id));
+  return { ...order, refunds: order.refunds.filter(refund => {
+    const status = evidence.get(refund.id);
+    return status === "VERIFIED_SETTLED" || status === "VERIFIED_COMMITMENT";
+  }) };
 }

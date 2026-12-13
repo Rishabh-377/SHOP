@@ -8,7 +8,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const { id } = await params;
   await requireAdminPage(`/admin/products/${encodeURIComponent(id)}`, "products.write");
   const product = await prisma.product.findUnique({
-    where: { id }, select: { id: true, title: true, description: true, priceInCents: true, currency: true, imageUrl: true },
+    where: { id }, select: { id: true, title: true, description: true, priceInCents: true, currency: true, imageUrl: true, updatedAt: true },
   });
   if (!product) notFound();
   return <main className="mx-auto w-full max-w-3xl space-y-5 p-5 sm:p-9">

@@ -9,6 +9,12 @@ function CouponForm({ coupon, currency }: { coupon?: Coupon; currency: string })
   return (
     <form action={saveCoupon} className="grid gap-4 rounded-xl border bg-white p-4 sm:grid-cols-2 xl:grid-cols-3">
       <input type="hidden" name="id" value={coupon?.id ?? ""} />
+      <input type="hidden" name="currency" value={currency} />
+      {coupon && <>
+        <input type="hidden" name="revision" value={coupon.updatedAt.toISOString()} />
+        <input type="hidden" name="expected" value={JSON.stringify({ discountType: coupon.discountType,
+          discountValue: coupon.discountValue, minOrderInCents: coupon.minOrderInCents, isActive: coupon.isActive })} />
+      </>}
       <label className="grid gap-1 text-sm">Code<input className="rounded-md border p-2" name="code" defaultValue={coupon?.code} required maxLength={32} /></label>
       <label className="grid gap-1 text-sm">Discount type<select className="rounded-md border p-2" name="discountType" defaultValue={coupon?.discountType ?? "FIXED"}>
         <option value="FIXED">Fixed amount</option><option value="PERCENTAGE">Percentage</option>
@@ -31,7 +37,7 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
   return (
     <main className="space-y-6 p-5 sm:p-9">
       <h1 className="text-3xl font-semibold">Coupons</h1>
-      {result && <p role="status">{result === "saved" ? "Coupon saved." : "Coupon could not be saved. Check the code, discount, and existing uses."}</p>}
+      {result && <p role="status">{result === "saved" ? "Coupon saved." : "Coupon could not be saved. Reload the form and check the currency, code, discount, and existing uses."}</p>}
       <h2 className="text-lg font-semibold">New coupon</h2>
       <CouponForm currency={india ? "inr" : "usd"} />
       <h2 className="text-lg font-semibold">Existing coupons</h2>

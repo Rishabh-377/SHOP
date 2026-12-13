@@ -29,7 +29,9 @@ export async function stockTransaction<T>(
       return await prisma.$transaction(action, { isolationLevel: "Serializable" });
     } catch (error) {
       if (attempt >= 2 || !canRetry(error, retryDuplicateAttempt)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+      // Stagger transactions aborted together so they do not immediately contend for the same locks.
+      const delay = 25 * (attempt + 1) + Math.floor(Math.random() * 25);
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 }

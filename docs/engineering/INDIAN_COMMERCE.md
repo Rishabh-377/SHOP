@@ -53,3 +53,29 @@ Reference check on 13 December 2026. Review legal changes, rates and eligibility
 Reporting splits currencies, preserves non-monetary order counts, shows GST components separately and includes IST financial year-to-date reporting. Captured value includes tax. A payment refund and a tax credit have independent histories. CSV quoting and spreadsheet formula defenses remain in force. Historical dates can be filtered as before. Reports are internal records.
 
 Reproduce the normal SQLite and PostgreSQL test commands from [Development rules](../../AGENTS.md). Run `npm run test:e2e:india` for a new loopback demo in a temporary project with isolated credentials and database, or `npm run demo:india` for the persistent operator demo. See the [demo guide](../guides/DEMO_GUIDE.md) and [task ledger](TASKS.md) for operator steps and test evidence.
+
+## Financial integrity review corrections
+
+### Catalog cutover and monetary limits
+
+A listing editor presents an explicit currency and submits it with the original price and listing timestamp. Saving requires all three to match the row inside the authorized write transaction. Reload the listing if another editor or a currency cutover changed it. New listings also require the storefront currency selected when the form was rendered.
+
+Archived listings retain their original currency and prices. Single and bulk activation reject archived listings in a different currency or with unsupported prices. A mixed bulk activation fails as a unit. Create a deliberately priced listing in the current currency when reusing archived merchandise. Catalog CSV import rechecks row and listing currency in the mutation transaction. A CSV without a currency column retains its legacy USD meaning.
+
+New fixed-value coupons and percentages with a monetary threshold require the displayed storefront currency. Existing coupons require their original currency, revision and financial state in the write. An incompatible monetary USD coupon may remain disabled after cutover but cannot be reactivated for INR. A percentage with a zero minimum is currency-independent. Coupon usage counters and historical order relationships are preserved.
+
+| Boundary | USD minor units | INR minor units |
+| --- | ---: | ---: |
+| Database and supported cart/order storage maximum | 2,147,483,647 | 2,147,483,647 |
+| Catalog unit, coupon threshold, and fixed discount maximum | 99,999,999 | 999,999,999 |
+| Provider amount | Stripe from 50 to 99,999,999 after discount | No provider enabled |
+
+Indian cutover validates each proposed unit and comparison price before changing any row. Catalog writes and imports use the same unit bounds. The checkout checks both pre-discount subtotal and final totals against storage capacity. GST and freight use checked minor-unit arithmetic and cannot overflow the order limit. The existing USD Stripe ceiling applies to the amount sent to Stripe, after discounts. Future provider restrictions belong at the corresponding payment boundary.
+
+### Reporting evidence and work queues
+
+Captured totals use the same evidence in the overview, financial summary, sales report and customer financial views. USD requires a paid checkout attempt on the exact order payment reference with matching currency and amount and no unresolved payment case. Synthetic captures belong to loopback demo orders with no provider reference and valid stored currency. Captures and refunds are grouped by currency.
+
+A reported refund must match an eligible capture by order, currency and original payment reference. Settled provider refunds require confirmation time, provider refund reference and charge evidence. A pending or requested SHOP refund can represent a verified commitment before provider confirmation. Synthetic refunds stay in the demo ledger. Conflicting or missing evidence is excluded from verified amounts and surfaced in reconciliation counts, labeled raw order/refund CSV rows, and the staff refund ledger. A conflicting committed refund currency or reference also blocks spending the refundable balance. Original records and provider exception history are retained.
+
+The financial summary includes all-time captured, committed, and settled amounts. Period analytics and sales CSV use capture date for sales and confirmation date for settled refunds. Reports can therefore show a refund from a purchase in a previous period. The evidence-review counts shown in Analytics are all-time. Customer reports use owned captures across the customer history. Issued credits are a separate document ledger by issue date. Raw order and refund exports include operational evidence labels and can include rows outside verified totals.

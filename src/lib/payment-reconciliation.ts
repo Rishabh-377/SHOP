@@ -1,3 +1,4 @@
+import { catalogPriceLimit } from "./money";
 import type { CheckoutAttempt, Prisma } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { z } from "zod";
@@ -12,7 +13,7 @@ const usdSnapshot = z.object({
   subtotal: z.number().int().nonnegative(), discount: z.number().int().nonnegative(),
   shipping: z.number().int().nonnegative(), tax: z.number().int().nonnegative(),
   lines: z.array(z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(99),
-    priceInCents: z.number().int().min(1).max(99_999_999) })).min(1).max(100),
+    priceInCents: z.number().int().min(1).max(catalogPriceLimit.usd) })).min(1).max(100),
 });
 
 function storedUsdSnapshot(value: string) {
