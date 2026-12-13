@@ -462,3 +462,9 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 - Provider regressions cover concurrent replacement confirmation and revocation, scoped logout during key failures, revocation before inventory and refund writes, enrollment expiry, recovery regeneration, key rotation, reuse of fresh codes and the trusted operator owner reset. The browser suite also exercises cancellation and replay of the cancelled browser tokens.
 - Local verification passed 183 automated tests, 23 Chrome tests and 82 PostgreSQL tests. The PostgreSQL suite passed twice after adding a narrow bounded retry for the driver's confirmed serialization abort at commit. Both production builds, schema validations, lint and type checks passed. Strict locked installation and lockfile provenance passed. Full and production npm audits reported zero vulnerabilities.
 - Verified Git blob hashes for all 23 SQL files on the supplied pre-Phase 8A main. Rehearsed the additive correction from the reviewed Phase 8A SQLite schema. The owner factor and session stayed intact, the ambiguous old challenge was removed, and integrity and foreign-key checks passed.
+
+## Phase 8B — Indian commerce review
+
+- Implemented integer minor-unit USD and INR checkout quotes, additive historical migrations, protected India settings, GST and serviceability, a local INR demo, dispatch financial documents, and linked synthetic return credits.
+- Initial baseline `2af8734e106ffc7372f00c7621889bc0afcb7a15`. Latest main includes the intervening README correction `325ad5f00e1a54f9cd10c7d8a2cc3330545cde62`.
+- Verification commands and operator scope are documented in [Indian commerce](INDIAN_COMMERCE.md). Production release requires independent technical and tax review, an approved INR provider and verification of real merchant information, policies and statutory document requirements.

@@ -121,3 +121,7 @@ Never commit secrets or customer records. Use synthetic data and approved sandbo
 ---
 
 Private repository · SHOP development project
+
+### Indian commerce preview
+
+Run `npm run demo:india` on Node 24 with the usual locked install and native SQLite build. Open `http://127.0.0.1:3101`. The launcher creates a separate INR demo database and protected synthetic credentials. The existing USD demo remains available. See the [Indian commerce runbook](docs/engineering/INDIAN_COMMERCE.md) for configuration and scope.

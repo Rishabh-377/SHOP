@@ -103,3 +103,10 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 
 - Added mandatory staff TOTP, separately authorized activation, recovery codes, and revocable sessions.
 - Applied fresh verification to staff security changes, refund approval, sensitive reconciliation, and merchant settings. Added additive SQLite and PostgreSQL schema migrations and fixture coverage.
+
+## Phase 8B — Indian commerce
+
+- Added explicit USD and INR handling, non-destructive migrations, and fresh-authenticated INR catalog cutover.
+- Added Indian saved addresses, PIN-based delivery, effective-dated GST quotes, and IST and currency-aware reporting.
+- Added an isolated synthetic INR demo with dispatch documents, credit note infrastructure and order ownership checks.
+- Corrected category authorization to require the category permission at both boundaries.

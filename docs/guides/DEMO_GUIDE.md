@@ -58,3 +58,9 @@ The existing owner stays in `commercial-demo.json`. The demo provisions Catalog,
 ## Demo staff authenticators
 
 The local demo launcher stores a unique fixture MFA key ring alongside the existing owner-only credentials. It writes a separate protected file with expiring activation codes for unpaired synthetic staff. Use the reported file and the matching fixture password to enroll. Later logins require the authenticator. The demo keeps existing enrolled factors between runs.
+
+## Indian commerce demo
+
+Run `npm run demo:india` and open `http://127.0.0.1:3101`. This uses `prisma/india-demo.db`, independent of the USD demo and development files. It creates owner-only `india-demo.json`, `india-demo-staff.json`, `india-demo-mfa.json` and time-limited activation files under `~/.local/share/shop-demo`. Do not share those files. Use a synthetic shopper, add an Indian address for Mumbai (400001) or Bengaluru (560001), and select it in checkout. The INR order reserves and captures stock in the demo without a payment provider. Staff follow the normal MFA and fulfillment steps and can open the dispatch document under Analytics. The customer can print their own document. For synthetic return credit notes, use a qualifying zero-freight order with a dispatch tax invoice, an inspected return and an exactly matching, independently approved settled refund.
+
+Catalog HSN data, rates, registration identity, invoices, and refunds in this profile are synthetic. The previous USD example orders remain readable. See [Indian commerce](../engineering/INDIAN_COMMERCE.md).
