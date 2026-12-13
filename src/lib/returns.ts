@@ -1,3 +1,4 @@
+import { guestOrderScope } from "./order-reference";
 import type { StaffGuard } from "./staff-security";
 import { recordInventory } from "./inventory-movements";
 import { staffAllowed, type Permission } from "./staff-permissions";
@@ -35,7 +36,7 @@ export async function requestReturn(input: { orderId: string; access: ReturnAcce
   return stockTransaction(async tx => {
     if (!await lockOrder(tx, input.orderId)) return null;
     const ownership = "customerId" in input.access ? { userId: input.access.customerId } :
-      { userId: null, paymentIntentId: input.access.guestReference };
+      guestOrderScope(input.access.guestReference);
     const order = await tx.order.findFirst({ where: { id: input.orderId, ...ownership } });
     if (!order) return null;
     const prior = await tx.returnRequest.findUnique({ where: { requestKey: input.key }, include: { items: true } });

@@ -342,6 +342,7 @@ model GuestRecoveryToken {
 
 model Refund {
   razorpayPaymentId String? @map("razorpay_payment_id")
+  razorpayIdempotencyKey String? @unique @map("razorpay_idempotency_key")
   financialDocument FinancialDocument?
   id               String    @id @default(cuid())
   orderId          String    @map("order_id")
@@ -671,6 +672,7 @@ model ProviderCheckout {
   orderId String? @unique @map("order_id")
   state String @default("READY")
   capturedAmount Int? @map("captured_amount")
+  observedPaymentState String? @map("observed_payment_state")
   snapshotDigest String @map("snapshot_digest")
   contactSnapshot String @map("contact_snapshot")
   createdAt DateTime @default(now()) @map("created_at")

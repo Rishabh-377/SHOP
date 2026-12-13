@@ -1,6 +1,7 @@
 import { SignJWT } from "jose/jwt/sign";
 import { jwtVerify } from "jose/jwt/verify";
 import { cookies } from "next/headers";
+import { guestOrderScope, paymentReference } from "./order-reference";
 import { getCurrentCustomer } from "./auth";
 import { refundLedgerEvidence } from "./financial-evidence";
 import { localCommercialDemo } from "./local-demo-mode";
@@ -10,8 +11,6 @@ import { sessionSecret } from "./session-secret";
 const audience = "shop-guest-order";
 const guestCookie = "shop_guest_order";
 const guestLifetime = 7 * 24 * 60 * 60;
-const paymentReference = /^pi_[A-Za-z0-9_]{1,120}$/;
-
 export async function grantGuestOrderAccess(reference: string) {
   if (!paymentReference.test(reference)) throw new Error("Invalid payment reference");
   const token = await new SignJWT({})
@@ -52,7 +51,7 @@ export async function findAccessibleOrder(reference: string) {
           userId: customer.userId,
           OR: [{ id: reference }, { orderNumber: reference }, { paymentIntentId: reference }],
         }] : []),
-        ...(guest ? [{ userId: null, paymentIntentId: reference }] : []),
+        ...(guest ? [guestOrderScope(reference)] : []),
       ],
     },
     select: {

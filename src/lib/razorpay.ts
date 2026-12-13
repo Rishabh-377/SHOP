@@ -32,6 +32,7 @@ export function razorpayConfig() {
   if (SHOP_ENV !== "razorpay-sandbox" || !/^http:\/\/127\.0\.0\.1:\d+$/.test(NEXT_PUBLIC_APP_URL ?? "") ||
       SHOP_ENABLE_RAZORPAY_TEST_PAYMENTS !== "1" || SHOP_DISABLE_PAYMENTS === "1" ||
       process.env.VERCEL_ENV || SHOP_RAZORPAY_AUTO_CAPTURE !== "1" ||
+      !/^file:\/(?:[^/]+\/)*shop-razorpay-[A-Za-z0-9]+\/prisma\/india-demo\.db$/.test(process.env.DATABASE_URL ?? "") ||
       !RAZORPAY_KEY_ID || !/^rzp_test_[A-Za-z0-9]{6,64}$/.test(RAZORPAY_KEY_ID) ||
       !RAZORPAY_KEY_SECRET || !/^[A-Za-z0-9]{12,128}$/.test(RAZORPAY_KEY_SECRET) ||
       !RAZORPAY_WEBHOOK_SECRET || !/^[!-~]{20,128}$/.test(RAZORPAY_WEBHOOK_SECRET) ||

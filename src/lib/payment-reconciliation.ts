@@ -58,11 +58,14 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
       if (!attempt) {
         const reference = intent.metadata?.checkoutAttemptId;
         const unlinked = reference && await tx.checkoutAttempt.findUnique({ where: { id: reference } });
-        if (unlinked && !unlinked.paymentIntentId) throw new Error("Payment association is pending");
+        if (unlinked?.currency === "usd" && !unlinked.paymentIntentId) throw new Error("Payment association is pending");
         if (success && !(await tx.order.findUnique({ where: { paymentIntentId: intent.id }, select: { id: true } }))) {
           return recordException(tx, eventId, intent, "UNKNOWN_PAYMENT");
         }
         return;
+      }
+      if (attempt.currency !== "usd") {
+        return success ? recordException(tx, eventId, intent, "PROVIDER_CURRENCY_MISMATCH") : undefined;
       }
       if (attempt.status === "PAID" || attempt.status === "RECONCILE") return;
 

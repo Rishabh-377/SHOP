@@ -36,14 +36,18 @@ export function proxy(request: NextRequest) {
     ? "'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com"
     : "'self' 'unsafe-inline' https://js.stripe.com";
 
+  const razorpayCheckout = path === "/checkout" && process.env.SHOP_ENV === "razorpay-sandbox" &&
+    process.env.SHOP_ENABLE_RAZORPAY_TEST_PAYMENTS === "1" && !process.env.VERCEL_ENV;
+  const razorpayHost = razorpayCheckout ? " https://checkout.razorpay.com" : "";
+  const razorpayApi = razorpayCheckout ? " https://api.razorpay.com" : "";
   const csp = [
     `default-src 'self'`,
-    `script-src ${scriptSrc}`,
+    `script-src ${scriptSrc}${razorpayHost}`,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
     `img-src 'self' data: blob: https: http:`,
     `font-src 'self' https://fonts.gstatic.com`,
-    `connect-src 'self' https://api.stripe.com https://m.stripe.com https://m.stripe.network`,
-    `frame-src https://js.stripe.com https://hooks.stripe.com`,
+    `connect-src 'self' https://api.stripe.com https://m.stripe.com https://m.stripe.network${razorpayApi}${razorpayHost}`,
+    `frame-src https://js.stripe.com https://hooks.stripe.com${razorpayHost}${razorpayApi}`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

@@ -11,6 +11,7 @@ CREATE TABLE "provider_checkouts" (
   "order_id" TEXT REFERENCES "orders"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   "state" TEXT NOT NULL DEFAULT 'READY',
   "captured_amount" INTEGER,
+  "observed_payment_state" TEXT,
   "snapshot_digest" TEXT NOT NULL,
   "contact_snapshot" TEXT NOT NULL,
   "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -52,3 +53,6 @@ CREATE TABLE "provider_webhook_events" (
   "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX "provider_webhook_events_processed_at_retry_at_created_at_idx" ON "provider_webhook_events"("processed_at", "retry_at", "created_at");
+
+ALTER TABLE "refunds" ADD COLUMN "razorpay_idempotency_key" TEXT;
+CREATE UNIQUE INDEX "refunds_razorpay_idempotency_key_key" ON "refunds" ("razorpay_idempotency_key");
