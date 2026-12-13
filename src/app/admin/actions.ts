@@ -1,5 +1,7 @@
 "use server";
 
+import { catalogCurrency } from "@/lib/indian-commerce";
+import { currencyOf, supportedCatalogPrice } from "@/lib/money";
 import { isTrustedCatalogImage } from "@/lib/catalog-images";
 
 import { redirect } from "next/navigation";
@@ -148,9 +150,9 @@ export async function createProduct(prevState: any, formData: FormData) {
 
     const product = await stockTransaction(async tx => {
       if (!await authorizeStaffMutation(tx, admin, "products.write", "inventory.write")) return null;
-      const india = await tx.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
-      const currency = india ? "inr" : "usd";
-      if ((formData.get("currency") ?? "usd") !== currency) return null;
+      const currency = await catalogCurrency(tx);
+      if (formData.get("currency") !== currency) return { error: "Store currency changed. Reload before entering the price." };
+      if (!supportedCatalogPrice(priceInCents, currency)) return { error: "Price exceeds the catalog limit for this currency." };
       const listing = await tx.product.create({ data: { title, slug: uniqueSlug, description, currency,
         priceInCents, inventoryCount, imageUrl, isActive: true } });
       await recordInventory(tx, { productId: listing.id, type: "INITIAL", availableDelta: inventoryCount,
@@ -158,6 +160,7 @@ export async function createProduct(prevState: any, formData: FormData) {
       return listing;
     });
     if (!product) return { error: "Unauthorized" };
+    if ("error" in product) return { error: product.error };
 
     await logAuditEvent({
       userId: admin.userId,
@@ -189,16 +192,26 @@ export async function updateProductDetails(_previousState: unknown, formData: Fo
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id, title, description, price, imageUrl } = parsed.data;
+  const currency = currencyOf(formData.get("currency"));
+  const original = formData.get("expectedPrice");
+  const revision = formData.get("revision");
+  const stale = { error: "The listing price or currency changed. Reload this product before saving." };
+  if (!currency || typeof original !== "string" || !/^\d{1,10}$/.test(original) ||
+      typeof revision !== "string" || !Number.isFinite(Date.parse(revision))) return stale;
+  if (!supportedCatalogPrice(price, currency)) return { error: "Price exceeds the catalog limit for this currency." };
   try {
     const product = await stockTransaction(async tx => {
       if (!await authorizeStaffMutation(tx, admin, "products.write")) return null;
-      const existing = await tx.product.findUnique({ where: { id }, select: { imageUrl: true } });
+      const where = { id, currency, priceInCents: Number(original), updatedAt: new Date(revision) };
+      const existing = await tx.product.findFirst({ where, select: { imageUrl: true, slug: true } });
+      if (!existing) return stale;
       if (!existing || (imageUrl !== existing.imageUrl && !isTrustedCatalogImage(imageUrl))) return null;
-      const listing = await tx.product.update({ where: { id }, data: { title, description, priceInCents: price, imageUrl },
-        select: { slug: true } });
+      const changed = await tx.product.updateMany({ where, data: { title, description, priceInCents: price, imageUrl } });
+      if (!changed.count) return stale;
       await tx.auditLog.create({ data: { userId: admin.userId, action: "PRODUCT_UPDATED", targetId: id } });
-      return listing;
+      return existing;
     });
+    if (product && "error" in product) return product;
     if (!product) return { error: "Check the product and use a local image path or an images.unsplash.com URL." };
     revalidatePath("/admin/products");
     revalidatePath(`/products/${product.slug}`);
@@ -223,12 +236,17 @@ export async function toggleProductActive(productId: string) {
       if (!await authorizeStaffMutation(tx, admin, "products.write")) return null;
       const product = await tx.product.findUnique({ where: { id: productId } });
       if (!product) return null;
+      if (!product.isActive && (product.currency !== await catalogCurrency(tx) ||
+          !supportedCatalogPrice(product.priceInCents, product.currency))) {
+        return { error: "This archived listing cannot be activated in the current storefront currency. Create an explicitly priced listing." };
+      }
       const changed = await tx.product.update({ where: { id: productId }, data: { isActive: !product.isActive } });
       await tx.auditLog.create({ data: { userId: admin.userId,
         action: changed.isActive ? "PRODUCT_RESTORED" : "PRODUCT_ARCHIVED", targetId: productId } });
       return changed;
     });
     if (!updated) return { error: "Product or staff session unavailable" };
+    if ("error" in updated) return { error: updated.error };
 
     revalidatePath("/admin/products");
     revalidatePath("/");

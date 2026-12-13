@@ -1,3 +1,4 @@
+import { captureEvidence, financialOrderScope, verifiedRefunds } from "./financial-evidence";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { syntheticCommerce } from "./refunds";
@@ -18,21 +19,6 @@ export function customerQuery(value: unknown) {
   return typeof value === "string" ? value.trim().slice(0, 120) : "";
 }
 
-function captures(sample: boolean) {
-  return sample ? Prisma.sql`
-    SELECT o.id, o.user_id, o.total_amount, o.currency
-    FROM orders o WHERE o.user_id IS NOT NULL AND o.order_number LIKE 'DEMO-%'
-      AND o.payment_status = 'PAID' AND o.currency IN ('usd', 'inr') AND o.total_amount > 0` : Prisma.sql`
-    SELECT o.id, o.user_id, o.total_amount, a.currency
-    FROM orders o JOIN checkout_attempts a ON a.payment_intent_id = o.payment_intent_id
-    WHERE o.user_id IS NOT NULL AND o.order_number NOT LIKE 'DEMO-%' AND o.total_amount > 0
-      AND o.payment_status = 'PAID' AND o.currency IN ('usd', 'inr') AND a.status = 'PAID' AND a.total_amount = o.total_amount AND a.currency = o.currency`;
-}
-
-function scopedOrders(sample: boolean) {
-  return sample ? Prisma.sql`o.order_number LIKE 'DEMO-%'` : Prisma.sql`o.order_number NOT LIKE 'DEMO-%'`;
-}
-
 function since(column: "u.created_at" | "r.created_at", cutoff: Date) {
   const field = Prisma.raw(column);
   if (process.env.DATABASE_URL?.startsWith("postgres")) return Prisma.sql`${field} >= ${cutoff}`;
@@ -49,26 +35,27 @@ function segmentFilter(segment: Segment, sample: boolean, now: Date) {
     case "frequent": return Prisma.sql`AND ${capturedCount} >= 5`;
     case "returns": return Prisma.sql`AND EXISTS (
       SELECT 1 FROM orders o JOIN return_requests r ON r.order_id = o.id
-      WHERE o.user_id = u.id AND ${scopedOrders(sample)}
+      WHERE o.user_id = u.id AND ${financialOrderScope(sample)}
         AND ${since('r.created_at', new Date(now.getTime() - 90 * 86400000))})`;
     default: return Prisma.empty;
   }
 }
 
-function totals(tx: Prisma.TransactionClient, ids: string[], sample: boolean) {
-  return tx.$queryRaw<MoneyRow[]>(Prisma.sql`
-    WITH captures AS (${captures(sample)}), paid_orders AS (
+async function totals(tx: Prisma.TransactionClient, ids: string[], sample: boolean): Promise<MoneyRow[]> {
+  const rows = await tx.$queryRaw<(Omit<MoneyRow, "gross" | "refunded" | "paid"> &
+    { gross: bigint | string; refunded: bigint | string; paid: bigint | string })[]>(Prisma.sql`
+    WITH captures AS (${captureEvidence(sample)}), verified AS (${verifiedRefunds(sample)}), paid_orders AS (
       SELECT c.id, c.user_id, c.total_amount, c.currency FROM captures c WHERE c.user_id IN (${Prisma.join(ids)})
     ), confirmed AS (
-      SELECT r.order_id, SUM(r.amount) AS amount FROM refunds r JOIN paid_orders c
-        ON c.id = r.order_id AND c.currency = r.currency
-      WHERE r.status = 'SUCCEEDED' AND r.confirmed_at IS NOT NULL
-        AND ${sample ? Prisma.sql`r.source = 'DEMO'` : Prisma.sql`r.source <> 'DEMO'`}
+      SELECT r.order_id, SUM(r.amount) AS amount FROM verified r JOIN paid_orders c
+        ON c.id = r.order_id
+      WHERE r.status = 'SUCCEEDED'
       GROUP BY r.order_id
     )
     SELECT c.user_id, c.currency, SUM(c.total_amount) AS gross, SUM(COALESCE(r.amount, 0)) AS refunded,
       COUNT(*) AS paid FROM paid_orders c LEFT JOIN confirmed r ON r.order_id = c.id
     GROUP BY c.user_id, c.currency ORDER BY c.currency`);
+  return rows.map(row => ({ ...row, gross: BigInt(row.gross), refunded: BigInt(row.refunded), paid: BigInt(row.paid) }));
 }
 
 const identity = { id: true, name: true, email: true, createdAt: true, emailVerifiedAt: true } as const;
@@ -82,7 +69,7 @@ export async function merchantCustomers(input: { query?: unknown; after?: unknow
       OR LOWER(u.name) LIKE LOWER(${`%${query.replace(/[!%_]/g, "!$&")}%`}) ESCAPE '!')` : Prisma.empty;
   return prisma.$transaction(async tx => {
     const ids = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      WITH captures AS (${captures(sample)})
+      WITH captures AS (${captureEvidence(sample)})
       SELECT u.id FROM users u WHERE u.role = 'CUSTOMER' AND u.id > ${after}
       ${filter} ${segmentFilter(segment, sample, now)} ORDER BY u.id LIMIT ${pageSize + 1}`);
     const visible = ids.slice(0, pageSize).map(row => row.id);
@@ -93,7 +80,7 @@ export async function merchantCustomers(input: { query?: unknown; after?: unknow
     const financials = await totals(tx, visible, sample);
     const orderCounts = await tx.$queryRaw<Array<{ user_id: string; count: bigint }>>(Prisma.sql`
       SELECT o.user_id, COUNT(*) AS count FROM orders o
-      WHERE o.user_id IN (${Prisma.join(visible)}) AND ${scopedOrders(sample)} GROUP BY o.user_id`);
+      WHERE o.user_id IN (${Prisma.join(visible)}) AND ${financialOrderScope(sample)} GROUP BY o.user_id`);
     return { customers: people.map(person => ({ ...person, totals: financials.filter(row => row.user_id === person.id),
       orderCount: Number(orderCounts.find(row => row.user_id === person.id)?.count ?? 0) })),
       sample, query, segment, next: ids.length > pageSize ? visible.at(-1) : undefined };

@@ -6,6 +6,8 @@ import { z } from "zod";
 import { getCurrentAdmin } from "@/lib/auth";
 import { stockTransaction } from "@/lib/stock-transaction";
 import { authorizeStaffMutation } from "@/lib/staff-security";
+import { catalogCurrency } from "@/lib/indian-commerce";
+import { catalogPriceLimit, currencyOf } from "@/lib/money";
 import { logAuditEvent } from "@/lib/audit";
 
 function integer(form: FormData, key: string, fallback: number | null) {
@@ -14,11 +16,20 @@ function integer(form: FormData, key: string, fallback: number | null) {
   return typeof value === "string" && /^\d{1,9}$/.test(value) ? Number(value) : NaN;
 }
 
+const priorCoupon = z.object({
+  discountType: z.string(), discountValue: z.number().int(), minOrderInCents: z.number().int(), isActive: z.boolean(),
+});
+
+function couponState(value: FormDataEntryValue | null) {
+  if (typeof value !== "string" || value.length > 256) return undefined;
+  try { return priorCoupon.safeParse(JSON.parse(value)).data; } catch { return undefined; }
+}
+
 const couponInput = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{1,31}$/),
   discountType: z.enum(["PERCENTAGE", "FIXED"]),
-  discountValue: z.number().int().min(1).max(99999999),
-  minOrderInCents: z.number().int().min(0).max(99999999),
+  discountValue: z.number().int().min(1).max(catalogPriceLimit.inr),
+  minOrderInCents: z.number().int().min(0).max(catalogPriceLimit.inr),
   maxUses: z.number().int().min(1).max(2147483647).nullable(),
   expiresAt: z.date().nullable(),
   isActive: z.boolean(),
@@ -38,17 +49,32 @@ export async function saveCoupon(form: FormData) {
         ? new Date(`${expiration}T23:59:59.999Z`) : new Date(NaN),
   });
   if (!parsed.success || typeof id !== "string" || id.length > 128) redirect("/admin/coupons?result=invalid");
+  const currency = currencyOf(form.get("currency"));
+  const revision = form.get("revision");
+  const expected = couponState(form.get("expected"));
+  if (!currency || (id && (!expected || typeof revision !== "string" || !Number.isFinite(Date.parse(revision))))) {
+    redirect("/admin/coupons?result=stale");
+  }
   const data = parsed.data;
+  const monetary = data.discountType === "FIXED" || data.minOrderInCents > 0;
+  if (data.minOrderInCents > catalogPriceLimit[currency] ||
+      (data.discountType === "FIXED" && data.discountValue > catalogPriceLimit[currency])) redirect("/admin/coupons?result=invalid");
   let saved = false;
   try {
     saved = await stockTransaction(async tx => {
       if (!await authorizeStaffMutation(tx, admin, "coupons.write")) return false;
-      const configured = !id && await tx.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
-      return id ? (await tx.coupon.updateMany({
-        where: { id, ...(data.maxUses === null ? {} : { currentUses: { lte: data.maxUses } }) },
+      const current = await catalogCurrency(tx);
+      if (!id) {
+        if (monetary && currency !== current) return false;
+        return !!await tx.coupon.create({ data: { ...data, currency: current } });
+      }
+      if (monetary && data.isActive && currency !== current) return false;
+      return (await tx.coupon.updateMany({
+        where: { id, currency, updatedAt: new Date(String(revision)), ...expected,
+          ...(data.maxUses === null ? {} : { currentUses: { lte: data.maxUses } }) },
         data,
-      })).count === 1 : !!await tx.coupon.create({ data: { ...data, currency: configured ? "inr" : "usd" } });
-    });
+      })).count === 1;
+    }, true);
   } catch {
     // Duplicate codes and concurrent conflicts leave existing usage and holds intact.
   }

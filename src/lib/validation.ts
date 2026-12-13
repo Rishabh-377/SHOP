@@ -1,4 +1,5 @@
 import { isTrustedCatalogImage } from "./catalog-images";
+import { catalogPriceLimit } from "./money";
 import { z } from "zod";
 
 export const CartItemSchema = z.object({
@@ -31,12 +32,12 @@ export const CheckoutRequestSchema = z.object({
 });
 
 const productPrice = z.union([z.string().trim(), z.number().transform(String)])
-  .pipe(z.string().regex(/^\d{1,6}(?:\.\d{1,2})?$/, "Enter a price in dollars with at most two decimal places"))
+  .pipe(z.string().regex(/^\d{1,7}(?:\.\d{1,2})?$/, "Enter a price with at most two decimal places"))
   .transform((value) => {
-    const [dollars, cents = ""] = value.split(".");
-    return Number(dollars) * 100 + Number(cents.padEnd(2, "0"));
+    const [whole, fraction = ""] = value.split(".");
+    return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
   })
-  .refine((cents) => cents > 0, "Price must be greater than 0");
+  .pipe(z.number().int().min(1, "Price must be greater than 0").max(catalogPriceLimit.inr));
 
 export const CreateProductSchema = z.object({
   title: z.string().min(2, "Title must be at least 2 characters").max(150),

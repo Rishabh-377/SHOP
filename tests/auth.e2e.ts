@@ -720,3 +720,55 @@ test("cancels an in-progress authenticator replacement and signs out the origina
   await expect(page).toHaveURL(/\/admin\/login$/);
   expect((await page.request.get("/api/admin/exports?type=sales")).status()).toBe(404);
 });
+
+test("rejects the USD editor already open when an owner reprices the store in INR", async ({ page, context }) => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const target = process.env.DATABASE_URL;
+  if (process.env.SHOP_ENV !== "browser-fixture" || !target?.startsWith("file:") ||
+      !/[/\\]shop-auth-e2e-[^/\\]+[/\\]auth\.db$/.test(target)) throw new Error("Disposable browser fixture required.");
+  const db = new DatabaseSync(target.slice(5));
+  let selected: { id: string; price_in_cents: number; currency: string };
+  let productPlan: { id: string; price: number; compareAt: null }[];
+  let disabledCoupons: string[];
+  try {
+    // Close the intentionally outstanding USD stock fixture so the browser can exercise intentional cutover.
+    db.exec(`BEGIN;
+      UPDATE products SET reserved_count = 0 WHERE id IN (SELECT product_id FROM stock_reservations WHERE attempt_id = 'browser-stock-hold');
+      UPDATE stock_reservations SET status = 'RELEASED' WHERE attempt_id = 'browser-stock-hold';
+      UPDATE checkout_attempts SET status = 'CANCELLED' WHERE id = 'browser-stock-hold';
+      COMMIT;`);
+    selected = db.prepare("SELECT id, price_in_cents, currency FROM products WHERE slug='fixture-cart'").get() as typeof selected;
+    const active = db.prepare("SELECT id FROM products WHERE is_active AND currency='usd'").all();
+    productPlan = active.map(row => ({ id: String(row.id), price: 169_900, compareAt: null }));
+    disabledCoupons = db.prepare(`SELECT code FROM coupons WHERE is_active AND currency='usd'
+      AND (discount_type='FIXED' OR min_order_in_cents > 0)`).all().map(row => String(row.code));
+  } finally { db.close(); }
+
+  const detail = `/admin/products/${selected.id}`;
+  await page.goto(detail);
+  await signInStaff(page, "OWNER");
+  await expect(page).toHaveURL(new RegExp(`/admin/products/${selected.id}$`));
+  await expect(page.getByLabel("Price (USD)")).toHaveValue((selected.price_in_cents / 100).toFixed(2));
+  const other = await context.newPage();
+  try {
+    await other.goto("/admin/settings/india");
+    await other.getByLabel("Configuration JSON").fill(JSON.stringify({
+      merchant: { legalName: "Browser fixture", tradeName: "", registration: "UNREGISTERED", gstin: "", supplierState: "27",
+        dispatchState: "27", registeredAddress: "Synthetic Mumbai address", dispatchAddress: "Synthetic Mumbai address",
+        priceMode: "EXCLUSIVE", invoicePrefix: "SIM", eInvoice: "B2C_OUTSIDE_MANDATE" },
+      shipping: { coverageReference: "Browser cutover fixture", excludedPins: [], zones: [{
+        name: "Mumbai fixture", state: "27", priority: 1, pins: ["400001"], ranges: [], price: 0, freeAt: null, estimatedDays: [2, 4],
+      }] },
+    }));
+    await other.getByLabel("Optional USD catalog cutover plan").fill(JSON.stringify({
+      confirm: "REPRICE USD CATALOG IN INR", products: productPlan, disableCouponCodes: disabledCoupons,
+    }));
+    await freshCredentials(other, staffFixture("OWNER"));
+    await other.getByRole("button", { name: "Save Indian commerce settings" }).click();
+    await expect(other.getByText("Indian commerce configuration saved.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Save listing" }).click();
+    await expect(page.getByText(/Reload this product before saving/)).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Price (INR)")).toHaveValue("1699.00");
+  } finally { await other.close(); }
+});

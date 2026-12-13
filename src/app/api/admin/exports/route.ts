@@ -1,3 +1,4 @@
+import { captureLedgerEvidence, refundLedgerEvidence } from "@/lib/financial-evidence";
 import { getMerchantSettings } from "@/lib/merchant-settings";
 import type { Prisma } from "@/generated/prisma/client";
 import { authorizeStaffMutation } from "@/lib/staff-security";
@@ -37,17 +38,24 @@ export async function GET(request: Request) {
       report = [["currency", "gross_minor", "refunds_minor", "net_minor", "paid_orders", "discount_minor", "taxable_minor", "shipping_net_of_gst_minor", "cgst_minor", "sgst_minor", "utgst_minor", "igst_minor", "credit_notes_minor", "sample"],
         ...totals.map(row => [row.currency, row.gross, row.refunded, row.net, row.paid, row.discount, row.taxable, row.shipping, row.cgst, row.sgst, row.utgst, row.igst, row.creditNotes, scope])];
     } else if (type === "orders") {
-      const list = await prisma.order.findMany({ where: { ...where, ...reportOrderScope(scope) }, take, orderBy: [...orderBy],
-        select: { orderNumber: true, paymentStatus: true, fulfillmentStatus: true, currency: true, subtotalAmount: true, discountAmount: true,
-          shippingAmount: true, taxAmount: true, totalAmount: true, createdAt: true } });
-      report = [["reference", "payment_status", "fulfillment_status", "currency", "subtotal_minor", "discount_minor", "shipping_minor", "tax_minor", "amount_minor", "created_at"],
-        ...list.map(row => [row.orderNumber, row.paymentStatus, row.fulfillmentStatus, row.currency ?? "unverified", row.subtotalAmount, row.discountAmount,
-          row.shippingAmount, row.taxAmount, row.totalAmount, row.createdAt.toISOString()])];
+      report = await stockTransaction(async tx => {
+        const list = await tx.order.findMany({ where: { ...where, ...reportOrderScope(scope) }, take, orderBy: [...orderBy],
+          select: { id: true, orderNumber: true, paymentStatus: true, fulfillmentStatus: true, currency: true, subtotalAmount: true, discountAmount: true,
+            shippingAmount: true, taxAmount: true, totalAmount: true, createdAt: true } });
+        const evidence = await captureLedgerEvidence(tx, scope, list.map(row => row.id));
+        return [["reference", "payment_status", "fulfillment_status", "currency", "subtotal_minor", "discount_minor", "shipping_minor", "tax_minor", "amount_minor", "created_at", "capture_evidence"],
+          ...list.map(row => [row.orderNumber, row.paymentStatus, row.fulfillmentStatus, row.currency ?? "unverified", row.subtotalAmount, row.discountAmount,
+            row.shippingAmount, row.taxAmount, row.totalAmount, row.createdAt.toISOString(),
+            evidence.has(row.id) ? "VERIFIED_CAPTURE" : ["PAID", "REFUNDED"].includes(row.paymentStatus) || !row.currency ? "NEEDS_RECONCILIATION" : "LEDGER_ONLY"])];
+      });
     } else if (type === "refunds") {
-      const list = await prisma.refund.findMany({ where: { ...where, source: scope ? "DEMO" : { not: "DEMO" } }, take, orderBy: [...orderBy],
-        select: { amount: true, status: true, currency: true, createdAt: true, order: { select: { orderNumber: true } } } });
-      report = [["order", "amount_minor", "currency", "status", "requested_at", "sample"],
-        ...list.map(row => [row.order.orderNumber, row.amount, row.currency, row.status, row.createdAt.toISOString(), scope])];
+      report = await stockTransaction(async tx => {
+        const list = await tx.refund.findMany({ where: { ...where, source: scope ? "DEMO" : { not: "DEMO" } }, take, orderBy: [...orderBy],
+          select: { id: true, amount: true, status: true, currency: true, createdAt: true, order: { select: { orderNumber: true } } } });
+        const evidence = await refundLedgerEvidence(tx, scope, list.map(row => row.id));
+        return [["order", "amount_minor", "currency", "status", "requested_at", "sample", "financial_evidence"],
+          ...list.map(row => [row.order.orderNumber, row.amount, row.currency, row.status, row.createdAt.toISOString(), scope, evidence.get(row.id) ?? "NEEDS_RECONCILIATION"])];
+      });
     } else if (type === "customers") {
       const list = await prisma.user.findMany({ where: { ...where, role: "CUSTOMER" }, take, orderBy: [...orderBy],
         select: { id: true, emailVerifiedAt: true, createdAt: true, _count: { select: { orders: true } } } });

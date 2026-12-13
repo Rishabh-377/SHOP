@@ -38,17 +38,27 @@ export async function paymentEvidence(tx: Prisma.TransactionClient, order: {
   return { currency: evidence.currency, synthetic: false };
 }
 
+async function hasConflictingRefundLedger(tx: Prisma.TransactionClient, orderId: string) {
+  return (await tx.$queryRaw<Array<{ found: number }>>`
+    SELECT 1 AS found FROM refunds r JOIN orders o ON o.id = r.order_id
+    WHERE o.id = ${orderId} AND r.status IN ('REQUESTED', 'PENDING', 'SUCCEEDED') AND
+      (o.currency IS NULL OR r.currency <> o.currency OR
+        (r.payment_intent_id IS NULL AND o.payment_intent_id IS NOT NULL) OR
+        (r.payment_intent_id IS NOT NULL AND o.payment_intent_id IS NULL) OR r.payment_intent_id <> o.payment_intent_id)
+    LIMIT 1`).length > 0;
+}
+
 export async function hasUnresolvedRefundException(tx: Prisma.TransactionClient, orderId: string) {
   return (await tx.$queryRaw<Array<{ found: number }>>`
     SELECT 1 AS found FROM refund_exceptions e
     WHERE e.order_id = ${orderId} AND NOT EXISTS (
       SELECT 1 FROM reconciliation_reviews r WHERE r.kind = 'REFUND' AND r.evidence_id = e.key AND r.status = 'RESOLVED'
-    ) LIMIT 1`).length > 0;
+    ) LIMIT 1`).length > 0 || await hasConflictingRefundLedger(tx, orderId);
 }
 
-export async function committedAmount(tx: Prisma.TransactionClient, orderId: string) {
+export async function committedAmount(tx: Prisma.TransactionClient, orderId: string, currency: string) {
   const result = await tx.refund.aggregate({
-    where: { orderId, status: { in: committedRefunds } }, _sum: { amount: true },
+    where: { orderId, currency, status: { in: committedRefunds } }, _sum: { amount: true },
   });
   return result._sum.amount ?? 0;
 }
@@ -65,7 +75,7 @@ export async function requestRefund(input: { orderId: string; actor: string; amo
     const order = await tx.order.findUniqueOrThrow({ where: { id: input.orderId } });
     const evidence = await paymentEvidence(tx, order);
     if (!evidence || await hasUnresolvedRefundException(tx, order.id) ||
-        await committedAmount(tx, order.id) + input.amount > order.totalAmount) return null;
+        await committedAmount(tx, order.id, evidence.currency) + input.amount > order.totalAmount) return null;
     const refund = await tx.refund.create({ data: { orderId: order.id, paymentIntentId: order.paymentIntentId,
       requestKey: input.key, amount: input.amount, currency: evidence.currency, reason: input.reason,
       requestedBy: input.actor, source: evidence.synthetic ? "DEMO" : "SHOP" } });
@@ -81,7 +91,8 @@ export async function approveRefund(id: string, actor: string, guard: FreshGuard
     if (!refund || refund.status !== "REQUESTED" || refund.requestedBy === actor || !await lockOrder(tx, refund.orderId)) return null;
     const demo = refund.source === "DEMO" && syntheticCommerce();
     if (!demo && (refund.source !== "SHOP" || syntheticCommerce())) return null;
-    if ((await paymentEvidence(tx, refund.order))?.currency !== refund.currency ||
+    if (refund.paymentIntentId !== refund.order.paymentIntentId ||
+        (await paymentEvidence(tx, refund.order))?.currency !== refund.currency ||
         await hasUnresolvedRefundException(tx, refund.orderId)) return null;
     const now = new Date();
     const result = await tx.refund.updateMany({ where: { id, status: "REQUESTED" }, data: {
@@ -143,13 +154,14 @@ export async function reconcileRefund(refund: Stripe.Refund, intent: Stripe.Paym
     const previous = byProvider ?? local;
     if ((localId && (!local || local.source !== "SHOP" || !local.approvedAt || (byProvider && byProvider.id !== local.id))) ||
         (previous && (previous.orderId !== order.id || previous.amount !== refund.amount ||
-          previous.currency !== refund.currency || (previous.providerRefundId && previous.providerRefundId !== refund.id)))) {
+          previous.currency !== refund.currency || previous.paymentIntentId !== reference || (previous.providerRefundId && previous.providerRefundId !== refund.id)))) {
       return exception("REFUND_ASSOCIATION_MISMATCH");
     }
     if (previous?.status === "SUCCEEDED" || previous?.status === "FAILED") {
       return status === "PENDING" || status === previous.status ? undefined : exception("REFUND_STATUS_CONFLICT");
     }
-    const committed = await committedAmount(tx, order.id) - (previous?.amount ?? 0);
+    if (await hasConflictingRefundLedger(tx, order.id)) return exception("REFUND_ASSOCIATION_MISMATCH");
+    const committed = await committedAmount(tx, order.id, evidence.currency) - (previous?.amount ?? 0);
     if (status !== "FAILED" && committed + refund.amount > order.totalAmount) {
       return exception("REFUND_EXCEEDS_LOCAL_BALANCE");
     }

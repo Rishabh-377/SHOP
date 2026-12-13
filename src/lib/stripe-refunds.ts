@@ -1,7 +1,7 @@
 import type Stripe from "stripe";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
-import { claimRefundExecution, hasUnresolvedRefundException, markRefundException, reconcileRefund, verifiedCharge } from "./refunds";
+import { claimRefundExecution, hasUnresolvedRefundException, markRefundException, paymentEvidence, reconcileRefund, verifiedCharge } from "./refunds";
 import { stripe } from "./stripe";
 
 const readOptions = { timeout: 7000, maxNetworkRetries: 0 };
@@ -33,8 +33,11 @@ export async function executeRefund(id: string, now = new Date()) {
   const refund = await claimRefundExecution(id, now);
   if (!refund?.paymentIntentId || !refund.firstAttemptAt) return;
   try {
-    const intent = await stripe.paymentIntents.retrieve(refund.paymentIntentId, { expand: ["latest_charge"] }, readOptions);
     const order = await prisma.order.findUniqueOrThrow({ where: { id: refund.orderId } });
+    if (order.paymentIntentId !== refund.paymentIntentId || (await paymentEvidence(prisma, order))?.currency !== refund.currency) {
+      return await markRefundException(refund, "EXECUTION_EVIDENCE_MISMATCH");
+    }
+    const intent = await stripe.paymentIntents.retrieve(refund.paymentIntentId, { expand: ["latest_charge"] }, readOptions);
     const charge = verifiedCharge(intent);
     if (!charge || intent.livemode || intent.id !== refund.paymentIntentId ||
         intent.amount_received !== order.totalAmount || intent.currency !== refund.currency) {

@@ -1,3 +1,4 @@
+import { captureEvidence, financialEvidenceExceptions, financialOrderScope, verifiedRefunds } from "./financial-evidence";
 import { lowStockWhere } from "./inventory-queries";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
@@ -31,17 +32,10 @@ export async function merchantAnalytics(window: ReportingPeriod, lowStockDefault
   const sample = syntheticCommerce();
   const orderDay = reportDay("o.created_at", window.offsetMinutes);
   const refundDay = reportDay("r.confirmed_at", window.offsetMinutes);
-  const verified = sample ? Prisma.sql`
-      SELECT o.id, o.user_id, o.created_at, o.currency, o.total_amount, o.discount_amount, o.shipping_amount, o.subtotal_amount, o.financial_snapshot
-      FROM orders o WHERE o.order_number LIKE 'DEMO-%' AND o.payment_status = 'PAID' AND o.currency IN ('usd', 'inr')` : Prisma.sql`
-      SELECT o.id, o.user_id, o.created_at, a.currency, o.total_amount, o.discount_amount, o.shipping_amount, o.subtotal_amount, o.financial_snapshot
-      FROM orders o JOIN checkout_attempts a ON a.payment_intent_id = o.payment_intent_id
-      WHERE a.status = 'PAID' AND o.payment_status = 'PAID' AND o.currency IN ('usd', 'inr') AND a.total_amount = o.total_amount AND a.currency = o.currency
-        AND (o.order_number IS NULL OR o.order_number NOT LIKE 'DEMO-%')`;
+  const verified = captureEvidence(sample);
   const scopedOrders = reportOrderScope(sample);
   const dates = { gte: window.from, lt: window.until };
   const where = { ...scopedOrders, createdAt: dates };
-  const refundSource = sample ? Prisma.sql`r.source = 'DEMO'` : Prisma.sql`r.source <> 'DEMO'`;
 
   return prisma.$transaction(async tx => {
     const sales = await tx.$queryRaw<TrendRow[]>(Prisma.sql`
@@ -50,14 +44,14 @@ export async function merchantAnalytics(window: ReportingPeriod, lowStockDefault
       FROM captures o WHERE ${orderDay} BETWEEN ${window.start} AND ${window.end}
       GROUP BY 1, 2 ORDER BY 1, 2`);
     const refunds = await tx.$queryRaw<TrendRow[]>(Prisma.sql`
-      WITH captures AS (${verified})
+      WITH captures AS (${verified}), verified_refunds AS (${verifiedRefunds(sample)})
       SELECT ${refundDay} AS day, r.currency, COUNT(*) AS count, SUM(r.amount) AS amount
-      FROM refunds r JOIN captures o ON o.id = r.order_id AND o.currency = r.currency
-      WHERE ${refundSource} AND r.status = 'SUCCEEDED' AND ${refundDay} BETWEEN ${window.start} AND ${window.end}
+      FROM verified_refunds r
+      WHERE r.status = 'SUCCEEDED' AND ${refundDay} BETWEEN ${window.start} AND ${window.end}
       GROUP BY 1, 2 ORDER BY 1, 2`);
     const volume = await tx.$queryRaw<Array<{ day: string; count: Amount }>>(Prisma.sql`
       SELECT ${orderDay} AS day, COUNT(*) AS count FROM orders o
-      WHERE ${sample ? Prisma.sql`o.order_number LIKE 'DEMO-%'` : Prisma.sql`(o.order_number IS NULL OR o.order_number NOT LIKE 'DEMO-%')`}
+      WHERE ${financialOrderScope(sample)}
         AND ${orderDay} BETWEEN ${window.start} AND ${window.end} GROUP BY 1 ORDER BY 1`);
     const merchandising = (by: "product" | "category") => {
       const grouping = by === "product" ? Prisma.sql`p.id, p.title` : Prisma.sql`c.id, COALESCE(c.name, 'Uncategorized')`;
@@ -122,7 +116,8 @@ export async function merchantAnalytics(window: ReportingPeriod, lowStockDefault
         utgst: BigInt(breakdown?.utgst ?? 0), igst: BigInt(breakdown?.igst ?? 0),
         creditNotes: BigInt(credits.find(entry => entry.currency === currency)?._sum.amount ?? 0), average: paid ? (gross + BigInt(paid) / 2n) / BigInt(paid) : 0n };
     });
-    return { sample, totals, sales, refunds, volume, products, categories, purchaseFrequency, metrics: {
+    const unmatched = await financialEvidenceExceptions(tx, sample);
+    return { sample, unmatched, totals, sales, refunds, volume, products, categories, purchaseFrequency, metrics: {
       orders, paid: totals.reduce((count, row) => count + row.paid, 0), pending, delivered, returns, refundRequests, customers,
       returning: purchaseFrequency.filter(row => Number(row.count) >= 2).reduce((sum, row) => sum + Number(row.customers), 0),
       active, low, empty,

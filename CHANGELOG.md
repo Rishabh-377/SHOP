@@ -110,3 +110,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Added Indian saved addresses, PIN-based delivery, effective-dated GST quotes, and IST and currency-aware reporting.
 - Added an isolated synthetic INR demo with dispatch documents, credit note infrastructure and order ownership checks.
 - Corrected category authorization to require the category permission at both boundaries.
+
+### Phase 8B CTO financial integrity corrections
+
+- Reject stale product and coupon writes across currency cutover. Enforce shared amount limits and guard archived USD reactivation.
+- Separate verified captures, settled and committed refunds, and unmatched evidence across reporting while preserving historical records.
+- Keep bounded database-only retries and exercise stale edits in Chrome and both database adapters.

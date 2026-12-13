@@ -48,6 +48,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <a key={type} className="underline" href={`/api/admin/exports?${new URLSearchParams({ type, period: window.period === "fy" ? "fy" : "custom", start: window.start, end: window.end })}`}>Export {title}</a>)}</div>
       <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{(Object.keys(labels) as (keyof typeof labels)[]).map(key =>
         <div key={key} className="rounded border bg-white p-4"><dt>{labels[key]}</dt><dd className="text-2xl font-semibold">{data.metrics[key]}</dd></div>)}</dl>
+      {(data.unmatched.orders > 0 || data.unmatched.refunds > 0) && <p>
+        Evidence review across the ledger: {data.unmatched.orders} orders and {data.unmatched.refunds} refunds excluded from verified totals.
+      </p>}
       <ReportTable title="Captured sales and refunds · minor units" columns={["Currency", "Gross captured", "Successful refunds", "Net captured", "Average paid order"]}
         rows={data.totals.map(row => [row.currency, row.gross, row.refunded, row.net, row.average])} />
       <ReportTable title="Tax and shipping detail · minor units"

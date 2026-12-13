@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { currencyOf, roundedRatio } from "./money";
+import { currencyOf, orderAmountLimit, roundedRatio, stripeUsdAmounts, supportedCatalogPrice } from "./money";
 import { indianDestination } from "./indian-address";
 import { readIndianCommerce } from "./indian-commerce";
 import { indiaDate, priceIndianSale, taxClassification } from "./indian-tax";
 import { merchantPinCoverage } from "./indian-shipping";
 
-const limit = 99_999_999; // Stripe's USD amount limit in cents.
 export const checkoutCart = z.object({
   items: z.array(z.object({
     productId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
@@ -47,12 +46,12 @@ export async function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<
     const quantity = quantities.get(id)!;
     if (!product) throw new PricingError("A cart product is no longer available.", 404);
     if (product.inventoryCount < quantity) throw new PricingError(`${product.title} has insufficient stock.`, 409);
-    if (!Number.isSafeInteger(product.priceInCents) || product.priceInCents < 1 || product.priceInCents > limit) {
+    const currency = currencyOf(product.currency);
+    if (!currency || !supportedCatalogPrice(product.priceInCents, currency)) {
       throw new PricingError("A product price is outside the supported range.");
     }
     const lineTotalInCents = product.priceInCents * quantity;
     subtotal += lineTotalInCents;
-    if (subtotal > limit) throw new PricingError("Cart subtotal exceeds the supported range.");
     return { ...product, productId: product.id, quantity, lineTotalInCents };
   });
 
@@ -60,6 +59,8 @@ export async function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<
   if (!currency || items.some(item => item.currency !== currency)) {
     throw new PricingError("The cart must contain products priced in one supported currency.");
   }
+
+  if (subtotal > orderAmountLimit[currency]) throw new PricingError("Cart subtotal exceeds the supported range.");
 
   let discount = 0;
   const coupon = cart.couponCode ? await db.coupon.findUnique({
@@ -133,7 +134,8 @@ export async function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<
     throw new PricingError("These USD listings are unavailable in the Indian storefront.", 409);
   }
   const total = subtotal - discount;
-  if (total < 50) throw new PricingError("Online checkout requires at least $0.50 after discounts.");
+  if (total < stripeUsdAmounts.minimum) throw new PricingError("Online checkout requires at least $0.50 after discounts.");
+  if (total > stripeUsdAmounts.maximum) throw new PricingError("This USD payment exceeds the online provider limit.");
   const snapshot = {
     lines: items.map(({ productId, quantity, priceInCents }) => ({ productId, quantity, priceInCents })),
     subtotal, discount, shipping: 0, tax: 0, total, currency, couponId: coupon?.id ?? null,

@@ -394,7 +394,8 @@ it("separates captured sales and recorded refunds by period with accurate produc
   await fixture.client.product.update({ where: { id: product.id }, data: { categoryId: category.id } });
   await fixture.client.order.update({ where: { id: order.id }, data: { createdAt: now } });
   await fixture.client.order.create({ data: { createdAt: now, customerEmail: "fixture@example.test", totalAmount: 5000 } });
-  await fixture.client.refund.create({ data: { orderId: order.id, source: "STRIPE", status: "SUCCEEDED", reason: "EXTERNAL",
+  await fixture.client.refund.create({ data: { orderId: order.id, paymentIntentId: order.paymentIntentId, providerRefundId: `re_${randomUUID()}`,
+    chargeId: `ch_${randomUUID()}`, source: "STRIPE", status: "SUCCEEDED", reason: "EXTERNAL",
     amount: 300, currency: "usd", requestKey: randomUUID(), confirmedAt: now, createdAt: now } });
   const report = await merchantAnalytics(reportingPeriod({ period: "today" }, now)!);
   expect(report.metrics).toMatchObject({ orders: 2, paid: 1 });
@@ -466,6 +467,9 @@ it("segments customers by captured orders and excludes pending refunds, guest em
   ];
   await fixture.client.refund.createMany({ data: refunds.map(refund => ({
     ...refund, currency: "usd", reason: "CUSTOMER_REQUEST", orderId: order.id, requestKey: randomUUID(),
+    ...(refund.source === "SHOP" ? { paymentIntentId: order.paymentIntentId,
+      providerRefundId: refund.status === "SUCCEEDED" ? `re_${randomUUID()}` : null,
+      chargeId: refund.status === "SUCCEEDED" ? `ch_${randomUUID()}` : null } : {}),
   })) });
   await fixture.client.returnRequest.create({ data: { orderId: order.id, requestKey: randomUUID(), reason: "DAMAGED" } });
   const result = await merchantCustomers({ query: prefix, segment: "returning" });
