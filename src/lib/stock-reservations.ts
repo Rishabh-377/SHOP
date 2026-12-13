@@ -32,7 +32,7 @@ export async function reserveStock(tx: Prisma.TransactionClient, attemptId: stri
   });
 }
 
-export async function captureStock(tx: Prisma.TransactionClient, attempt: CheckoutAttempt, snapshot: CheckoutSnapshot) {
+export async function captureStock(tx: Prisma.TransactionClient, attempt: CheckoutAttempt, snapshot: Pick<CheckoutSnapshot, "lines">) {
   if (!attempt.reservationExpiresAt) {
     // In-flight Phase 5B checkouts have no reservation.
     for (const line of [...snapshot.lines].sort(byProductId)) {

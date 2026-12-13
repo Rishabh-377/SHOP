@@ -95,15 +95,18 @@ const commerceMigrations = [
   ["inventory_ledger_sqlite.sql", ["inventory_movements", "inventory_movements_product_id_created_at_idx"], ["products", "low_stock_threshold"]],
   ["merchant_settings_sqlite.sql", ["merchant_settings"], ["merchant_settings", "low_stock_default", "reporting_offset_minutes"]],
   ["staff_replacement_origin_sqlite.sql", ["staff_challenges_origin_session_id_idx"], ["staff_challenges", "origin_session_id"]],
+  ["indian_currency_sqlite.sql", [], [["products", "currency"], ["coupons", "currency"], ["orders", "currency", "tax_amount", "financial_snapshot"], ["addresses", "phone", "locality", "landmark"]]],
+  ["indian_configuration_sqlite.sql", ["indian_commerce_settings", "product_tax_classifications"]],
+  ["indian_documents_sqlite.sql", ["financial_document_sequences", "financial_documents", "financial_documents_financial_year_number_key"]],
 ];
 
 function commerceState(db, names, orderColumn) {
   const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?");
   const parts = names.map(name => Boolean(exists.get(name)));
   if (orderColumn) {
-    const [table, ...columns] = Array.isArray(orderColumn) ? orderColumn : ["orders", orderColumn];
+    const groups = Array.isArray(orderColumn[0]) ? orderColumn : [Array.isArray(orderColumn) ? orderColumn : ["orders", orderColumn]];
     const columnExists = db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?");
-    parts.push(...columns.map(column => Boolean(columnExists.get(table, column))));
+    for (const [table, ...columns] of groups) parts.push(...columns.map(column => Boolean(columnExists.get(table, column))));
   }
   if (parts.some(Boolean) && !parts.every(Boolean)) throw new Error("Partial commerce migration. Review the verified backup before startup.");
   return parts.every(Boolean);
@@ -114,6 +117,13 @@ function applyCommerceMigrations(db) {
   try {
     for (const [file, names, orderColumn] of commerceMigrations) {
       if (!commerceState(db, names, orderColumn)) db.exec(readFileSync(join(root, "prisma", file), "utf8"));
+    }
+    // Prisma db push fixtures have the tables and indexes but do not install SQL triggers.
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='financial_documents_no_update'").get()) {
+      db.exec("CREATE TRIGGER financial_documents_no_update BEFORE UPDATE ON financial_documents BEGIN SELECT RAISE(ABORT, 'Issued financial documents are immutable'); END;");
+    }
+    if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='financial_documents_no_delete'").get()) {
+      db.exec("CREATE TRIGGER financial_documents_no_delete BEFORE DELETE ON financial_documents BEGIN SELECT RAISE(ABORT, 'Issued financial documents are immutable'); END;");
     }
     integrity(db);
     db.exec("COMMIT");

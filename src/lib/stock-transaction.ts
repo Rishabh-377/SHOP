@@ -8,6 +8,9 @@ function canRetry(error: unknown, retryDuplicateAttempt: boolean) {
   if ("code" in error && (error.code === "P2034" || (retryDuplicateAttempt && error.code === "P2002"))) {
     return true;
   }
+  // Parameterized PostgreSQL SQL can report a server-confirmed transaction abort as P2010.
+  if (error instanceof Error && "code" in error && error.code === "P2010" &&
+      /Raw query failed\. Code: `(?:40001|40P01)`\. Message: `(?:could not serialize access|deadlock detected)/.test(error.message)) return true;
   // Prisma 7 can surface a confirmed PostgreSQL abort directly from COMMIT.
   if (error instanceof Error && error.name === "DriverAdapterError" && error.cause &&
       typeof error.cause === "object" && "kind" in error.cause && error.cause.kind === "TransactionWriteConflict" &&

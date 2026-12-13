@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { updateOrderFulfillmentStatus } from "@/app/admin/actions";
 import type { FulfillmentStatus } from "@/types/enums";
 
-const carriers = ["USPS", "UPS", "FedEx", "DHL", "Other"];
+const carriers = ["USPS", "UPS", "FedEx", "DHL", "India Post", "Other"];
 
 export function OrderFulfillmentButton({ orderId, currentStatus, options }: {
   orderId: string; currentStatus: string; options: FulfillmentStatus[];

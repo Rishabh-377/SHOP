@@ -2,7 +2,12 @@ import { lowStockWhere } from "./inventory-queries";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { syntheticCommerce } from "./refunds";
-import type { ReportingPeriod } from "./reporting-period";
+import { reportingPeriod, type ReportingPeriod } from "./reporting-period";
+
+export async function merchantReportingPeriod(input: Parameters<typeof reportingPeriod>[0], offsetMinutes: number) {
+  const india = await prisma.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
+  return reportingPeriod(input, new Date(), india || input.period === "fy" ? 330 : offsetMinutes);
+}
 
 type Amount = bigint | number;
 type TrendRow = { day: string; currency: string; count: Amount; amount: Amount };
@@ -27,11 +32,11 @@ export async function merchantAnalytics(window: ReportingPeriod, lowStockDefault
   const orderDay = reportDay("o.created_at", window.offsetMinutes);
   const refundDay = reportDay("r.confirmed_at", window.offsetMinutes);
   const verified = sample ? Prisma.sql`
-      SELECT o.id, o.user_id, o.created_at, 'usd' AS currency, o.total_amount
-      FROM orders o WHERE o.order_number LIKE 'DEMO-%' AND o.payment_status = 'PAID'` : Prisma.sql`
-      SELECT o.id, o.user_id, o.created_at, a.currency, o.total_amount
+      SELECT o.id, o.user_id, o.created_at, o.currency, o.total_amount, o.discount_amount, o.shipping_amount, o.subtotal_amount, o.financial_snapshot
+      FROM orders o WHERE o.order_number LIKE 'DEMO-%' AND o.payment_status = 'PAID' AND o.currency IN ('usd', 'inr')` : Prisma.sql`
+      SELECT o.id, o.user_id, o.created_at, a.currency, o.total_amount, o.discount_amount, o.shipping_amount, o.subtotal_amount, o.financial_snapshot
       FROM orders o JOIN checkout_attempts a ON a.payment_intent_id = o.payment_intent_id
-      WHERE a.status = 'PAID' AND o.payment_status = 'PAID' AND a.total_amount = o.total_amount
+      WHERE a.status = 'PAID' AND o.payment_status = 'PAID' AND o.currency IN ('usd', 'inr') AND a.total_amount = o.total_amount AND a.currency = o.currency
         AND (o.order_number IS NULL OR o.order_number NOT LIKE 'DEMO-%')`;
   const scopedOrders = reportOrderScope(sample);
   const dates = { gte: window.from, lt: window.until };
@@ -85,13 +90,37 @@ export async function merchantAnalytics(window: ReportingPeriod, lowStockDefault
       tx.product.count({ where: lowStockWhere(lowStockDefault) }),
       tx.product.count({ where: { isActive: true, inventoryCount: 0 } }),
     ]);
-    const currencies = [...new Set([...sales, ...refunds].map(row => row.currency))].sort();
+    const field = (path: string[]) => process.env.DATABASE_URL?.startsWith("postgres") ?
+      Prisma.sql`CAST((CASE WHEN o.currency = 'inr' THEN o.financial_snapshot::jsonb ELSE NULL END #>> ARRAY[${Prisma.join(path)}]::text[]) AS BIGINT)` :
+      Prisma.sql`CAST(json_extract(CASE WHEN o.currency = 'inr' AND json_valid(o.financial_snapshot) THEN o.financial_snapshot END,
+        ${`$.${path.join(".")}`}) AS INTEGER)`;
+    const tax = await tx.$queryRaw<Array<{ currency: string; discount: Amount; taxable: Amount;
+      shipping: Amount; cgst: Amount; sgst: Amount; utgst: Amount; igst: Amount }>>(Prisma.sql`
+      WITH captures AS (${verified})
+      SELECT o.currency, SUM(o.discount_amount) AS discount,
+        SUM(CASE WHEN o.currency = 'inr' THEN COALESCE(${field(["domestic","taxable"])}, 0) -
+          COALESCE(${field(["domestic","shippingTax","taxable"])}, 0) ELSE o.subtotal_amount - o.discount_amount END) AS taxable,
+        SUM(COALESCE(${field(["domestic","shippingTax","taxable"])}, o.shipping_amount)) AS shipping,
+        SUM(COALESCE(${field(["domestic","components","cgst"])}, 0)) AS cgst,
+        SUM(COALESCE(${field(["domestic","components","sgst"])}, 0)) AS sgst,
+        SUM(COALESCE(${field(["domestic","components","utgst"])}, 0)) AS utgst,
+        SUM(COALESCE(${field(["domestic","components","igst"])}, 0)) AS igst
+      FROM captures o WHERE ${orderDay} BETWEEN ${window.start} AND ${window.end}
+      GROUP BY o.currency`);
+    const credits = sample ? await tx.financialDocument.groupBy({ by: ["currency"],
+      where: { kind: "CREDIT_NOTE", issuedAt: dates, order: scopedOrders }, _sum: { amount: true } }) : [];
+    const currencies = [...new Set([...sales, ...refunds, ...credits].map(row => row.currency))].sort();
     const totals = currencies.map(currency => {
       const purchases = sales.filter(row => row.currency === currency);
       const gross = purchases.reduce((sum, row) => sum + BigInt(row.amount), 0n);
       const paid = purchases.reduce((sum, row) => sum + Number(row.count), 0);
       const refunded = refunds.filter(row => row.currency === currency).reduce((sum, row) => sum + BigInt(row.amount), 0n);
-      return { currency, gross, paid, refunded, net: gross - refunded, average: paid ? (gross + BigInt(paid) / 2n) / BigInt(paid) : 0n };
+      const breakdown = tax.find(entry => entry.currency === currency);
+      return { currency, gross, paid, refunded, net: gross - refunded, discount: BigInt(breakdown?.discount ?? 0),
+        taxable: BigInt(breakdown?.taxable ?? 0), shipping: BigInt(breakdown?.shipping ?? 0),
+        cgst: BigInt(breakdown?.cgst ?? 0), sgst: BigInt(breakdown?.sgst ?? 0),
+        utgst: BigInt(breakdown?.utgst ?? 0), igst: BigInt(breakdown?.igst ?? 0),
+        creditNotes: BigInt(credits.find(entry => entry.currency === currency)?._sum.amount ?? 0), average: paid ? (gross + BigInt(paid) / 2n) / BigInt(paid) : 0n };
     });
     return { sample, totals, sales, refunds, volume, products, categories, purchaseFrequency, metrics: {
       orders, paid: totals.reduce((count, row) => count + row.paid, 0), pending, delivered, returns, refundRequests, customers,

@@ -26,6 +26,10 @@ const defaults: MerchantSettings = {
   orderNotificationPreference: false, lowStockDefault: 5, reportingOffsetMinutes: 0,
 };
 
+export const getCatalogCurrency = cache(async () => await prisma.indianCommerceSettings.findUnique({
+  where: { id: "store" }, select: { id: true },
+}) ? "inr" : "usd");
+
 export const getMerchantSettings = cache(async (): Promise<MerchantSettings> => {
   const settings = await prisma.merchantSettings.findUnique({ where: { id: "store" } });
   return settings ?? defaults;

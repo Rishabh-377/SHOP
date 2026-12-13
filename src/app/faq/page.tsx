@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getPublicStore } from "@/lib/merchant-settings";
 
 const questions = [
-  ["Where can I ship an order?", "The checkout supports US shipping addresses and prices are shown in USD. The order summary shows any charges before payment."],
+  ["Where can I ship an order?", "US storefronts use USD. Indian storefronts use INR and check delivery by state and PIN. The checkout shows the shipping estimate and applicable tax before order review."],
   ["How can I check an order?", "Sign in and open your order history. If you checked out as a guest, use the confirmation page in the same browser."],
   ["Can I cancel or return an order online?", "Eligible orders offer a return request on the order details page. For cancellations or other help, use the support page."],
 ] as const;

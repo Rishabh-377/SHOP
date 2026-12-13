@@ -1,4 +1,5 @@
 import { createDatabaseAdapter } from "../../scripts/prisma-adapter.cjs";
+import { DatabaseSync } from "node:sqlite";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -40,9 +41,21 @@ beforeAll(async () => {
       env: { ...process.env, DATABASE_URL: target }, stdio: ["ignore", "ignore", "inherit"],
     });
   }
+  if (!pgTarget) {
+    const db = new DatabaseSync(join(directory, "commerce.db"));
+    try { createRequire(import.meta.url)("../../scripts/dev-database.cjs").applyCommerceMigrations(db); }
+    finally { db.close(); }
+  }
   fixture.client = new Client({ adapter: createDatabaseAdapter(target) });
   independent = new Client({ adapter: createDatabaseAdapter(target) });
   if (pgTarget) {
+    expect(await independent.order.findUnique({ where: { id: "migration-order" } })).toMatchObject({
+      currency: "usd", userId: "migration-owner", totalAmount: 1200, subtotalAmount: 1300, discountAmount: 200,
+      shippingAmount: 100, taxAmount: 0, financialSnapshot: null, paymentIntentId: "pi_migration_fixture",
+    });
+    expect(await independent.checkoutAttempt.findUnique({ where: { id: "migration-attempt" } })).toMatchObject({
+      status: "OPEN", currency: "usd", totalAmount: 1200, snapshot: "{}",
+    });
     expect(await independent.user.findUnique({ where: { id: "migration-owner" } })).toMatchObject({
       role: "ADMIN", staffRole: "OWNER", staffVersion: 0, staffDisabledAt: null, passwordHash: "unusable-migration-fixture",
     });
@@ -385,7 +398,8 @@ it("separates captured sales and recorded refunds by period with accurate produc
     amount: 300, currency: "usd", requestKey: randomUUID(), confirmedAt: now, createdAt: now } });
   const report = await merchantAnalytics(reportingPeriod({ period: "today" }, now)!);
   expect(report.metrics).toMatchObject({ orders: 2, paid: 1 });
-  expect(report.totals).toEqual([{ currency: "usd", gross: 1200n, paid: 1, refunded: 300n, net: 900n, average: 1200n }]);
+  expect(report.totals).toEqual([{ currency: "usd", gross: 1200n, paid: 1, refunded: 300n, net: 900n, average: 1200n, discount: 0n, taxable: 0n,
+    shipping: 0n, cgst: 0n, sgst: 0n, utgst: 0n, igst: 0n, creditNotes: 0n }]);
   expect(report.categories[0]?.name).toBe(category.name);
   expect(Number(report.categories[0]?.units)).toBe(item.quantity);
   expect(Number(report.categories[0]?.amount)).toBe(item.priceAtPurchase * item.quantity);
@@ -872,4 +886,146 @@ it("requires an explicit trusted operator reset for enrolled owner recovery", as
   const recovery = (await security.startStaffChallenge({ ...actor, version: actor.version + 1 }, false, "/admin"))!;
   const pending = await security.beginEnrollment((await security.getStaffChallenge(recovery))!, replacement, false);
   expect(await security.getStaffChallenge(pending!)).toMatchObject({ purpose: "ENROLL", originSessionId: null });
+});
+
+it("quotes a serviceable INR basket, invalidates the quote on rate or shipping changes, and rejects mixed money", async () => {
+  const { priceCheckout, publicCheckoutQuote } = await import("./checkout-pricing");
+  const db = fixture.client;
+  const offer = await indianOffer();
+  try {
+    const { product, destination, config } = offer;
+    const quote = () => priceCheckout(db, { items: [{ productId: product.id, quantity: 2 }], destination });
+    const first = await quote();
+    expect(publicCheckoutQuote(first)).toMatchObject({ currency: "inr", shipping: 0, tax: 1000, total: 21000 });
+    await expect(priceCheckout(db, { items: [{ productId: product.id, quantity: 1 }], destination: { ...destination, state: "29" } }))
+      .rejects.toThrow("Delivery is unavailable");
+    const usd = await db.product.create({ data: { slug: randomUUID(), title: "USD", description: "Fixture",
+      imageUrl: "/demo/image-unavailable.webp", priceInCents: 1000, inventoryCount: 5 } });
+    await expect(priceCheckout(db, { items: [{ productId: product.id, quantity: 1 }, { productId: usd.id, quantity: 1 }] }))
+      .rejects.toThrow("one supported currency");
+    const coupon = await db.coupon.create({ data: { code: randomUUID().toUpperCase(), currency: "usd",
+      discountType: "FIXED", discountValue: 200 } });
+    await expect(priceCheckout(db, { items: [{ productId: product.id, quantity: 1 }], destination, couponCode: coupon.code }))
+      .rejects.toThrow("cart currency");
+    await db.productTaxClassification.create({ data: { productId: product.id, effectiveFrom: "2026-01-01", classification: JSON.stringify({
+      hsn: "0000", treatment: "TAXABLE", rateBps: 1200, effectiveFrom: "2026-01-01", authority: "Synthetic second rate",
+    }) } });
+    const changed = await quote();
+    expect(changed.snapshot.tax).toBe(2400);
+    expect(changed.quoteHash).not.toBe(first.quoteHash);
+    config.shipping.zones[0].estimatedDays = [4, 5];
+    await db.indianCommerceSettings.update({ where: { id: "store" }, data: {
+      configuration: JSON.stringify(config), revision: { increment: 1 },
+    } });
+    expect((await quote()).quoteHash).not.toBe(changed.quoteHash);
+  } finally { await db.indianCommerceSettings.delete({ where: { id: "store" } }); }
+});
+
+async function indianOffer() {
+  const db = fixture.client;
+  const effectiveFrom = "2025-01-01";
+  const config = { merchant: { legalName: "Synthetic store", tradeName: "", registration: "REGULAR", gstin: "27AAAAA0000A1Z2",
+    supplierState: "27", dispatchState: "27", registeredAddress: "1 Synthetic lane, Mumbai", dispatchAddress: "1 Synthetic lane, Mumbai",
+    priceMode: "EXCLUSIVE", invoicePrefix: "SIM", eInvoice: "B2C_OUTSIDE_MANDATE" },
+  shipping: { coverageReference: "Synthetic test coverage", excludedPins: [], zones: [{ name: "Mumbai fixture", state: "27", priority: 1,
+    pins: ["400001"], ranges: [], price: 1000, freeAt: 10000, estimatedDays: [2, 4] }] } };
+  await db.indianCommerceSettings.create({ data: { id: "store", configuration: JSON.stringify(config) } });
+  const product = await db.product.create({ data: { slug: randomUUID(), title: "Synthetic INR item", description: "Original description",
+    imageUrl: "/demo/image-unavailable.webp", priceInCents: 10000, currency: "inr", inventoryCount: 20,
+    taxClassifications: { create: { effectiveFrom, classification: JSON.stringify({
+      hsn: "0000", treatment: "TAXABLE", rateBps: 500, effectiveFrom, authority: "Synthetic test rate",
+    }) } } } });
+  const destination = { country: "IN", state: "27", postalCode: "400001" } as const;
+  const address = await db.address.create({ data: { ...destination, userId: customer, phone: "+919876543210", name: "Fixture",
+    street: "1 Synthetic lane", locality: "Fort", city: "Mumbai" } });
+  return { address, product, destination, config };
+}
+
+it("captures synthetic INR stock once, issues unique immutable dispatch documents, and links a partial credit only once", async () => {
+  const { completeIndiaDemoOrder } = await import("./india-demo-order");
+  const { priceCheckout } = await import("./checkout-pricing");
+  const { issueDispatchDocument, issueReturnCredit, parseInvoice, parseCredit } = await import("./indian-documents");
+  const { stockTransaction } = await import("./stock-transaction");
+  const { merchantAnalytics } = await import("./merchant-analytics");
+  const { reportingPeriod } = await import("./reporting-period");
+  const db = fixture.client;
+  vi.stubEnv("SHOP_ENV", "india-demo");
+  vi.stubEnv("SHOP_DISABLE_PAYMENTS", "1");
+  vi.stubEnv("VERCEL_ENV", "");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://127.0.0.1:3101");
+  vi.stubEnv("DATABASE_URL", "file:./india-demo.db");
+  const offer = await indianOffer();
+  try {
+    const { address, product, destination } = offer;
+    const items = [{ productId: product.id, quantity: 2 }];
+    const quote = await priceCheckout(db, { items, destination });
+    const request = { items, addressId: address.id, requestId: randomUUID(), quoteHash: quote.quoteHash };
+    await expect(completeIndiaDemoOrder(request, reviewer)).rejects.toThrow("synthetic demo account");
+    const [id, repeated] = await Promise.all([completeIndiaDemoOrder(request, customer), completeIndiaDemoOrder(request, customer)]);
+    expect(repeated).toBe(id);
+    const otherId = await completeIndiaDemoOrder({ ...request, requestId: randomUUID() }, customer);
+    const [first, second] = await Promise.all([id, otherId].map(id => independent.order.findUniqueOrThrow({ where: { id }, include: { items: true } })));
+    expect(first).toMatchObject({ userId: customer, paymentIntentId: null, currency: "inr", totalAmount: 21000, taxAmount: 1000 });
+    expect(await independent.product.findUnique({ where: { id: product.id } })).toMatchObject({ inventoryCount: 16, reservedCount: 0 });
+    await db.product.update({ where: { id: product.id }, data: { title: "Renamed after purchase", priceInCents: 20000 } });
+    const now = new Date();
+    const issued = await Promise.all([first, second].map(order => stockTransaction(tx => issueDispatchDocument(tx, order, admin, now), true)));
+    expect(issued).toEqual([true, true]);
+    const invoice = await independent.financialDocument.findUniqueOrThrow({ where: { key: `INVOICE:${first.id}` } });
+    const other = await independent.financialDocument.findUniqueOrThrow({ where: { key: `INVOICE:${second.id}` } });
+    expect(invoice.number).not.toBe(other.number);
+    expect(invoice.number).toMatch(/^SIM\/\d{2}\/\d{8}$/);
+    expect(parseInvoice(invoice.snapshot)?.lines[0]).toMatchObject({ title: "Synthetic INR item", description: "Original description", priceInCents: 10000 });
+    await expect(independent.financialDocument.update({ where: { id: invoice.id }, data: { amount: 5 } })).rejects.toThrow();
+    const refund = await requestRefund({ orderId: first.id, actor: admin, amount: 10500, reason: "RETURN", key: randomUUID() }, fixtureFreshVerification);
+    expect(refund?.currency).toBe("inr");
+    expect(await approveRefund(refund!.id, admin, fixtureFreshVerification)).toBeNull();
+    expect(await approveRefund(refund!.id, reviewer, fixtureFreshVerification)).toMatchObject({ status: "SUCCEEDED" });
+    const returned = await db.returnRequest.create({ data: { orderId: first.id, requestKey: randomUUID(),
+      status: "INSPECTED", reason: "DAMAGED", items: { create: { orderItemId: first.items[0].id, quantity: 1, received: 1 } } } });
+    const input = { returnId: returned.id, refundId: refund!.id, actorId: reviewer };
+    expect(await issueReturnCredit(input, async () => false)).toBe(false);
+    expect(await Promise.all([issueReturnCredit(input, fixtureFreshVerification), issueReturnCredit(input, fixtureFreshVerification)]))
+      .toEqual([true, true]);
+    const credit = await independent.financialDocument.findUniqueOrThrow({ where: { returnId: returned.id } });
+    expect(credit).toMatchObject({ refundId: refund!.id, amount: 10500, currency: "inr" });
+    expect(parseCredit(credit.snapshot)?.lines[0].values).toMatchObject({ taxable: 10000, tax: 500, cgst: 250, sgst: 250 });
+    expect(await independent.inventoryMovement.count({ where: { productId: product.id, type: "RETURN" } })).toBe(0);
+    const historical = await db.order.create({ data: { orderNumber: `DEMO-USD-${randomUUID()}`, currency: "usd",
+      paymentStatus: "PAID", customerEmail: "fixture@example.test", totalAmount: 1200, subtotalAmount: 1200 } });
+    const window = reportingPeriod({ period: "today" }, now, 330)!;
+    if (!process.env.SHOP_PHASE5C_POSTGRES_URL) {
+      const report = await merchantAnalytics(window);
+      expect(report.totals.find(entry => entry.currency === "inr")).toMatchObject({
+        gross: 42000n, taxable: 40000n, cgst: 1000n, sgst: 1000n, creditNotes: 10500n, refunded: 10500n,
+      });
+      expect(report.totals.find(entry => entry.currency === "usd")?.gross).toBeGreaterThanOrEqual(1200n);
+    }
+    const usd = await independent.order.findUniqueOrThrow({ where: { id: historical.id } });
+    expect(usd.currency).toBe("usd");
+  } finally { await db.indianCommerceSettings.delete({ where: { id: "store" } }); }
+});
+
+it("requires a live eligible owner session at the tax configuration mutation boundary", async () => {
+  const { staffMutationGuard } = await import("./staff-security");
+  const { sealSeed, newMfaSeed } = await import("./staff-mfa-crypto");
+  const { saveIndianCommerce } = await import("./indian-commerce");
+  const { config } = await indianOffer();
+  vi.stubEnv("SHOP_MFA_ACTIVE_KEY", "fixture");
+  vi.stubEnv("SHOP_MFA_KEYS", JSON.stringify({ fixture: Buffer.from(Array(32).fill(1)).toString("base64") }));
+  try {
+    const user = await fixture.client.user.create({ data: { email: `tax-owner-${randomUUID()}@example.test`,
+      passwordHash: "unusable-tax-test-fixture", role: "ADMIN", staffRole: "OWNER" } });
+    await fixture.client.staffAuthenticator.create({ data: { userId: user.id,
+      secret: sealSeed(newMfaSeed(), user.id, "authenticator"), lastStep: -1 } });
+    const session = await fixture.client.staffSession.create({ data: { userId: user.id, version: 0,
+      digest: randomUUID(), seenAt: new Date(), expiresAt: new Date(Date.now() + 60000) } });
+    const actor = { sessionId: session.id, userId: user.id, version: 0, email: user.email, name: null,
+      role: user.role, staffRole: user.staffRole, permissions: ["settings.write" as const] };
+    const guard = staffMutationGuard(actor, "settings.write");
+    expect(await saveIndianCommerce(config, user.id, guard)).toBe(true);
+    await fixture.client.staffSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+    expect(await saveIndianCommerce(config, user.id, guard)).toBe(false);
+    expect(await independent.indianCommerceSettings.findUnique({ where: { id: "store" } })).toMatchObject({ revision: 2 });
+  } finally { await fixture.client.indianCommerceSettings.delete({ where: { id: "store" } }); }
 });

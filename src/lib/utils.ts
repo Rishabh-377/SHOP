@@ -10,7 +10,7 @@ export function formatPrice(
 ) {
   const { currency = "USD", notation = "standard" } = options;
 
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
     style: "currency",
     currency,
     notation,

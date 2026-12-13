@@ -4,7 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { ArrowDownRight, ArrowRight, Search } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import { prisma } from "@/lib/prisma";
-import { getPublicStore } from "@/lib/merchant-settings";
+import { getCatalogCurrency, getPublicStore } from "@/lib/merchant-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export default async function HomePage({ searchParams }: {
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
   const collection = params.collection === "featured" ? "featured" : "";
   const where: Prisma.ProductWhereInput = {
-    isActive: true,
+    isActive: true, currency: await getCatalogCurrency(),
     ...(category ? { category: { slug: category } } : {}),
     ...(collection ? { isFeatured: true } : {}),
     ...(query ? { OR: [{ title: { contains: query } }, { description: { contains: query } }] } : {}),

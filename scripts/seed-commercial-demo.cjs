@@ -11,7 +11,9 @@ const { DatabaseSync } = require("node:sqlite");
 const { applyIdentityMigration, applyCommerceMigrations } = require("./dev-database.cjs");
 const catalog = require("./demo-catalog.cjs");
 
-const dbFile = resolve(__dirname, "../prisma/commercial-demo.db");
+const india = process.env.SHOP_ENV === "india-demo";
+const variant = india ? "india-demo" : "commercial-demo";
+const dbFile = resolve(__dirname, `../prisma/${variant}.db`);
 const identity = [
   ["administrator", "Demo Administrator", "ADMIN"],
   ["new", "Avery Lane", "CUSTOMER"],
@@ -25,8 +27,8 @@ const demoStaff = [["catalog", "CATALOG"], ["fulfillment", "FULFILLMENT"], ["sup
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 async function main() {
-  if (process.env.NODE_ENV !== "development" || process.env.SHOP_ENV !== "commercial-demo" ||
-      process.env.SHOP_DISABLE_PAYMENTS !== "1" || process.env.DATABASE_URL !== "file:./commercial-demo.db") {
+  if (process.env.NODE_ENV !== "development" || process.env.SHOP_ENV !== variant ||
+      process.env.SHOP_DISABLE_PAYMENTS !== "1" || process.env.DATABASE_URL !== `file:./${variant}.db`) {
     throw new Error("Run demo provisioning using npm run demo.");
   }
   if (!existsSync(dbFile)) {
@@ -36,7 +38,7 @@ async function main() {
   if (!lstatSync(dbFile).isFile()) throw new Error("The demo database must be a regular local file.");
   const database = new DatabaseSync(dbFile);
   try { applyIdentityMigration(database); applyCommerceMigrations(database); } finally { database.close(); }
-  const path = credentialsPath("commercial-demo.json");
+  const path = credentialsPath(`${variant}.json`);
   const saved = existsSync(path) ? readCredentials(path) : Object.fromEntries(identity.map(([key]) =>
     [key, { email: `shop-demo-${key}@example.test`, password: password() }]));
   if (!existsSync(path)) writeCredentials(path, saved);
@@ -47,7 +49,7 @@ async function main() {
       const existing = await prisma.user.findUnique({ where: { id: `demo-${key}` }, select: { id: true } });
       return existing ? null : bcrypt.hash(saved[key].password, 12);
     }));
-    const staffPath = credentialsPath("commercial-demo-staff.json");
+    const staffPath = credentialsPath(`${variant}-staff.json`);
     const staffSecrets = existsSync(staffPath) ? readCredentials(staffPath) : Object.fromEntries(demoStaff.map(([key]) =>
       [key, { email: `shop-demo-${key}@example.test`, password: password() }]));
     if (!existsSync(staffPath)) writeCredentials(staffPath, staffSecrets);
@@ -75,7 +77,7 @@ async function main() {
             data: { imageUrl: `/demo/${image}.webp` },
           });
           const product = await tx.product.upsert({ where: { slug: key }, update: {},
-            create: { slug: key, categoryId: category.id, title, priceInCents,
+            create: { slug: key, categoryId: category.id, title, priceInCents, isActive: !india,
               description: `${details} ${categoryDescription}`,
               specifications: JSON.stringify({ Collection: name, Notes: details }),
               imageUrl: image ? `/demo/${image}.webp` : "/demo/image-unavailable.webp",
@@ -91,7 +93,7 @@ async function main() {
         }
       }
       await tx.coupon.upsert({ where: { code: "DEMO5" }, update: {},
-        create: { code: "DEMO5", discountType: "FIXED", discountValue: 500, maxUses: 20 } });
+        create: { code: "DEMO5", discountType: "FIXED", discountValue: 500, maxUses: 20, isActive: !india } });
       await tx.wishlistItem.upsert({ where: { userId_productId: { userId: "demo-wishlist", productId: products[0].id } },
         update: {}, create: { userId: "demo-wishlist", productId: products[0].id } });
       const samples = [
@@ -136,6 +138,7 @@ async function main() {
           } });
         }
       }
+      if (india) await require("./seed-india-demo.cjs")(tx, products);
       await tx.auditLog.upsert({ where: { id: "commercial-demo-fixtures-v7" }, update: {}, create: {
         id: "commercial-demo-fixtures-v7", action: "CATALOG_DEMO_FIXTURES_READY",
       } });
@@ -150,7 +153,7 @@ async function main() {
     if (activate.length) {
       const codes = {};
       for (const staff of activate) codes[staff.email] = await authorizeStaff(prisma, staff);
-      const activationPath = credentialsPath(`commercial-demo-activation-${randomUUID()}.json`);
+      const activationPath = credentialsPath(`${variant}-activation-${randomUUID()}.json`);
       writeCredentials(activationPath, codes);
       console.log(`Demo activation codes (owner-only, 15 minutes): ${activationPath}`);
     }

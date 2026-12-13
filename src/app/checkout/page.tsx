@@ -7,7 +7,9 @@ import Link from "next/link";
 import { Elements } from "@stripe/react-stripe-js";
 import { useCartStore } from "@/store/cartStore";
 import { getStripe } from "@/lib/stripeClient";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
+import { indianJurisdictions, pinPattern } from "@/lib/indian-jurisdictions";
+import { getSavedShippingAddresses } from "@/app/actions/customer";
 import { CheckoutPaymentForm } from "@/components/CheckoutPaymentForm";
 import { ShoppingBag, ArrowLeft, Loader2, ShieldCheck } from "lucide-react";
 
@@ -17,9 +19,14 @@ interface Quote {
   discount: number;
   total: number;
   quoteHash: string;
+  currency?: string;
+  shipping: number;
+  tax: number;
+  domestic?: { inclusive: boolean; taxable: number; components: Record<string, number>; estimatedDays: [number, number] };
 }
 
 export default function CheckoutPage() {
+  const indiaDemo = process.env.NEXT_PUBLIC_SHOP_INDIA_DEMO === "1";
   const paymentDisabled = process.env.NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS === "1";
   const [isMounted, setIsMounted] = useState(false);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
@@ -34,6 +41,13 @@ export default function CheckoutPage() {
   const [notice, setNotice] = useState(false);
   const lock = useRef(false);
   const { items, getSubtotalInCents } = useCartStore();
+  const [destination, setDestination] = useState<{ country: "IN"; state: string; postalCode: string }>();
+  const [addresses, setAddresses] = useState<Awaited<ReturnType<typeof getSavedShippingAddresses>>>([]);
+  const [addressId, setAddressId] = useState("");
+  const demoRequest = useRef<{ quote: string; address: string; id: string } | null>(null);
+  const currencies = new Set(items.map(({ product }) => product.currency ?? "usd"));
+  const moneyMismatch = currencies.size > 1;
+  const india = currencies.has("inr");
   const cart = JSON.stringify(items.map(({ product, quantity }) => ({ productId: product.id, quantity })));
 
   useEffect(() => {
@@ -50,14 +64,19 @@ export default function CheckoutPage() {
   }, []);
 
   useEffect(() => {
+    if (india && indiaDemo) void getSavedShippingAddresses("IN").then(setAddresses).catch(() => setAddresses([]));
+  }, [india, indiaDemo]);
+
+  useEffect(() => {
     if (!isMounted || cart === "[]") return;
     let disposed = false;
     setClientSecret(null);
     setQuote(null);
     setInitError(null);
+    if ((india && !destination) || moneyMismatch) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem("shop-checkout-attempt") ?? "null");
-      if (saved?.cart === cart && saved.couponCode === couponCode && saved.quote) {
+      if (!india && saved?.cart === cart && saved.couponCode === couponCode && saved.quote) {
         setQuote(saved.quote);
         return;
       }
@@ -67,7 +86,7 @@ export default function CheckoutPage() {
     async function requestQuote() {
       const response = await fetch("/api/cart/verify", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: JSON.parse(cart), couponCode: couponCode || undefined }),
+        body: JSON.stringify({ items: JSON.parse(cart), couponCode: couponCode || undefined, destination: india ? destination : undefined }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not review checkout.");
@@ -79,7 +98,7 @@ export default function CheckoutPage() {
       if (!disposed) setInitError(error.message);
     });
     return () => { disposed = true; };
-  }, [isMounted, cart, couponCode]);
+  }, [isMounted, cart, couponCode, destination, india, moneyMismatch]);
 
   useEffect(() => {
     if (!heldUntil) return;
@@ -92,7 +111,7 @@ export default function CheckoutPage() {
   }, [heldUntil]);
 
   async function startPayment() {
-    if (!quote || lock.current) return;
+    if (!quote || india || lock.current) return;
     lock.current = true;
     setIsInitializing(true);
     setNotice(false);
@@ -141,6 +160,33 @@ export default function CheckoutPage() {
     }
   }
 
+  async function placeDemoOrder() {
+    if (!indiaDemo || !quote?.domestic || !addressId || lock.current) return;
+    lock.current = true;
+    setIsInitializing(true);
+    setInitError(null);
+    try {
+      if (demoRequest.current?.quote !== quote.quoteHash || demoRequest.current.address !== addressId) {
+        demoRequest.current = { quote: quote.quoteHash, address: addressId, id: crypto.randomUUID() };
+      }
+      const response = await fetch("/api/checkout/demo-india", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: JSON.parse(cart), couponCode: couponCode || undefined, addressId,
+          quoteHash: quote.quoteHash, requestId: demoRequest.current.id }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not complete the synthetic order.");
+      useCartStore.getState().clearCart();
+      sessionStorage.removeItem("shop-coupon");
+      window.location.assign(`/orders/${encodeURIComponent(result.id)}`);
+    } catch (error) {
+      setInitError(error instanceof Error ? error.message : "Could not complete the synthetic order.");
+    } finally {
+      lock.current = false;
+      setIsInitializing(false);
+    }
+  }
+
   if (!isMounted) {
     return null;
   }
@@ -169,6 +215,8 @@ export default function CheckoutPage() {
 
   const estimatedSubtotal = quote?.subtotal ?? getSubtotalInCents();
   const total = quote?.total ?? estimatedSubtotal;
+  const currency = quote?.currency ?? (india ? "inr" : "usd");
+  const summaryPrice = (amount: number) => moneyMismatch ? "Mixed currencies" : formatMoney(amount, currency);
 
   return (
     <div className="min-h-screen bg-slate-50 py-8 sm:py-12">
@@ -190,7 +238,46 @@ export default function CheckoutPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left Column (Span 7): Shipping & Stripe Elements */}
           <div className="lg:col-span-7 space-y-6">
-            {isInitializing ? (
+            {india && <section className="space-y-4 rounded-2xl border bg-white p-6">
+              <h2 className="text-lg font-semibold">Delivery in India</h2>
+              {indiaDemo && <label className="grid gap-1">Saved Indian address
+                <select className="rounded border p-2" value={addressId} onChange={event => {
+                  const id = event.target.value;
+                  const address = addresses.find(entry => entry.id === id);
+                  setQuote(null);
+                  setAddressId(id);
+                  setDestination(address ? { country: "IN", state: address.state, postalCode: address.postalCode } : undefined);
+                }}>
+                  <option value="">Choose an address</option>
+                  {addresses.map(address => <option key={address.id} value={address.id}>{address.name} · {address.city} {address.postalCode}</option>)}
+                </select>
+              </label>}
+              {indiaDemo && <Link href="/account/addresses" className="text-sm underline">Manage saved Indian addresses</Link>}
+              {!addressId && <form aria-label="Indian delivery quote" className="grid gap-3 sm:grid-cols-2" onSubmit={event => {
+                event.preventDefault();
+                const fields = new FormData(event.currentTarget);
+                const postalCode = String(fields.get("postalCode") ?? "").trim();
+                if (!pinPattern.test(postalCode)) { setInitError("Enter a six-digit Indian PIN."); return; }
+                setQuote(null);
+                setDestination({ country: "IN", state: String(fields.get("state")), postalCode });
+              }}>
+                <label className="grid gap-1">State or union territory<select name="state" required className="rounded border p-2">
+                  <option value="">Select</option>
+                  {Object.entries(indianJurisdictions).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                </select></label>
+                <label className="grid gap-1">PIN code<input className="rounded border p-2" name="postalCode" inputMode="numeric" autoComplete="postal-code" maxLength={6} required /></label>
+                <button className="rounded bg-slate-900 px-4 py-2 font-semibold text-white">Check delivery</button>
+              </form>}
+              {initError && <p role="alert" className="text-sm text-red-800">{initError}</p>}
+              {quote?.domestic && <p role="status">Estimated delivery {quote.domestic.estimatedDays.join("–")} working days</p>}
+              <p className="text-sm">{indiaDemo ? "Synthetic checkout. No funds are collected." : "Online INR payments are currently unavailable."}</p>
+              {indiaDemo && <button type="button" className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
+                onClick={placeDemoOrder} disabled={!addressId || !quote?.domestic || isInitializing}>
+                {isInitializing ? "Placing demo order…" : "Place synthetic order"}
+              </button>}
+            </section>}
+            {moneyMismatch && <p role="alert" className="rounded border bg-white p-5">Remove products in a different currency before checking out.</p>}
+            {!india && !moneyMismatch && (isInitializing ?(
               <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-sm">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-indigo-600 mb-4" />
                 <h3 className="text-base font-semibold text-slate-900">
@@ -249,7 +336,7 @@ export default function CheckoutPage() {
                   {paymentDisabled ? "Payment unavailable" : quote ? "Continue to payment" : "Calculating total…"}
                 </button>
               </div>
-            )}
+            ))}
           </div>
 
           {/* Right Column (Span 5): Order Summary */}
@@ -279,11 +366,11 @@ export default function CheckoutPage() {
                         {product.title}
                       </h4>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Qty: {quantity} &times; {formatPrice(unitPrice)}
+                        Qty: {quantity} &times; {formatMoney(unitPrice, product.currency ?? "usd")}
                       </p>
                     </div>
                     <div className="text-sm font-bold text-slate-900">
-                      {formatPrice(unitPrice * quantity)}
+                      {formatMoney(unitPrice * quantity, product.currency ?? "usd")}
                     </div>
                   </li>
                 ); })}
@@ -311,24 +398,26 @@ export default function CheckoutPage() {
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
                   <span className="font-semibold text-slate-900">
-                    {formatPrice(estimatedSubtotal)}
+                    {summaryPrice(estimatedSubtotal)}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Standard Shipping</span>
-                  <span className="font-semibold text-emerald-600">FREE</span>
+                  <span className="font-semibold text-emerald-600">{india && !quote ? "Enter state and PIN" : quote?.shipping ? summaryPrice(quote.shipping) : "FREE"}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Tax</span>
-                  <span className="font-semibold text-slate-900">$0.00</span>
+                  <span>{quote?.domestic ? (quote.domestic.inclusive ? "GST included" : "GST added") : "Tax"}</span>
+                  <span className="font-semibold text-slate-900">{india && !quote ? "Pending quote" : summaryPrice(quote?.tax ?? 0)}</span>
                 </div>
+                {quote?.domestic && Object.entries(quote.domestic.components).filter(([, amount]) => amount > 0)
+                  .map(([label, amount]) => <div key={label} className="flex justify-between text-slate-600"><span>{label.toUpperCase()}</span><span>{summaryPrice(amount)}</span></div>)}
                 {Boolean(quote?.discount) && (
-                  <div className="flex justify-between text-emerald-700"><span>Discount</span><span>−{formatPrice(quote!.discount)}</span></div>
+                  <div className="flex justify-between text-emerald-700"><span>Discount</span><span>−{summaryPrice(quote!.discount)}</span></div>
                 )}
                 <div className="pt-3 border-t border-slate-100 flex justify-between text-base font-extrabold text-slate-900">
-                  <span>Total Due</span>
+                  <span>{india && !quote ? "Estimated subtotal" : "Total due"}</span>
                   <span className="text-xl text-indigo-600">
-                    {formatPrice(total)}
+                    {summaryPrice(total)}
                   </span>
                 </div>
               </div>
@@ -337,7 +426,7 @@ export default function CheckoutPage() {
               <div className="rounded-xl bg-slate-50 p-4 border border-slate-100 flex items-center gap-3">
                 <ShieldCheck className="w-5 h-5 text-emerald-600 flex-shrink-0" />
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Guaranteed safe checkout powered by Stripe Elements. 256-bit encryption.
+                  {india ? "Delivery and GST are calculated for the selected destination." : "Card details are collected by Stripe Elements."}
                 </p>
               </div>
             </div>

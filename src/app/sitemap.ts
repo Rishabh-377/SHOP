@@ -1,3 +1,4 @@
+import { getCatalogCurrency } from "@/lib/merchant-settings";
 import { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
@@ -24,7 +25,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Dynamic Product routes
   try {
     const products = await prisma.product.findMany({
-      where: { isActive: true },
+      where: { isActive: true, currency: await getCatalogCurrency() },
       select: { slug: true, updatedAt: true },
     });
 

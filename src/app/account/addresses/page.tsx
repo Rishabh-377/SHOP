@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { deleteCustomerAddress } from "@/app/actions/customer";
 import { getCurrentCustomer } from "@/lib/auth";
+import { indianJurisdictions, isIndianState } from "@/lib/indian-jurisdictions";
 import { prisma } from "@/lib/prisma";
 import { AddressForm } from "./AddressForm";
 
@@ -17,17 +18,19 @@ export default async function AddressesPage() {
         {addresses.map((address) => (
           <li key={address.id} className="flex flex-wrap justify-between gap-3 rounded-xl border bg-white p-4">
             <div><strong>{address.name}</strong>{address.isDefault && <span className="ml-2 text-sm">Default</span>}
-              <p>{address.street}</p><p>{address.city}, {address.state} {address.postalCode}</p></div>
+              <p>{address.street}</p><p>{address.city}, {address.country === "IN" && isIndianState(address.state) ? indianJurisdictions[address.state] : address.state} {address.postalCode} · {address.country}</p></div>
             <form action={async () => {
               "use server";
               await deleteCustomerAddress(address.id);
             }}><button aria-label={`Remove address for ${address.name}`} className="underline">Remove</button></form>
-            <details className="w-full"><summary className="cursor-pointer underline">Edit address</summary><AddressForm address={address} /></details>
+            <details className="w-full"><summary className="cursor-pointer underline">Edit address</summary><AddressForm address={address} country={address.country === "IN" ? "IN" : "US"} /></details>
           </li>
         ))}
       </ul> : <p>No saved addresses yet.</p>}
       <h2 className="text-xl font-semibold">Add a US address</h2>
       <AddressForm />
+      <h2 className="text-xl font-semibold">Add an Indian address</h2>
+      <AddressForm country="IN" />
     </main>
   );
 }

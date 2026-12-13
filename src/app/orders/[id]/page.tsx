@@ -5,7 +5,7 @@ import Image from "next/image";
 import { OrderReturns } from "@/components/OrderReturns";
 import { GuestRecoveryButton } from "@/components/GuestRecoveryButton";
 import { findAccessibleOrder, hasGuestAccess } from "@/lib/order-access";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import {
   CheckCircle2,
   Clock,
@@ -32,13 +32,14 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
     notFound();
   }
 
+  const synthetic = order.orderNumber?.startsWith("DEMO-");
   const guestAccess = await hasGuestAccess(id);
 
   // Order Lifecycle Timeline calculations
   const steps = [
     { title: "Order Placed", date: order.createdAt, status: "complete" },
     {
-      title: "Payment Confirmed",
+      title: synthetic ? "Synthetic order confirmed" : "Payment Confirmed",
       date: order.createdAt,
       status: order.paymentStatus === "PAID" ? "complete" : "current",
     },
@@ -170,11 +171,11 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
                       {product?.title || "Item"}
                     </h4>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Quantity: {quantity} &times; {formatPrice(priceAtPurchase)}
+                      Quantity: {quantity} &times; {formatMoney(priceAtPurchase, order.currency)}
                     </p>
                   </div>
                   <div className="text-sm font-bold text-slate-900">
-                    {formatPrice(priceAtPurchase * quantity)}
+                    {formatMoney(priceAtPurchase * quantity, order.currency)}
                   </div>
                 </li>
               ))}
@@ -190,16 +191,17 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
               <div className="space-y-2.5 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
-                  <span className="font-semibold text-slate-900">{formatPrice(order.subtotalAmount || order.totalAmount)}</span>
+                  <span className="font-semibold text-slate-900">{formatMoney(order.subtotalAmount || order.totalAmount, order.currency)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Standard Shipping</span>
-                  <span className="font-semibold">{formatPrice(order.shippingAmount)}</span>
+                  <span className="font-semibold">{formatMoney(order.shippingAmount, order.currency)}</span>
                 </div>
-                {order.discountAmount > 0 && <div className="flex justify-between"><span>Discount</span><span>−{formatPrice(order.discountAmount)}</span></div>}
+                {order.taxAmount > 0 && <div className="flex justify-between"><span>GST included in total</span><span>{formatMoney(order.taxAmount, order.currency)}</span></div>}
+                {order.discountAmount > 0 && <div className="flex justify-between"><span>Discount</span><span>−{formatMoney(order.discountAmount, order.currency)}</span></div>}
                 <div className="pt-3 border-t border-slate-100 flex justify-between text-sm font-extrabold text-slate-900">
-                  <span>{order.paymentStatus === "PAID" ? "Total paid" : "Order total"}</span>
-                  <span className="text-base text-indigo-600">{formatPrice(order.totalAmount)}</span>
+                  <span>{synthetic ? "Synthetic order total" : order.paymentStatus === "PAID" ? "Total paid" : "Order total"}</span>
+                  <span className="text-base text-indigo-600">{formatMoney(order.totalAmount, order.currency)}</span>
                 </div>
               </div>
             </div>
@@ -216,6 +218,12 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
           <h2 className="text-lg font-semibold">Refund status</h2>
           <ul>{order.refunds.map(refund => <li key={refund.id}>
             {refund.source === "DEMO" && "Synthetic · "}{refund.amount} {refund.currency.toUpperCase()} minor units · {refund.status === "SUCCEEDED" ? "confirmed" : "pending confirmation"}
+          </li>)}</ul>
+        </section>}
+        {!!order.financialDocuments?.length && <section className="rounded-2xl border bg-white p-5">
+          <h2 className="text-lg font-semibold">Financial documents</h2>
+          <ul>{order.financialDocuments.map(record => <li key={record.id}>
+            <Link className="underline" href={`/orders/${id}/documents/${record.id}`}>{record.kind.replaceAll("_", " ").toLowerCase()} {record.number}</Link>
           </li>)}</ul>
         </section>}
         <OrderReturns reference={id} order={order} />

@@ -1,10 +1,23 @@
 import type { CheckoutAttempt, Prisma } from "@/generated/prisma/client";
 import type Stripe from "stripe";
-import type { CheckoutSnapshot } from "./checkout-pricing";
+import { z } from "zod";
 import { stockTransaction } from "./stock-transaction";
 import { logger } from "./logger";
 
 import { captureStock, releaseStock, StockUnavailable } from "./stock-reservations";
+
+const usdSnapshot = z.object({
+  currency: z.literal("usd").optional(),
+  total: z.number().int().positive().optional(),
+  subtotal: z.number().int().nonnegative(), discount: z.number().int().nonnegative(),
+  shipping: z.number().int().nonnegative(), tax: z.number().int().nonnegative(),
+  lines: z.array(z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(99),
+    priceInCents: z.number().int().min(1).max(99_999_999) })).min(1).max(100),
+});
+
+function storedUsdSnapshot(value: string) {
+  try { return usdSnapshot.safeParse(JSON.parse(value)).data; } catch { return undefined; }
+}
 
 async function recordException(
   tx: Prisma.TransactionClient, eventId: string, intent: Stripe.PaymentIntent,
@@ -89,7 +102,13 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
       if (!email || !shipping?.name || !shipping.address?.line1 || shipping.address.country !== "US") {
         return recordException(tx, eventId, intent, "MISSING_FULFILLMENT_DETAILS", attempt);
       }
-      const snapshot = JSON.parse(attempt.snapshot) as CheckoutSnapshot;
+      const snapshot = storedUsdSnapshot(attempt.snapshot);
+      if (attempt.currency !== "usd" || !snapshot || snapshot.discount > snapshot.subtotal ||
+          (snapshot.total !== undefined && snapshot.total !== attempt.totalAmount) ||
+          snapshot.subtotal - snapshot.discount + snapshot.shipping + snapshot.tax !== attempt.totalAmount ||
+          snapshot.lines.reduce((sum, line) => sum + line.priceInCents * line.quantity, 0) !== snapshot.subtotal) {
+        return recordException(tx, eventId, intent, "SNAPSHOT_MISMATCH", attempt);
+      }
       const claimed = await tx.checkoutAttempt.updateMany({
         where: { id: attempt.id, status: "OPEN" }, data: { status: "PAID" },
       });
@@ -109,6 +128,7 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
           shippingState: shipping.address.state, shippingPostal: shipping.address.postal_code,
           shippingCountry: shipping.address.country,
           subtotalAmount: snapshot.subtotal, discountAmount: snapshot.discount, shippingAmount: snapshot.shipping,
+          currency: attempt.currency, financialSnapshot: attempt.snapshot,
           totalAmount: attempt.totalAmount, paymentIntentId: intent.id, paymentStatus: "PAID", couponId: coupon?.id,
           items: { create: snapshot.lines.map(({ productId, quantity, priceInCents }) => ({
             productId, quantity, priceAtPurchase: priceInCents,

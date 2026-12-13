@@ -4,6 +4,7 @@ import { staffAllowed } from "./staff-permissions";
 import type { Prisma, Refund } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { localCommercialDemo } from "./local-demo-mode";
+import { currencyOf } from "./money";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 import { stockTransaction } from "./stock-transaction";
@@ -20,13 +21,15 @@ export async function lockOrder(tx: Prisma.TransactionClient, id: string) {
 }
 
 export async function paymentEvidence(tx: Prisma.TransactionClient, order: {
-  orderNumber: string | null; paymentIntentId: string | null; paymentStatus: string; totalAmount: number;
+  orderNumber: string | null; paymentIntentId: string | null; paymentStatus: string; totalAmount: number; currency: string | null;
 }) {
   if (order.paymentStatus !== "PAID" || order.totalAmount <= 0) return null;
-  if (syntheticCommerce()) return order.orderNumber?.startsWith("DEMO-") ? { currency: "usd", synthetic: true } : null;
-  if (process.env.SHOP_DISABLE_PAYMENTS === "1" || !order.paymentIntentId) return null;
+  const currency = currencyOf(order.currency);
+  if (!currency) return null;
+  if (syntheticCommerce()) return order.orderNumber?.startsWith("DEMO-") && !order.paymentIntentId ? { currency, synthetic: true } : null;
+  if (currency !== "usd" || process.env.SHOP_DISABLE_PAYMENTS === "1" || !order.paymentIntentId) return null;
   const evidence = await tx.checkoutAttempt.findUnique({ where: { paymentIntentId: order.paymentIntentId } });
-  if (!evidence || evidence.status !== "PAID" || evidence.totalAmount !== order.totalAmount) return null;
+  if (!evidence || evidence.status !== "PAID" || evidence.totalAmount !== order.totalAmount || evidence.currency !== currency) return null;
   const paymentCase = await tx.paymentReconciliation.findUnique({ where: { paymentIntentId: order.paymentIntentId } });
   if (paymentCase && (await tx.reconciliationReview.findUnique({
     where: { kind_evidenceId: { kind: "PAYMENT", evidenceId: paymentCase.paymentIntentId } },
@@ -78,7 +81,7 @@ export async function approveRefund(id: string, actor: string, guard: FreshGuard
     if (!refund || refund.status !== "REQUESTED" || refund.requestedBy === actor || !await lockOrder(tx, refund.orderId)) return null;
     const demo = refund.source === "DEMO" && syntheticCommerce();
     if (!demo && (refund.source !== "SHOP" || syntheticCommerce())) return null;
-    if (!await paymentEvidence(tx, refund.order) ||
+    if ((await paymentEvidence(tx, refund.order))?.currency !== refund.currency ||
         await hasUnresolvedRefundException(tx, refund.orderId)) return null;
     const now = new Date();
     const result = await tx.refund.updateMany({ where: { id, status: "REQUESTED" }, data: {

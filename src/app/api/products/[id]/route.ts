@@ -1,3 +1,4 @@
+import { getCatalogCurrency } from "@/lib/merchant-settings";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
@@ -23,7 +24,7 @@ export async function GET(
       omit: { reservedCount: true },
       where: {
         OR: [{ id }, { slug: id }],
-        isActive: true,
+        isActive: true, currency: await getCatalogCurrency(),
       },
     });
 

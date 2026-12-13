@@ -20,13 +20,13 @@ export function customerQuery(value: unknown) {
 
 function captures(sample: boolean) {
   return sample ? Prisma.sql`
-    SELECT o.id, o.user_id, o.total_amount, 'usd' AS currency
+    SELECT o.id, o.user_id, o.total_amount, o.currency
     FROM orders o WHERE o.user_id IS NOT NULL AND o.order_number LIKE 'DEMO-%'
-      AND o.payment_status = 'PAID' AND o.total_amount > 0` : Prisma.sql`
+      AND o.payment_status = 'PAID' AND o.currency IN ('usd', 'inr') AND o.total_amount > 0` : Prisma.sql`
     SELECT o.id, o.user_id, o.total_amount, a.currency
     FROM orders o JOIN checkout_attempts a ON a.payment_intent_id = o.payment_intent_id
     WHERE o.user_id IS NOT NULL AND o.order_number NOT LIKE 'DEMO-%' AND o.total_amount > 0
-      AND o.payment_status = 'PAID' AND a.status = 'PAID' AND a.total_amount = o.total_amount`;
+      AND o.payment_status = 'PAID' AND o.currency IN ('usd', 'inr') AND a.status = 'PAID' AND a.total_amount = o.total_amount AND a.currency = o.currency`;
 }
 
 function scopedOrders(sample: boolean) {

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAdminPage } from "@/lib/auth";
 import { getMerchantSettings } from "@/lib/merchant-settings";
 import { MerchantSettingsForm } from "./MerchantSettingsForm";
@@ -7,7 +8,8 @@ export default async function SettingsPage() {
   const settings = await getMerchantSettings();
   return <main className="w-full max-w-4xl space-y-5 p-5 sm:p-9">
     <h1 className="text-3xl font-semibold">Store settings</h1>
-    <p>Branding and policies appear publicly. Checkout uses US shipping and USD.</p>
+    <p>Branding and policies appear publicly.</p>
+    <Link href="/admin/settings/india" className="underline">Indian commerce, tax and shipping</Link>
     <MerchantSettingsForm settings={settings} />
   </main>;
 }

@@ -55,7 +55,8 @@ export async function findAccessibleOrder(reference: string) {
     },
     select: {
       id: true, orderNumber: true, createdAt: true, deliveredAt: true, fulfillmentStatus: true,
-      paymentStatus: true,
+      paymentStatus: true, currency: true, taxAmount: true,
+      financialDocuments: { orderBy: { issuedAt: "asc" }, select: { id: true, kind: true, number: true } },
       fulfillmentEvents: { orderBy: { createdAt: "desc" }, take: 20, select: { id: true, status: true, carrier: true, tracking: true, createdAt: true } },
       refunds: { where: { status: { in: ["SUCCEEDED", "PENDING"] } }, take: 20, orderBy: { createdAt: "desc" },
         select: { id: true, amount: true, currency: true, status: true, source: true } },

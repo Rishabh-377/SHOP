@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import { ArrowLeft, ShoppingBag, ArrowRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -100,7 +100,7 @@ export default async function CustomerOrdersPage() {
 
                 <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                   <div className="text-xl font-extrabold text-slate-900">
-                    {formatPrice(order.totalAmount)}
+                    {formatMoney(order.totalAmount, order.currency)}
                   </div>
                   <Link
                     href={`/orders/${order.id}`}

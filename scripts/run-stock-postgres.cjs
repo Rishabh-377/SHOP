@@ -17,7 +17,7 @@ const schema = join(directory, "schema.prisma");
 const client = join(directory, "client", "client.ts");
 const config = join(directory, "prisma7.config.ts");
 const migrationDirectory = join(directory, "migrations");
-const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations", "20261209060000_staff", "20261209070000_inventory_ledger", "20261209080000_merchant_settings", "20261211010000_privileged_authentication", "20261211020000_staff_replacement_origin"];
+const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations", "20261209060000_staff", "20261209070000_inventory_ledger", "20261209080000_merchant_settings", "20261211010000_privileged_authentication", "20261211020000_staff_replacement_origin", "20261211030000_indian_currency", "20261211040000_indian_configuration", "20261211050000_indian_documents"];
 
 function run(args, input) {
   const result = spawnSync(process.execPath, args, {
@@ -48,8 +48,10 @@ try {
   run([prisma, "db", "execute", "--stdin", "--config", config], `
     INSERT INTO users (id, email, role, password_hash, updated_at)
     VALUES ('migration-owner', 'owner-migration@example.test', 'ADMIN', 'unusable-migration-fixture', CURRENT_TIMESTAMP);
-    INSERT INTO orders (id, order_number, customer_email, total_amount, updated_at)
-    VALUES ('migration-order', 'MIGRATION-ORDER', 'fixture@example.test', 1200, CURRENT_TIMESTAMP);
+    INSERT INTO orders (id, order_number, user_id, customer_email, subtotal_amount, discount_amount,
+      shipping_amount, total_amount, payment_intent_id, updated_at)
+    VALUES ('migration-order', 'MIGRATION-ORDER', 'migration-owner', 'fixture@example.test', 1300, 200, 100,
+      1200, 'pi_migration_fixture', CURRENT_TIMESTAMP);
     INSERT INTO checkout_attempts (id, quote_hash, snapshot, currency, total_amount)
     VALUES ('migration-attempt', 'fixture', '{}', 'usd', 1200);
   `);

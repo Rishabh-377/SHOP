@@ -4,6 +4,7 @@ export interface ProductMetadata {
   title: string;
   description: string;
   priceInCents: number;
+  currency?: string;
   imageUrl: string;
   slug: string;
   inventoryCount: number;
@@ -21,7 +22,7 @@ export function generateProductJsonLd(product: ProductMetadata) {
     offers: {
       "@type": "Offer",
       price: (product.priceInCents / 100).toFixed(2),
-      priceCurrency: "USD",
+      priceCurrency: product.currency?.toUpperCase() ?? "USD",
       url: `${baseUrl}/products/${product.slug}`,
       availability:
         product.inventoryCount > 0
