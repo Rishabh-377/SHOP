@@ -1029,3 +1029,25 @@ it("requires a live eligible owner session at the tax configuration mutation bou
     expect(await independent.indianCommerceSettings.findUnique({ where: { id: "store" } })).toMatchObject({ revision: 2 });
   } finally { await fixture.client.indianCommerceSettings.delete({ where: { id: "store" } }); }
 });
+
+it("rejects INR repricing while any payment attempt remains open", async () => {
+  const { saveIndianCommerce } = await import("./indian-commerce");
+  const offer = await indianOffer();
+  const db = fixture.client;
+  await db.indianCommerceSettings.delete({ where: { id: "store" } });
+  const product = await db.product.create({ data: { slug: randomUUID(), title: "Historical USD offer",
+    description: "Synthetic cutover fixture", imageUrl: "/demo/image-unavailable.webp", currency: "usd", priceInCents: 1900 } });
+  const attemptId = randomUUID();
+  await db.checkoutAttempt.create({ data: { id: attemptId, currency: "usd", totalAmount: 1900, quoteHash: "fixture",
+    snapshot: "{}", status: "OPEN" } });
+  try {
+    expect(await saveIndianCommerce(offer.config, admin, fixtureFreshVerification, {
+      confirm: "REPRICE USD CATALOG IN INR", products: [{ id: product.id, price: 169900, compareAt: null }], disableCouponCodes: [],
+    })).toBe(false);
+    expect(await independent.product.findUnique({ where: { id: product.id } })).toMatchObject({ currency: "usd", priceInCents: 1900 });
+    expect(await independent.checkoutAttempt.findUnique({ where: { id: attemptId } }))
+      .toMatchObject({ currency: "usd", totalAmount: 1900, status: "OPEN", snapshot: "{}" });
+  } finally {
+    await db.checkoutAttempt.delete({ where: { id: attemptId } });
+  }
+});

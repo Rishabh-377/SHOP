@@ -31,7 +31,8 @@ async function main() {
       process.env.SHOP_DISABLE_PAYMENTS !== "1" || process.env.DATABASE_URL !== `file:./${variant}.db`) {
     throw new Error("Run demo provisioning using npm run demo.");
   }
-  if (!existsSync(dbFile)) {
+  const fresh = !existsSync(dbFile);
+  if (fresh) {
     closeSync(openSync(dbFile, "wx", 0o600));
     execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "db", "push", "--config", "prisma7.config.ts"], { stdio: "inherit" });
   }
@@ -147,6 +148,7 @@ async function main() {
         expectedAmount: 1200, receivedAmount: 1000, currency: "usd",
       } });
     }, { timeout: 15000 });
+    if (india && fresh) await require("./seed-india-orders.cjs")();
     const activate = await prisma.user.findMany({ where: { role: "ADMIN", staffDisabledAt: null,
       id: { in: ["demo-administrator", ...demoStaff.map(([key]) => `demo-staff-${key}`)] }, staffAuthenticator: null },
       select: { id: true, email: true, staffRole: true, staffVersion: true } });

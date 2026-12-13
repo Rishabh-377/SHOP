@@ -11,6 +11,7 @@ export default defineConfig({
   outputDir: "./test-results",
   use: {
     baseURL: origin,
+    ...(india ? { actionTimeout: 10_000 } : {}),
     launchOptions: { executablePath: process.env.SHOP_E2E_CHROME },
     serviceWorkers: "block",
   },

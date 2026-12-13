@@ -1,3 +1,4 @@
+import { readIndianCommerce } from "@/lib/indian-commerce";
 import { getCatalogCurrency } from "@/lib/merchant-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -91,6 +92,7 @@ export default async function ProductDetailPage({
     orderBy: { createdAt: "desc" },
   });
 
+  const india = product.currency === "inr" ? await readIndianCommerce(prisma) : null;
   const isOutOfStock = product.inventoryCount <= 0;
   const isLowStock = product.inventoryCount > 0 && product.inventoryCount <= 5;
   const hasSavings = product.compareAtCents && product.compareAtCents > product.priceInCents;
@@ -200,6 +202,10 @@ export default async function ProductDetailPage({
                 )}
               </div>
             </div>
+
+            {india && <p className="text-sm text-slate-600">{india.merchant.registration === "UNREGISTERED" ?
+              "No GST collected" : india.merchant.priceMode === "INCLUSIVE" ?
+                "Listed price includes applicable GST" : "Applicable GST is added at checkout"}</p>}
 
             {/* Description */}
             <div className="border-t border-slate-100 pt-6">

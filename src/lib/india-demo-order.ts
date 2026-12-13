@@ -38,7 +38,7 @@ export async function completeIndiaDemoOrder(input: z.output<typeof demoOrderInp
     await reserveStock(tx, reference, expires, snapshot);
     if (coupon && !(await tx.coupon.updateMany({ where: { id: coupon.id, currentUses: coupon.currentUses, isActive: true },
       data: { currentUses: { increment: 1 } } })).count) throw new PricingError("Coupon availability changed.", 409);
-    await captureStock(tx, captured, snapshot);
+    await captureStock(tx, captured, snapshot, true);
     const order = await tx.order.create({ data: {
       orderNumber, userId, customerEmail: customer.email, customerName: address.data.name, customerPhone: address.data.phone,
       shippingAddress: address.data.street, shippingCity: address.data.city, shippingState: state,

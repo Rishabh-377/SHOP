@@ -37,6 +37,6 @@ export function OrderFulfillmentButton({ orderId, currentStatus, options }: {
       </form>
     </details>}
     {result?.error && <p role="alert">{result.error}</p>}
-    {result?.success && <p role="status">Fulfillment recorded.</p>}
+    {result && "success" in result && result.success && <p role="status">Fulfillment recorded.</p>}
   </div>;
 }

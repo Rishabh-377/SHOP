@@ -104,12 +104,13 @@ test("rehearses Indian checkout, protected invoice, settings, refund and credit 
     await page.getByRole("button", { name: "Place synthetic order" }).click();
     await expect(page).toHaveURL(/\/orders\/[a-z0-9]+$/);
     const orderUrl = page.url();
+    const displayOrder = (await page.getByRole("heading", { name: /^Order #DEMO-IN-/ }).textContent())!.trim().replace("Order #", "");
     await expect(page.getByText("Synthetic order total", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Financial documents" })).toHaveCount(0);
     const portal = await staff.newPage();
     const owner = await enrollStaff(portal);
-    await portal.goto("/admin/orders?q=DEMO-IN-");
-    const row = portal.getByRole("row").filter({ hasText: "DEMO-IN-" }).first();
+    await portal.goto(`/admin/orders?q=${encodeURIComponent(displayOrder)}`);
+    const row = portal.getByRole("row").filter({ hasText: displayOrder }).first();
     for (const [value, status] of [["PROCESSING", "processing"], ["READY_TO_SHIP", "ready to ship"], ["SHIPPED", "shipped"]]) {
       const editor = row.locator("details").filter({ has: portal.getByText("Change fulfillment", { exact: true }) });
       if (await editor.getAttribute("open") === null) await editor.locator("summary").click();
@@ -145,8 +146,8 @@ test("rehearses Indian checkout, protected invoice, settings, refund and credit 
     await portal.getByRole("button", { name: "Save Indian commerce settings" }).click();
     await expect(portal.getByText("Indian commerce configuration saved.", { exact: true })).toBeVisible();
     const orderId = new URL(orderUrl).pathname.split("/").at(-1);
-    await portal.goto("/admin/orders?q=DEMO-IN-");
-    const shipped = portal.getByRole("row").filter({ hasText: "DEMO-IN-" }).first();
+    await portal.goto(`/admin/orders?q=${encodeURIComponent(displayOrder)}`);
+    const shipped = portal.getByRole("row").filter({ hasText: displayOrder }).first();
     const delivery = shipped.locator("details").filter({ has: portal.getByText("Change fulfillment", { exact: true }) });
     await delivery.locator("summary").click();
     await delivery.getByLabel("Next status").selectOption("DELIVERED");
@@ -160,7 +161,7 @@ test("rehearses Indian checkout, protected invoice, settings, refund and credit 
     await expect(page.getByText("Return request received for merchant review.")).toBeVisible();
 
     await portal.goto("/admin/returns");
-    const returned = portal.locator("article").filter({ hasText: "DEMO-IN-" }).first();
+    const returned = portal.locator("article").filter({ hasText: displayOrder }).first();
     for (const status of ["approved", "awaiting return", "received"]) {
       const decision = returned.locator("details").filter({ has: portal.getByText("Record a decision", { exact: true }) });
       if (await decision.getAttribute("open") === null) await decision.locator("summary").click();
@@ -183,7 +184,7 @@ test("rehearses Indian checkout, protected invoice, settings, refund and credit 
 
     await portal.goto(`/admin/refunds?order=${orderId}`);
     await portal.getByLabel("Amount in minor units").fill("73394");
-    await portal.getByLabel("Reason", { exact: true }).selectOption("RETURN");
+    await portal.locator('select[name="reason"]').selectOption("RETURN");
     await portal.getByLabel("I reviewed the amount and reason").check();
     await portal.getByRole("button", { name: "Record refund request" }).click();
     await expect(portal.getByText("Refund request recorded for approval.")).toBeVisible();
@@ -212,14 +213,21 @@ test("rehearses Indian checkout, protected invoice, settings, refund and credit 
     await expect(page.getByText("₹733.94", { exact: true }).last()).toBeVisible();
 
   } finally {
-    await staff.close();
-    await stranger.close();
-    await finance.close();
+    await Promise.allSettled([staff.close(), stranger.close(), finance.close()]);
   }
 });
 
-test("preserves historical USD customer orders in the INR demo", async ({ page }) => {
+test("preserves historical USD and provisions synthetic intra-state and inter-state documents", async ({ page }) => {
   await signInCustomer(page, "returning");
   await page.goto("/account/orders");
   await expect(page.getByText("$68.00", { exact: true })).toBeVisible();
+  for (const [profile, tax] of [["frequent", "CGST"], ["pending", "IGST"]]) {
+    await page.context().clearCookies();
+    await signInCustomer(page, profile);
+    await page.goto("/account/orders");
+    const fixtureOrder = page.getByRole("article").filter({ hasText: /#DEMO-IN-/ });
+    await fixtureOrder.getByRole("link", { name: "View Tracking & Receipt" }).click();
+    await page.getByRole("link", { name: /tax invoice/ }).click();
+    await expect(page.getByText(tax, { exact: true })).toBeVisible();
+  }
 });

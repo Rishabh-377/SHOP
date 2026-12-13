@@ -87,7 +87,10 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
               Order #{order.orderNumber || order.id.slice(-8).toUpperCase()}
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Placed on {new Date(order.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+              Placed on {new Date(order.createdAt).toLocaleDateString(order.currency === "inr" ? "en-IN" : "en-US", {
+                timeZone: order.currency === "inr" ? "Asia/Kolkata" : undefined,
+                month: "long", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
+              })}
             </p>
           </div>
 
@@ -210,7 +213,9 @@ export default async function OrderTrackingPage({ params }: OrderTrackingPagePro
         {!!order.fulfillmentEvents.length && <section className="rounded-2xl border bg-white p-5">
           <h2 className="text-lg font-semibold">Recorded shipment history</h2>
           <ul>{order.fulfillmentEvents.map(event => <li key={event.id}>
-            {event.status.toLowerCase().replaceAll("_", " ")} · {event.createdAt.toLocaleDateString("en-US")}
+            {event.status.toLowerCase().replaceAll("_", " ")} · {event.createdAt.toLocaleDateString(order.currency === "inr" ? "en-IN" : "en-US", {
+              timeZone: order.currency === "inr" ? "Asia/Kolkata" : undefined,
+            })}
             {event.tracking && ` · ${event.carrier ?? "Carrier not recorded"} · ${event.tracking}`}
           </li>)}</ul>
         </section>}

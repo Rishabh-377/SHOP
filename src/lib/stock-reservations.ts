@@ -32,7 +32,7 @@ export async function reserveStock(tx: Prisma.TransactionClient, attemptId: stri
   });
 }
 
-export async function captureStock(tx: Prisma.TransactionClient, attempt: CheckoutAttempt, snapshot: Pick<CheckoutSnapshot, "lines">) {
+export async function captureStock(tx: Prisma.TransactionClient, attempt: CheckoutAttempt, snapshot: Pick<CheckoutSnapshot, "lines">, synthetic = false) {
   if (!attempt.reservationExpiresAt) {
     // In-flight Phase 5B checkouts have no reservation.
     for (const line of [...snapshot.lines].sort(byProductId)) {
@@ -58,7 +58,7 @@ export async function captureStock(tx: Prisma.TransactionClient, attempt: Checko
     });
     if (!result.count) throw new StockUnavailable();
     await recordInventory(tx, { productId, type: "CAPTURE", availableDelta: 0,
-      reservedDelta: -quantity, reference: attempt.id, reason: "Verified payment capture" });
+      reservedDelta: -quantity, reference: attempt.id, reason: synthetic ? "Synthetic demo capture" : "Verified payment capture" });
   }
   await tx.stockReservation.updateMany({
     where: { attemptId: attempt.id, status: { in: holdStates } },

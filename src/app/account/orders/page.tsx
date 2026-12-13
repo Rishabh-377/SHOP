@@ -61,7 +61,7 @@ export default async function CustomerOrdersPage() {
         ) : (
           <div className="space-y-4">
             {orders.map((order) => (
-              <div
+              <article
                 key={order.id}
                 className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-6"
               >
@@ -86,7 +86,8 @@ export default async function CustomerOrdersPage() {
                   <div className="text-xs text-slate-500 space-y-1">
                     <p>
                       Placed on{" "}
-                      {new Date(order.createdAt).toLocaleDateString("en-US", {
+                      {new Date(order.createdAt).toLocaleDateString(order.currency === "inr" ? "en-IN" : "en-US", {
+                        timeZone: order.currency === "inr" ? "Asia/Kolkata" : undefined,
                         month: "long",
                         day: "numeric",
                         year: "numeric",
@@ -110,7 +111,7 @@ export default async function CustomerOrdersPage() {
                     <ArrowRight className="w-3 h-3" />
                   </Link>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
