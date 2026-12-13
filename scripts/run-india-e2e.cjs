@@ -20,7 +20,7 @@ try {
   // A separate dependency tree keeps Turbopack inside the disposable project.
   execFileSync("cp", [process.platform === "darwin" ? "-cR" : "-a", "node_modules", directory]);
   execFileSync(process.execPath, ["node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2)], {
-    cwd: directory, stdio: "inherit", env: { ...process.env, NODE_OPTIONS: `--require=${JSON.stringify(preload)}`,
+    cwd: directory, stdio: "inherit", env: { ...process.env, SHOP_INDIA_E2E_PRELOAD: preload,
       SHOP_INDIA_E2E: "1", SHOP_INDIA_E2E_HOME: fixtureHome, SHOP_E2E_ORIGIN: "http://127.0.0.1:3101" },
   });
 } finally {

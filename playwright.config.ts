@@ -4,6 +4,7 @@ const origin = process.env.SHOP_E2E_ORIGIN;
 if (!origin) throw new Error("Run browser verification using npm run test:e2e.");
 
 const india = process.env.SHOP_INDIA_E2E === "1";
+const fixturePreload = india ? process.env.SHOP_INDIA_E2E_PRELOAD : undefined;
 
 export default defineConfig({
   testDir: "./tests",
@@ -18,6 +19,7 @@ export default defineConfig({
   webServer: {
     command: india ? "npm run demo:india" : "next start --hostname 127.0.0.1 --port 38547",
     timeout: 180_000,
+    ...(fixturePreload ? { env: { NODE_OPTIONS: `--require=${JSON.stringify(fixturePreload)}` } } : {}),
     url: origin,
     reuseExistingServer: false,
   },
