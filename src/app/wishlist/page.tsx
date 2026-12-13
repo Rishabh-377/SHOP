@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSavedWishlist } from "@/components/SavedWishlist";
 import { useCartStore } from "@/store/cartStore";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import { Heart, ShoppingBag, Trash2, ArrowLeft } from "lucide-react";
 
 export default function WishlistPage() {
@@ -95,7 +95,7 @@ export default function WishlistPage() {
                   <div>
                     <h3 className="font-bold text-slate-900 line-clamp-1">{product.title}</h3>
                     <p className="text-sm font-extrabold text-indigo-600 mt-1">
-                      {formatPrice(product.priceInCents)}
+                      {formatMoney(product.priceInCents, product.currency ?? "usd")}
                     </p>
                   </div>
                 </div>

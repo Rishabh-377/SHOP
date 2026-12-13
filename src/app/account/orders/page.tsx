@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import { ArrowLeft, ShoppingBag, ArrowRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +61,7 @@ export default async function CustomerOrdersPage() {
         ) : (
           <div className="space-y-4">
             {orders.map((order) => (
-              <div
+              <article
                 key={order.id}
                 className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-6"
               >
@@ -86,7 +86,8 @@ export default async function CustomerOrdersPage() {
                   <div className="text-xs text-slate-500 space-y-1">
                     <p>
                       Placed on{" "}
-                      {new Date(order.createdAt).toLocaleDateString("en-US", {
+                      {new Date(order.createdAt).toLocaleDateString(order.currency === "inr" ? "en-IN" : "en-US", {
+                        timeZone: order.currency === "inr" ? "Asia/Kolkata" : undefined,
                         month: "long",
                         day: "numeric",
                         year: "numeric",
@@ -100,7 +101,7 @@ export default async function CustomerOrdersPage() {
 
                 <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                   <div className="text-xl font-extrabold text-slate-900">
-                    {formatPrice(order.totalAmount)}
+                    {formatMoney(order.totalAmount, order.currency)}
                   </div>
                   <Link
                     href={`/orders/${order.id}`}
@@ -110,7 +111,7 @@ export default async function CustomerOrdersPage() {
                     <ArrowRight className="w-3 h-3" />
                   </Link>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}

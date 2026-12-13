@@ -60,6 +60,9 @@ dumps/
 !/prisma/merchant_settings_sqlite.sql
 !/prisma/privileged_authentication_sqlite.sql
 !/prisma/staff_replacement_origin_sqlite.sql
+!/prisma/indian_currency_sqlite.sql
+!/prisma/indian_configuration_sqlite.sql
+!/prisma/indian_documents_sqlite.sql
 !/prisma/stock_reservations_sqlite.sql
 !/prisma/migrations/**/migration.sql
 *.sql.gz

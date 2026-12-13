@@ -52,6 +52,7 @@ export async function POST(request: Request) {
       if (quote.quoteHash !== quoteHash) return { revised: publicCheckoutQuote(quote) };
 
       const { coupon, snapshot } = quote;
+      if (snapshot.currency !== "usd") throw new PricingError("Online INR payments are unavailable.", 503);
       const expiresAt = reservationExpiry();
       const attempt = await tx.checkoutAttempt.create({ data: {
         id: attemptId, userId, couponId: snapshot.couponId, quoteHash,

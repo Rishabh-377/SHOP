@@ -1,3 +1,4 @@
+import { getCatalogCurrency } from "@/lib/merchant-settings";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { catalogImage } from "@/lib/catalog-images";
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
     const products = await prisma.product.findMany({
       omit: { reservedCount: true },
       where: {
-        isActive: true,
+        isActive: true, currency: await getCatalogCurrency(),
         ...(query ? { OR: [{ title: { contains: query } }, { description: { contains: query } }] } : {}),
       },
       ...(query ? { take: 8 } : {}),

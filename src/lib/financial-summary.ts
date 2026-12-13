@@ -4,13 +4,13 @@ import { syntheticCommerce } from "./refunds";
 export async function financialSummary() {
   const sample = syntheticCommerce();
   return prisma.$transaction(async (tx) => {
-    const captures: { currency: string; amount: bigint | number }[] = sample ? [{
-      currency: "usd", amount: (await tx.order.aggregate({ where: { orderNumber: { startsWith: "DEMO-" }, paymentStatus: "PAID" },
-        _sum: { totalAmount: true } }))._sum.totalAmount ?? 0,
-    }] : await tx.$queryRaw`
+    const captures: { currency: string; amount: bigint | number }[] = sample ? await tx.$queryRaw`
+      SELECT currency, SUM(total_amount) AS amount FROM orders
+      WHERE order_number LIKE 'DEMO-%' AND payment_status = 'PAID' AND currency IN ('usd', 'inr')
+      GROUP BY currency` : await tx.$queryRaw`
       SELECT a.currency, SUM(a.total_amount) AS amount
       FROM checkout_attempts a JOIN orders o ON o.payment_intent_id = a.payment_intent_id
-      WHERE a.status = 'PAID' AND o.payment_status = 'PAID' AND a.total_amount = o.total_amount
+      WHERE a.status = 'PAID' AND o.payment_status = 'PAID' AND a.total_amount = o.total_amount AND a.currency = o.currency
       GROUP BY a.currency`;
     const refunds = await tx.refund.groupBy({ by: ["currency", "status"],
       where: { source: sample ? "DEMO" : { not: "DEMO" }, status: { in: ["REQUESTED", "PENDING", "SUCCEEDED"] } },

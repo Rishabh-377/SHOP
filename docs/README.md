@@ -26,3 +26,5 @@ Use the current engineering and operational guides for development. Historical r
 - [Engineering conventions](../AGENTS.md)
 
 Production release remains on hold. Do not interpret historical reports as authorization to deploy.
+
+See [Indian commerce](engineering/INDIAN_COMMERCE.md) for the INR migration, domestic GST and shipping, demo document lifecycle and release gates.

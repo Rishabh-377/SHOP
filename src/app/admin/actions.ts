@@ -148,7 +148,10 @@ export async function createProduct(prevState: any, formData: FormData) {
 
     const product = await stockTransaction(async tx => {
       if (!await authorizeStaffMutation(tx, admin, "products.write", "inventory.write")) return null;
-      const listing = await tx.product.create({ data: { title, slug: uniqueSlug, description,
+      const india = await tx.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
+      const currency = india ? "inr" : "usd";
+      if ((formData.get("currency") ?? "usd") !== currency) return null;
+      const listing = await tx.product.create({ data: { title, slug: uniqueSlug, description, currency,
         priceInCents, inventoryCount, imageUrl, isActive: true } });
       await recordInventory(tx, { productId: listing.id, type: "INITIAL", availableDelta: inventoryCount,
         reservedDelta: 0, actorId: admin.userId, reason: "New merchant listing" });

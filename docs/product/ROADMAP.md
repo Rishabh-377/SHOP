@@ -61,3 +61,7 @@ Move to the supported Next.js 16 and ESLint 10 releases after owner review and p
 ### Phase 8A handoff
 
 Privileged MFA, recovery and server-side staff session controls are implemented on the Phase 8A branch. Owner activation, key custody and the recovery ceremony form the rollout gate. [Phase 8A verification](../engineering/TASKS.md#phase-8a-privileged-authentication)
+
+### Phase 8B review
+
+The INR preview, domestic quotes, tax configuration and financial document rehearsal are documented in [Indian commerce](../engineering/INDIAN_COMMERCE.md). Merchant tax review, compliance sign-off and a separately approved payment provider are release gates.

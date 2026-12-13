@@ -5,13 +5,14 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Search, X, Loader2, ArrowRight } from "lucide-react";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 
 interface SearchProduct {
   id: string;
   title: string;
   slug: string;
   priceInCents: number;
+  currency?: string;
   imageUrl: string;
   category?: { name: string };
 }
@@ -129,7 +130,7 @@ export function SearchModal({
                           {product.title}
                         </h4>
                         <span className="text-xs font-bold text-slate-500">
-                          {formatPrice(product.priceInCents)}
+                          {formatMoney(product.priceInCents, product.currency ?? "usd")}
                         </span>
                       </div>
                     </div>

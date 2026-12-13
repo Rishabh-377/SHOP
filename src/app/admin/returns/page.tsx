@@ -67,6 +67,7 @@ export default async function AdminReturns({ searchParams }: { searchParams: Pro
       </details>}
       {canReview && <details><summary>Review history</summary><ul>{entry.events.map(event =>
         <li key={event.id}>{event.action} · {event.createdAt.toLocaleDateString("en-US")}{event.reason && ` · ${event.reason}`}</li> )}</ul></details>}
+      <p className="text-xs">Return reference {entry.id}</p>
       {staff.permissions.includes("refunds.read") && <Link className="underline" href={`/admin/refunds?order=${encodeURIComponent(entry.orderId)}`}>View order refunds</Link>}
     </article>)}
     {page[20] && <Link className="underline" href={`/admin/returns?${new URLSearchParams({ after: page[19].id, ...(status ? { status } : {}) })}`}>Next page</Link>}

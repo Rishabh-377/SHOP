@@ -60,6 +60,7 @@ export default async function RefundsPage({ searchParams }: {
       {!records.length && <p>No refunds to display.</p>}
       <ul className="space-y-3">{records.map(record => <li className="rounded border bg-white p-4" key={record.id}>
         <p>{record.order.orderNumber ?? record.orderId} · {record.amount} {record.currency.toUpperCase()} minor units · {record.status.toLowerCase()}</p>
+        {summary.sample && record.currency === "inr" && <p className="text-xs">Refund reference {record.id}</p>}
         {canApprove && record.status === "REQUESTED" && record.requestedBy !== operator.userId && <details className="mt-2"><summary>Review approval</summary>
           <IdentityForm action={confirmRefund} submit={summary.sample ? "Confirm synthetic refund" : "Approve sandbox refund"}>
             <input type="hidden" name="refundId" value={record.id} />

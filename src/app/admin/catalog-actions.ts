@@ -43,10 +43,11 @@ export async function saveCoupon(form: FormData) {
   try {
     saved = await stockTransaction(async tx => {
       if (!await authorizeStaffMutation(tx, admin, "coupons.write")) return false;
+      const configured = !id && await tx.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
       return id ? (await tx.coupon.updateMany({
         where: { id, ...(data.maxUses === null ? {} : { currentUses: { lte: data.maxUses } }) },
         data,
-      })).count === 1 : !!await tx.coupon.create({ data });
+      })).count === 1 : !!await tx.coupon.create({ data: { ...data, currency: configured ? "inr" : "usd" } });
     });
   } catch {
     // Duplicate codes and concurrent conflicts leave existing usage and holds intact.
@@ -63,7 +64,7 @@ const categoryInput = z.object({
 });
 
 export async function saveCategory(form: FormData) {
-  const admin = await getCurrentAdmin("coupons.write");
+  const admin = await getCurrentAdmin("categories.write");
   if (!admin) redirect("/admin/login");
   const id = form.get("id");
   const parsed = categoryInput.safeParse({ name: form.get("name"), description: form.get("description") });
@@ -73,7 +74,7 @@ export async function saveCategory(form: FormData) {
   let saved = false;
   try {
     saved = await stockTransaction(async tx => {
-      if (!await authorizeStaffMutation(tx, admin, "coupons.write")) return false;
+      if (!await authorizeStaffMutation(tx, admin, "categories.write")) return false;
       return id ? (await tx.category.updateMany({ where: { id }, data: parsed.data })).count === 1
         : !!await tx.category.create({ data: { ...parsed.data, slug } });
     });

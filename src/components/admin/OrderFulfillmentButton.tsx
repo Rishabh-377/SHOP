@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { updateOrderFulfillmentStatus } from "@/app/admin/actions";
 import type { FulfillmentStatus } from "@/types/enums";
 
-const carriers = ["USPS", "UPS", "FedEx", "DHL", "Other"];
+const carriers = ["USPS", "UPS", "FedEx", "DHL", "India Post", "Other"];
 
 export function OrderFulfillmentButton({ orderId, currentStatus, options }: {
   orderId: string; currentStatus: string; options: FulfillmentStatus[];
@@ -37,6 +37,6 @@ export function OrderFulfillmentButton({ orderId, currentStatus, options }: {
       </form>
     </details>}
     {result?.error && <p role="alert">{result.error}</p>}
-    {result?.success && <p role="status">Fulfillment recorded.</p>}
+    {result && "success" in result && result.success && <p role="status">Fulfillment recorded.</p>}
   </div>;
 }

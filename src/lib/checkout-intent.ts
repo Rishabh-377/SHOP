@@ -3,6 +3,7 @@ import { stripe } from "./stripe";
 
 export function resolveCheckoutIntent(attempt: CheckoutAttempt, cleanup = false) {
   const options = cleanup ? { timeout: 4000, maxNetworkRetries: 0 } : {};
+  if (attempt.currency !== "usd") throw new Error("Stripe checkout intents are limited to USD.");
   if (attempt.paymentIntentId) return stripe.paymentIntents.retrieve(attempt.paymentIntentId, {}, options);
   // Stripe retains idempotency keys for at least 24 hours. Never replay outside that window.
   if (Date.now() - attempt.createdAt.getTime() > 23 * 60 * 60 * 1000) {

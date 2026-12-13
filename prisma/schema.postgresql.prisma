@@ -44,6 +44,9 @@ model User {
 }
 
 model Address {
+  phone String?
+  locality String?
+  landmark String?
   id           String   @id @default(cuid())
   userId       String   @map("user_id")
   name         String
@@ -75,6 +78,8 @@ model Category {
 }
 
 model Product {
+  taxClassifications ProductTaxClassification[]
+  currency String @default("usd")
   lowStockThreshold Int? @map("low_stock_threshold")
   inventoryMovements InventoryMovement[]
   id             String         @id @default(cuid())
@@ -108,6 +113,7 @@ model Product {
 }
 
 model Coupon {
+  currency String @default("usd")
   id              String    @id @default(cuid())
   code            String    @unique
   discountType    String    @map("discount_type") // PERCENTAGE or FIXED
@@ -126,6 +132,10 @@ model Coupon {
 }
 
 model Order {
+  financialDocuments FinancialDocument[]
+  currency String? @default("usd")
+  taxAmount Int @default(0) @map("tax_amount")
+  financialSnapshot String? @map("financial_snapshot")
   fulfillmentEvents FulfillmentEvent[]
   returns ReturnRequest[]
   deliveredAt DateTime? @map("delivered_at")
@@ -329,6 +339,7 @@ model GuestRecoveryToken {
 }
 
 model Refund {
+  financialDocument FinancialDocument?
   id               String    @id @default(cuid())
   orderId          String    @map("order_id")
   paymentIntentId  String?   @map("payment_intent_id")
@@ -377,6 +388,7 @@ model RefundException {
 }
 
 model ReturnRequest {
+  financialDocument FinancialDocument?
   id          String   @id @default(cuid())
   orderId     String   @map("order_id")
   requestKey  String   @unique @map("request_key")
@@ -593,4 +605,54 @@ model StaffSession {
   @@index([userId, revokedAt])
   @@index([expiresAt])
   @@map("staff_sessions")
+}
+
+model IndianCommerceSettings {
+  id            String   @id
+  configuration String
+  revision      Int      @default(1)
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("indian_commerce_settings")
+}
+
+model ProductTaxClassification {
+  productId     String  @map("product_id")
+  effectiveFrom String  @map("effective_from")
+  classification String
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([productId, effectiveFrom])
+  @@map("product_tax_classifications")
+}
+
+model FinancialDocumentSequence {
+  financialYear Int @id @map("financial_year")
+  lastNumber Int @map("last_number")
+
+  @@map("financial_document_sequences")
+}
+
+model FinancialDocument {
+  id String @id @default(cuid())
+  orderId String @map("order_id")
+  refundId String? @unique @map("refund_id")
+  returnId String? @unique @map("return_id")
+  key String @unique
+  financialYear Int @map("financial_year")
+  number String
+  kind String
+  currency String
+  snapshot String
+  amount Int
+  issuedAt DateTime @map("issued_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refund Refund? @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  returnRequest ReturnRequest? @relation(fields: [returnId], references: [id], onDelete: Restrict)
+
+  @@unique([financialYear, number])
+  @@index([orderId, kind])
+  @@map("financial_documents")
 }

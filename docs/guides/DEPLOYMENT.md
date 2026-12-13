@@ -164,3 +164,7 @@ Apply the additive MFA migration and configure a separate MFA encryption key rin
 ### Phase 8A replacement-session correction
 
 Apply the additive replacement-session migration before enabling the corrected build. It invalidates the earlier temporary enrollment challenges because their originating flows cannot be verified. Ask affected staff to restart activation, recovery enrollment or replacement as appropriate. Active authenticators, recovery codes and sessions remain available. [Staff authentication lifecycle](../engineering/PRIVILEGED_AUTHENTICATION.md#authentication-and-persistence)
+
+## Phase 8B database compatibility
+
+The INR phase adds PostgreSQL and standalone SQLite migrations. Rehearse them on copies. A rollback after INR catalog repricing must not run a USD-only application against the INR price rows. Follow the [cutover and rollback procedure](../engineering/INDIAN_COMMERCE.md#currency-and-cutover). INR provider payments and statutory document issuance are unavailable in this phase.

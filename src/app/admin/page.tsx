@@ -6,7 +6,7 @@ import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { storeBrand } from "@/lib/store-brand";
 import { financialSummary } from "@/lib/financial-summary";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import { CreateProductModal } from "@/components/admin/CreateProductModal";
 
 export const dynamic = "force-dynamic";
@@ -23,13 +23,16 @@ export default async function AdminDashboardPage() {
     can("inventory.read") ? prisma.product.count({ where: lowStockWhere(lowStockDefault) }) : null,
     can("inventory.read") ? prisma.product.count({ where: { isActive: true, inventoryCount: 0 } }) : null,
     can("orders.read") ? prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" },
-      select: { orderNumber: true, totalAmount: true, paymentStatus: true, fulfillmentStatus: true } }) : [],
+      select: { orderNumber: true, currency: true, totalAmount: true, paymentStatus: true, fulfillmentStatus: true } }) : [],
     can("audit.read") ? prisma.auditLog.findMany({ take: 5, orderBy: { createdAt: "desc" }, select: { id: true, action: true, createdAt: true } }) : [],
   ]);
-  const usdCaptured = paid?.totals.find(entry => entry.currency === "usd")?.gross ?? 0n;
-  const capturedDisplay = `$${(usdCaptured / 100n).toLocaleString("en-US")}.${(usdCaptured % 100n).toString().padStart(2, "0")}`;
+  const india = can("products.write") && await prisma.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
+  const capturedDisplay = paid?.totals.map(({ currency, gross }) => {
+    const whole = (gross / 100n).toLocaleString(currency === "inr" ? "en-IN" : "en-US");
+    return `${currency.toUpperCase()} ${whole}.${String(gross % 100n).padStart(2, "0")}`;
+  }).join(" · ");
   const metrics = [
-    [storeBrand.demo ? "Sample paid order value" : "Verified captured sales (USD)", paid ? capturedDisplay : null, CircleDollarSign],
+    [storeBrand.demo ? "Sample paid order value" : "Verified captured sales", paid ? capturedDisplay || "No captures" : null, CircleDollarSign],
     ["Orders", orders, ShoppingBag], ["Products", products, Boxes], ["Customers", customers, Users],
   ] as const;
 
@@ -37,7 +40,7 @@ export default async function AdminDashboardPage() {
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="mb-2 text-xs font-semibold uppercase tracking-[.18em] text-emerald-800">Store operations</p>
         <h1 className="shop-display text-4xl tracking-tight sm:text-5xl">Executive Dashboard</h1></div>
-      {can("products.write") && <CreateProductModal />}
+      {can("products.write") && <CreateProductModal currency={india ? "inr" : "usd"} />}
     </header>
     {storeBrand.demo && <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Demo workspace. All sample orders are synthetic and do not represent collected funds.</p>}
     <section aria-label="Overview metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -61,7 +64,7 @@ export default async function AdminDashboardPage() {
             <thead><tr className="border-b text-slate-600"><th scope="col" className="py-2">Order</th><th scope="col">Payment</th><th scope="col">Fulfillment</th><th scope="col">Total</th></tr></thead>
             <tbody>{recent.map((order) => <tr key={order.orderNumber} className="border-b last:border-0">
               <td className="py-3 font-medium">{order.orderNumber}</td><td>{order.paymentStatus.toLowerCase()}</td>
-              <td>{order.fulfillmentStatus.toLowerCase()}</td><td>{formatPrice(order.totalAmount)}</td>
+              <td>{order.fulfillmentStatus.toLowerCase()}</td><td>{formatMoney(order.totalAmount, order.currency)}</td>
             </tr>)}</tbody>
           </table>
         </div>}

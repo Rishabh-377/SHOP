@@ -1,9 +1,11 @@
+import { readIndianCommerce } from "@/lib/indian-commerce";
+import { getCatalogCurrency } from "@/lib/merchant-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import { generateProductJsonLd } from "@/lib/seo";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { ProductCard } from "@/components/ProductCard";
@@ -24,7 +26,7 @@ export async function generateMetadata({
     omit: { reservedCount: true },
     where: {
       OR: [{ id }, { slug: id }],
-      isActive: true,
+      isActive: true, currency: await getCatalogCurrency(),
     },
   });
 
@@ -67,7 +69,7 @@ export default async function ProductDetailPage({
     omit: { reservedCount: true },
     where: {
       OR: [{ id }, { slug: id }],
-      isActive: true,
+      isActive: true, currency: await getCatalogCurrency(),
     },
     include: {
       category: true,
@@ -84,12 +86,13 @@ export default async function ProductDetailPage({
     omit: { reservedCount: true },
     where: {
       id: { not: product.id },
-      isActive: true,
+      isActive: true, currency: product.currency,
     },
     take: 3,
     orderBy: { createdAt: "desc" },
   });
 
+  const india = product.currency === "inr" ? await readIndianCommerce(prisma) : null;
   const isOutOfStock = product.inventoryCount <= 0;
   const isLowStock = product.inventoryCount > 0 && product.inventoryCount <= 5;
   const hasSavings = product.compareAtCents && product.compareAtCents > product.priceInCents;
@@ -185,11 +188,11 @@ export default async function ProductDetailPage({
               {/* Price & MSRP comparison */}
               <div className="mt-4 flex items-baseline gap-3">
                 <span className="text-3xl sm:text-4xl font-extrabold text-slate-900">
-                  {formatPrice(product.priceInCents)}
+                  {formatMoney(product.priceInCents, product.currency ?? "usd")}
                 </span>
                 {hasSavings && (
                   <span className="text-lg text-slate-400 line-through">
-                    {formatPrice(product.compareAtCents!)}
+                    {formatMoney(product.compareAtCents!, product.currency ?? "usd")}
                   </span>
                 )}
                 {hasSavings && (
@@ -199,6 +202,10 @@ export default async function ProductDetailPage({
                 )}
               </div>
             </div>
+
+            {india && <p className="text-sm text-slate-600">{india.merchant.registration === "UNREGISTERED" ?
+              "No GST collected" : india.merchant.priceMode === "INCLUSIVE" ?
+                "Listed price includes applicable GST" : "Applicable GST is added at checkout"}</p>}
 
             {/* Description */}
             <div className="border-t border-slate-100 pt-6">
@@ -234,7 +241,7 @@ export default async function ProductDetailPage({
                   id: product.id,
                   title: product.title,
                   description: product.description,
-                  priceInCents: product.priceInCents,
+                  priceInCents: product.priceInCents, currency: product.currency,
                   inventoryCount: product.inventoryCount,
                   imageUrl: catalogImage(product.slug, product.imageUrl),
                 }}

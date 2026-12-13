@@ -44,6 +44,8 @@ jobs:
       - run: npx --no-install playwright install --with-deps chromium
       - name: Build for production and run Chrome regression suite
         run: npm run test:e2e
+      - name: Verify the isolated Indian demo in Chrome
+        run: npm run test:e2e:india
 
   postgres:
     name: PostgreSQL migrations and inventory concurrency

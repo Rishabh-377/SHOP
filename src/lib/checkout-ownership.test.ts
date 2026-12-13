@@ -14,6 +14,7 @@ vi.mock("./shared-rate-limit", () => ({ takeLimit: async () => true, trustedClie
 vi.mock("./prisma", () => {
   const db = {
     product: { findMany: mocks.products, updateMany: mocks.reserve },
+    indianCommerceSettings: { findUnique: async () => null },
     stockReservation: { createMany: mocks.hold },
     inventoryMovement: { create: vi.fn() },
     checkoutAttempt: { findUnique: mocks.attempt, create: mocks.save, updateMany: mocks.link },
@@ -23,7 +24,7 @@ vi.mock("./prisma", () => {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.products.mockResolvedValue([{ id: "item", title: "Fixture", priceInCents: 1200, inventoryCount: 3 }]);
+  mocks.products.mockResolvedValue([{ id: "item", title: "Fixture", currency: "usd", priceInCents: 1200, inventoryCount: 3 }]);
   mocks.stripeCreate.mockImplementation(async (input) => ({
     id: "pi_fixture_order", client_secret: "fixture-client", ...input,
   }));
@@ -79,7 +80,7 @@ it("rejects a form-compatible content type before creating a payment intent", as
 
 it("requires review of a changed price before creating an attempt", async () => {
   const { quoteHash } = await quote();
-  mocks.products.mockResolvedValue([{ id: "item", title: "Fixture", priceInCents: 1300, inventoryCount: 3 }]);
+  mocks.products.mockResolvedValue([{ id: "item", title: "Fixture", currency: "usd", priceInCents: 1300, inventoryCount: 3 }]);
   const response = await POST(jsonRequest({ items, attemptId: randomUUID(), quoteHash }));
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({ quote: { total: 1300 } });

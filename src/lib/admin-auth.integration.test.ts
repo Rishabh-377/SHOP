@@ -56,6 +56,7 @@ vi.mock("./prisma", () => ({
       fulfillmentEvent: { create: vi.fn() }, auditLog: { create: vi.fn() },
     }),
     merchantSettings: { findUnique: async () => null },
+    indianCommerceSettings: { findUnique: async () => null },
     user: { findUnique: mocks.findUser },
     staffSession: { findFirst: mocks.findSession },
     product: { findUnique: mocks.findProduct, update: mocks.updateProduct },
@@ -232,7 +233,7 @@ describe("fulfillment action authorization", () => {
 
   it("rejects skipping a step and cancellation of a paid order", async () => {
     await activateAdminSession();
-    mocks.findOrder.mockResolvedValue({ id: "fixture-order", paymentIntentId: "pi_fixture", totalAmount: 1200, paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
+    mocks.findOrder.mockResolvedValue({ id: "fixture-order", currency: "usd", paymentIntentId: "pi_fixture", totalAmount: 1200, paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
     await expect(updateOrderFulfillmentStatus("fixture-order", "SHIPPED")).resolves.toHaveProperty("error");
     await expect(updateOrderFulfillmentStatus("fixture-order", "CANCELLED")).resolves.toHaveProperty("error");
     expect(mocks.updateOrder).not.toHaveBeenCalled();
@@ -240,7 +241,7 @@ describe("fulfillment action authorization", () => {
 
   it("lets staff advance paid fulfillment with a guarded write", async () => {
     await activateAdminSession();
-    mocks.findOrder.mockResolvedValue({ id: "fixture-order", paymentIntentId: "pi_fixture", totalAmount: 1200, paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
+    mocks.findOrder.mockResolvedValue({ id: "fixture-order", currency: "usd", paymentIntentId: "pi_fixture", totalAmount: 1200, paymentStatus: "PAID", fulfillmentStatus: "UNFULFILLED" });
     mocks.findAttempt.mockResolvedValue({ totalAmount: 1200, currency: "usd", status: "PAID" });
     mocks.updateOrder.mockResolvedValue({ count: 1 });
     await expect(updateOrderFulfillmentStatus("fixture-order", "PROCESSING"))

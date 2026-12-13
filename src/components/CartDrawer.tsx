@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCartStore } from "@/store/cartStore";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import {
   X,
   Plus,
@@ -43,6 +43,8 @@ export function CartDrawer() {
 
   if (!isMounted) return null;
 
+  const currencies = new Set(items.map(({ product }) => product.currency ?? "usd"));
+  const cartCurrency = currencies.size === 1 ? [...currencies][0] : null;
   const subtotalInCents = getSubtotalInCents();
   const cartLines = items.map(({ product, quantity }) => ({ productId: product.id, quantity }));
   const cartKey = JSON.stringify(cartLines);
@@ -194,7 +196,7 @@ export function CartDrawer() {
                       </div>
 
                       <span className="text-xs font-extrabold text-slate-900">
-                        {formatPrice(product.priceInCents * quantity)}
+                        {formatMoney(product.priceInCents * quantity, product.currency ?? "usd")}
                       </span>
                     </div>
                   </div>
@@ -208,6 +210,7 @@ export function CartDrawer() {
         {items.length > 0 && (
           <div className="border-t border-slate-200/80 bg-slate-50/70 p-6 space-y-4">
             {/* Coupon Code Input */}
+            {cartCurrency === "inr" ? <p className="text-xs">Apply a coupon at checkout after checking delivery.</p> :
             <form onSubmit={handleApplyCoupon} className="space-y-1.5">
               <div className="flex gap-2">
                 <div className="relative flex-1">
@@ -246,32 +249,32 @@ export function CartDrawer() {
                   </button>
                 </div>
               )}
-            </form>
+            </form>}
 
             {/* Calculations Breakdown */}
             <div className="space-y-1.5 text-xs text-slate-600">
               <div className="flex justify-between">
                 <span>Subtotal</span>
-                <span className="font-semibold text-slate-900">{formatPrice(subtotalInCents)}</span>
+                <span className="font-semibold text-slate-900">{cartCurrency ? formatMoney(subtotalInCents, cartCurrency) : "Mixed currencies"}</span>
               </div>
 
               {appliedCoupon && (
                 <div className="flex justify-between text-emerald-600 font-semibold">
                   <span>Promotional Discount</span>
-                  <span>-{formatPrice(discountInCents)}</span>
+                  <span>-{cartCurrency ? formatMoney(discountInCents, cartCurrency) : "Mixed currencies"}</span>
                 </div>
               )}
 
               <div className="flex justify-between">
                 <span>Estimated Shipping</span>
                 <span className="font-semibold text-emerald-600">
-                  FREE
+                  {cartCurrency === "inr" ? "Check PIN at checkout" : "FREE"}
                 </span>
               </div>
 
               <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-extrabold text-slate-900">
-                <span>Estimated Total</span>
-                <span className="text-base text-indigo-600">{formatPrice(grandTotalInCents)}</span>
+                <span>{cartCurrency === "inr" ? "Before shipping and any additional tax" : "Estimated Total"}</span>
+                <span className="text-base text-indigo-600">{cartCurrency ? formatMoney(grandTotalInCents, cartCurrency) : "Mixed currencies"}</span>
               </div>
             </div>
 

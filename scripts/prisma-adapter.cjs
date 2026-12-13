@@ -14,7 +14,7 @@ function createDatabaseAdapter(connectionString) {
     return factory;
   }
   if (/^postgres(?:ql)?:\/\//.test(connectionString ?? "")) {
-    if (["commercial-demo", "local-development"].includes(process.env.SHOP_ENV)) {
+    if (["commercial-demo", "india-demo", "local-development"].includes(process.env.SHOP_ENV)) {
       throw new Error("The local SHOP launcher requires SQLite.");
     }
     const { PrismaPg } = require("@prisma/adapter-pg");

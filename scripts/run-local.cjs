@@ -5,18 +5,20 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { createServer } = require("node:net");
 
-const demo = process.argv[2] === "--demo";
-const port = demo ? 3100 : 3000;
+const india = process.argv[2] === "--india-demo";
+const demo = india || process.argv[2] === "--demo";
+const port = india ? 3101 : demo ? 3100 : 3000;
 const env = {
   ...process.env,
   NODE_ENV: "development",
-  SHOP_ENV: demo ? "commercial-demo" : "local-development",
+  SHOP_ENV: india ? "india-demo" : demo ? "commercial-demo" : "local-development",
   SHOP_PRIVATE_DEMO_MAIL: demo ? "1" : "0",
   NEXT_TELEMETRY_DISABLED: "1",
   NEXT_PUBLIC_SHOP_DEMO: demo ? "1" : "0",
   SHOP_DISABLE_PAYMENTS: "1",
   NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS: "1",
-  DATABASE_URL: demo ? "file:./commercial-demo.db" : "file:./dev.db",
+  NEXT_PUBLIC_SHOP_INDIA_DEMO: india ? "1" : "0",
+  DATABASE_URL: india ? "file:./india-demo.db" : demo ? "file:./commercial-demo.db" : "file:./dev.db",
   NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`,
   STRIPE_SECRET_KEY: "sk_test_disabled_local",
   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_test_disabled_local",
@@ -53,7 +55,7 @@ async function main() {
   console.log(`Private synthetic mail: ${mailDirectory}`);
   if (demo) {
     const { credentialsPath, readCredentials, writeCredentials } = require("./local-demo-secrets.cjs");
-    const path = credentialsPath("commercial-demo-mfa.json");
+    const path = credentialsPath(india ? "india-demo-mfa.json" : "commercial-demo-mfa.json");
     if (!existsSync(path)) writeCredentials(path, { fixture: randomBytes(32).toString("base64") });
     env.SHOP_MFA_ACTIVE_KEY = "fixture";
     env.SHOP_MFA_KEYS = JSON.stringify(readCredentials(path));

@@ -8,7 +8,7 @@ import { requireAdminPage } from "@/lib/auth";
 import Image from "next/image";
 import { catalogImage } from "@/lib/catalog-images";
 import { prisma } from "@/lib/prisma";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import { CreateProductModal } from "@/components/admin/CreateProductModal";
 import { ProductRowActions } from "@/components/admin/ProductRowActions";
 import { Package, AlertCircle, CheckCircle2, Archive } from "lucide-react";
@@ -25,8 +25,8 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
   const slug = typeof category === "string" && /^[\w-]{1,100}$/.test(category) ? category : "";
   const cursor = typeof after === "string" && /^[\w-]{1,128}$/.test(after) ? after : undefined;
-  const orderBy: Prisma.ProductOrderByWithRelationInput[] = sort === "price-low" ? [{ priceInCents: "asc" }, { id: "asc" }] :
-    sort === "price-high" ? [{ priceInCents: "desc" }, { id: "desc" }] : [{ createdAt: "desc" }, { id: "desc" }];
+  const orderBy: Prisma.ProductOrderByWithRelationInput[] = sort === "price-low" ? [{ currency: "asc" }, { priceInCents: "asc" }, { id: "asc" }] :
+    sort === "price-high" ? [{ currency: "asc" }, { priceInCents: "desc" }, { id: "desc" }] : [{ createdAt: "desc" }, { id: "desc" }];
   const filters: Prisma.ProductWhereInput[] = [];
   if (query) filters.push({ OR: [{ title: { contains: query } }, { sku: { contains: query } }] });
   if (slug) filters.push({ category: { slug } });
@@ -38,6 +38,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
     prisma.product.findMany({ where: { AND: filters }, orderBy, take: 26, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) }),
     prisma.category.findMany({ select: { slug: true, name: true }, orderBy: { name: "asc" }, take: 150 }),
   ]);
+  const india = await prisma.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
   const products = page.slice(0, 25);
 
   return (
@@ -58,7 +59,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
           {staff.permissions.includes("exports.read") && <a className="underline" href="/api/admin/exports?type=products">Export products</a>}
           {staff.permissions.includes("exports.read") && staff.permissions.includes("inventory.read") && <a className="underline" href="/api/admin/exports?type=inventory">Export inventory</a>}
           {write && <Link className="underline" href="/admin/products/import">Import catalog</Link>}
-          {write && <CreateProductModal />}
+          {write && <CreateProductModal currency={india ? "inr" : "usd"} />}
         </div>
       </div>
 
@@ -144,7 +145,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
                       {/* Price */}
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className="font-bold text-slate-900">
-                          {formatPrice(product.priceInCents)}
+                          {formatMoney(product.priceInCents, product.currency ?? "usd")}
                         </span>
                       </td>
 

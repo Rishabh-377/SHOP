@@ -4,7 +4,7 @@ import { useState, useActionState, useEffect } from "react";
 import { createProduct } from "@/app/admin/actions";
 import { Plus, X, Loader2, PackagePlus } from "lucide-react";
 
-export function CreateProductModal() {
+export function CreateProductModal({ currency }: { currency: "usd" | "inr" }) {
   const [isOpen, setIsOpen] = useState(false);
   const [state, formAction, isPending] = useActionState(createProduct, null);
 
@@ -108,7 +108,8 @@ export function CreateProductModal() {
                     htmlFor="price"
                     className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5"
                   >
-                    Price (USD $) *
+                    Price ({currency.toUpperCase()}) *
+                    <input type="hidden" name="currency" value={currency} />
                   </label>
                   <input
                     type="number"

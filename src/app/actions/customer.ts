@@ -1,5 +1,6 @@
 "use server";
 
+import { indianAddress } from "@/lib/indian-address";
 import { redirect } from "next/navigation";
 import { getLoginRedirect } from "@/lib/login-redirect";
 import { revalidatePath } from "next/cache";
@@ -153,10 +154,11 @@ export async function addCustomerAddress(prevState: any, formData: FormData) {
     state: formData.get("state"),
     postalCode: formData.get("postalCode"),
     country: formData.get("country") || "US",
+    phone: formData.get("phone"), locality: formData.get("locality"), landmark: formData.get("landmark") ?? "",
     isDefault: formData.get("isDefault") === "true",
   };
 
-  const parsed = AddressSchema.safeParse(rawData);
+  const parsed = (rawData.country === "IN" ? indianAddress.extend({ isDefault: z.boolean() }) : AddressSchema).safeParse(rawData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0].message };
   }
@@ -167,11 +169,11 @@ export async function addCustomerAddress(prevState: any, formData: FormData) {
       return { error: "Address unavailable." };
     }
     await stockTransaction(async (tx) => {
-      if (addressId && !await tx.address.findFirst({ where: { id: addressId, userId: customer.userId } })) {
+      if (addressId && !await tx.address.findFirst({ where: { id: addressId, userId: customer.userId, country: parsed.data.country } })) {
         throw new Error("Address unavailable");
       }
       if (parsed.data.isDefault) {
-        await tx.address.updateMany({ where: { userId: customer.userId }, data: { isDefault: false } });
+        await tx.address.updateMany({ where: { userId: customer.userId, country: parsed.data.country }, data: { isDefault: false } });
       }
       if (addressId) {
         const saved = await tx.address.updateMany({ where: { id: addressId, userId: customer.userId }, data: parsed.data });
@@ -206,11 +208,12 @@ export async function deleteCustomerAddress(addressId: string) {
 }
 
 
-export async function getSavedShippingAddresses() {
+export async function getSavedShippingAddresses(country: "US" | "IN" = "US") {
+  if (country !== "US" && country !== "IN") return [];
   const customer = await getCurrentCustomer();
   if (!customer) return [];
   return prisma.address.findMany({
-    where: { userId: customer.userId, country: "US" }, take: 100,
+    where: { userId: customer.userId, country }, take: 100,
     select: { id: true, name: true, street: true, city: true, state: true, postalCode: true },
     orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
   });

@@ -118,8 +118,12 @@ Use isolated fixtures and follow the [engineering conventions](AGENTS.md) and [s
 
 Never commit secrets or customer records. Use synthetic data and approved sandbox credentials. Preserve historical migrations, ownership checks and financial integrity. Deployment and live payments require explicit owner approval and completion of the outstanding release gates.
 
+### Indian commerce preview
+
+Run `npm run demo:india` on Node 24 with the usual locked install and native SQLite build. Open `http://127.0.0.1:3101`. The launcher creates a separate INR demo database and protected synthetic credentials. The existing USD demo remains available. See the [Indian commerce runbook](docs/engineering/INDIAN_COMMERCE.md) for configuration and scope.
+
 ---
 
 Private repository · SHOP development project
 
-//Thank You 
+//Thank You

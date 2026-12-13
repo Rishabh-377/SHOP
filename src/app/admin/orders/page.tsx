@@ -3,7 +3,7 @@ import { FreshCredentials } from "@/components/admin/FreshCredentials";
 import { runReservationCleanup, recoverExpiredReservation } from "@/app/admin/actions";
 import { requireAdminPage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import { fulfillmentOptions } from "@/lib/fulfillment";
 import { FulfillmentStatus } from "@/types/enums";
 import { OrderFulfillmentButton } from "@/components/admin/OrderFulfillmentButton";
@@ -174,7 +174,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                               </span>{" "}
                               {item.product?.title || "Item"}
                               <span className="text-slate-400 ml-1">
-                                ({formatPrice(item.priceAtPurchase)})
+                                ({formatMoney(item.priceAtPurchase, order.currency)})
                               </span>
                             </div>
                           ))}
@@ -184,7 +184,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                       {/* Total Amount */}
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className="font-bold text-slate-900">
-                          {formatPrice(order.totalAmount)}
+                          {formatMoney(order.totalAmount, order.currency)}
                         </span>
                       </td>
 

@@ -1,3 +1,4 @@
+import { issueDispatchDocument } from "./indian-documents";
 import type { StaffGuard } from "./staff-security";
 import { staffAllowed } from "./staff-permissions";
 import { FulfillmentStatus } from "@/types/enums";
@@ -5,7 +6,7 @@ import { logger } from "./logger";
 import { hasUnresolvedRefundException, lockOrder, paymentEvidence } from "./refunds";
 import { stockTransaction } from "./stock-transaction";
 
-export const carriers = ["USPS", "UPS", "FedEx", "DHL", "Other"] as const;
+export const carriers = ["USPS", "UPS", "FedEx", "DHL", "India Post", "Other"] as const;
 const next: Record<string, FulfillmentStatus> = {
   UNFULFILLED: "PROCESSING", PROCESSING: "READY_TO_SHIP", READY_TO_SHIP: "SHIPPED", SHIPPED: "DELIVERED",
 };
@@ -32,8 +33,8 @@ export async function recordFulfillment(input: { orderId: string; actor: string;
     if (order.fulfillmentStatus === input.status) return input.status !== "SHIPPED" ||
       (order.trackingNumber === input.tracking && order.trackingCarrier === input.carrier);
     if (!fulfillmentOptions(order).includes(input.status)) return false;
-    const refunds = await tx.refund.aggregate({ where: { orderId: order.id, status: "SUCCEEDED" }, _sum: { amount: true } });
-    const fullyRefunded = order.totalAmount > 0 && (refunds._sum.amount ?? 0) === order.totalAmount;
+    const refunds = await tx.refund.aggregate({ where: { orderId: order.id, status: "SUCCEEDED", ...(order.currency ? { currency: order.currency } : {}) }, _sum: { amount: true } });
+    const fullyRefunded = Boolean(order.currency) && order.totalAmount > 0 && (refunds._sum.amount ?? 0) === order.totalAmount;
     if (input.status === "CANCELLED") {
       if (!["FAILED", "REFUNDED"].includes(order.paymentStatus) && !fullyRefunded) return false;
     } else if (input.status !== "DELIVERED") {
@@ -43,6 +44,7 @@ export async function recordFulfillment(input: { orderId: string; actor: string;
         select: { id: true } })) return false;
     }
     const isShipment = input.status === "SHIPPED";
+    if (isShipment && order.currency === "inr" && !await issueDispatchDocument(tx, order, input.actor)) return false;
     await tx.order.update({ where: { id: order.id }, data: {
       fulfillmentStatus: input.status,
       ...(isShipment ? { trackingCarrier: input.carrier, trackingNumber: input.tracking } : {}),

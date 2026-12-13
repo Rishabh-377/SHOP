@@ -228,3 +228,7 @@ Sentry 10 starts browser instrumentation in `instrumentation-client.ts` with a p
 ## Privileged staff authentication
 
 Staff authenticate with a password and TOTP. Restricted challenges precede enrollment and returning staff verification. Merchant authorization uses revocable database sessions and keeps the existing role permissions. See the [threat model and operating procedures](PRIVILEGED_AUTHENTICATION.md).
+
+## Indian commerce
+
+USD remains the existing Stripe checkout currency. Phase 8B stores explicit catalog, coupon and order currency, keeps historical USD attempts, and adds separate Indian configuration, effective-dated classifications and immutable financial documents. The Indian quote engine shares stock and coupon validation with checkout. Its INR completion path is synthetic and restricted to the loopback demo profile. See [Indian commerce](INDIAN_COMMERCE.md).

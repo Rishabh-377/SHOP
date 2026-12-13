@@ -1,4 +1,4 @@
-export const reportPeriods = ["today", "7", "30", "90", "custom"] as const;
+export const reportPeriods = ["today", "7", "30", "90", "fy", "custom"] as const;
 type Period = typeof reportPeriods[number];
 const day = 86_400_000;
 function utcDate(value: string) {
@@ -21,6 +21,10 @@ export function reportingPeriod(input: { period?: unknown; start?: unknown; end?
     if (!start || !end || end < start || end > today || end.getTime() - start.getTime() >= 90 * day) return null;
     from = start;
     last = end;
+  } else if (period === "fy") {
+    const year = today.getUTCFullYear() - (today.getUTCMonth() < 3 ? 1 : 0);
+    from = new Date(Date.UTC(year, 3, 1));
+    last = today;
   } else {
     const length = period === "today" ? 1 : Number(period);
     from = new Date(today.getTime() - (length - 1) * day);

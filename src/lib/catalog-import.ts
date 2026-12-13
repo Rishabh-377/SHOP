@@ -7,6 +7,7 @@ import { staffAllowed } from "./staff-permissions";
 import { stockTransaction } from "./stock-transaction";
 
 export const catalogColumns = ["sku", "slug", "title", "description", "price_minor", "available_stock", "category_slug", "image_path", "active"] as const;
+export const currencyCatalogColumns = [...catalogColumns, "currency"] as const;
 export const maxCatalogBytes = 128 * 1024;
 
 function csvRecords(input: string) {
@@ -47,6 +48,7 @@ const rowSchema = z.object({
   title: z.string().trim().min(2).max(120),
   description: z.string().trim().min(3).max(4000),
   price_minor: price,
+  currency: z.enum(["usd", "inr"]).default("usd"),
   available_stock: z.union([z.literal(""), stock]),
   category_slug: z.union([z.literal(""), slug]),
   image_path: z.string().max(180).regex(/^(?:\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:png|jpe?g|webp|avif))?$/),
@@ -64,7 +66,8 @@ export function parseCatalog(raw: string) {
     return { rows: [], errors: [(error as Error).message] };
   }
   const headers = records.shift();
-  if (!headers || headers.length !== catalogColumns.length || headers.some((header, i) => header !== catalogColumns[i]) || !records.length || records.length > 100) {
+  const columns = headers?.length === catalogColumns.length ? catalogColumns : currencyCatalogColumns;
+  if (!headers || headers.length !== columns.length || headers.some((header, i) => header !== columns[i]) || !records.length || records.length > 100) {
     return { rows: [], errors: ["Use the supplied CSV headers with 1–100 data rows."] };
   }
   const rows: CatalogRow[] = [];
@@ -73,8 +76,8 @@ export function parseCatalog(raw: string) {
   const slugs = new Set<string>();
   records.forEach((record, i) => {
     const label = `Record ${i + 1}`;
-    if (record.length !== catalogColumns.length) { errors.push(`${label}: wrong number of columns.`); return; }
-    const parsed = rowSchema.safeParse(Object.fromEntries(catalogColumns.map((name, j) => [name, record[j].trim()])));
+    if (record.length !== columns.length) { errors.push(`${label}: wrong number of columns.`); return; }
+    const parsed = rowSchema.safeParse(Object.fromEntries(columns.map((name, j) => [name, record[j].trim()])));
     if (!parsed.success) { errors.push(`${label}: invalid ${parsed.error.issues.map(issue => issue.path.join(".")).join(", ")}.`); return; }
     const entry = parsed.data;
     const sku = entry.sku.toLowerCase();
@@ -88,18 +91,23 @@ export function parseCatalog(raw: string) {
 
 async function planCatalog(tx: Prisma.TransactionClient, rows: CatalogRow[], mode: ImportMode) {
   const errors: string[] = [];
+  const config = await tx.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } });
+  const storeCurrency = config ? "inr" : "usd";
   const categories = new Map((await tx.category.findMany({ where: { slug: { in: rows.map(row => row.category_slug) } },
     select: { slug: true, id: true } })).map(category => [category.slug, category.id]));
   const skus = Prisma.join(rows.map(row => row.sku.toLowerCase()));
   const slugs = Prisma.join(rows.map(row => row.slug));
-  const listings = await tx.$queryRaw<Array<{ id: string; sku: string | null; slug: string; available: number }>>(Prisma.sql`
-    SELECT id, sku, slug, inventory_count AS available FROM products WHERE lower(sku) IN (${skus}) OR slug IN (${slugs})`);
+  const listings = await tx.$queryRaw<Array<{ id: string; sku: string | null; slug: string; available: number; currency: string }>>(Prisma.sql`
+    SELECT id, sku, slug, currency, inventory_count AS available FROM products WHERE lower(sku) IN (${skus}) OR slug IN (${slugs})`);
   const plan = rows.map((row, i) => {
     const sameSku = listings.filter(item => item.sku?.toLowerCase() === row.sku.toLowerCase());
     const sameSlug = listings.find(item => item.slug === row.slug);
     const existing = sameSku.length === 1 && sameSku[0].id === sameSlug?.id ? sameSlug : null;
     const categoryId = row.category_slug ? categories.get(row.category_slug) : null;
     const label = `Record ${i + 1}`;
+    if (row.currency !== storeCurrency || (existing && existing.currency !== row.currency)) {
+      errors.push(`${label}: currency must match the store and any existing product pricing.`);
+    }
     if (categoryId === undefined) errors.push(`${label}: unknown category slug.`);
     if (mode === "create" && (sameSku.length || sameSlug)) errors.push(`${label}: SKU or slug already exists.`);
     if (mode === "update" && !existing) errors.push(`${label}: SKU and slug must identify the same existing product.`);
@@ -134,7 +142,7 @@ export async function importCatalog(raw: string, mode: ImportMode, actorId: stri
       if (existing) await tx.product.update({ where: { id: existing.id }, data });
       else {
         const count = row.available_stock === "" ? 0 : row.available_stock;
-        const listing = await tx.product.create({ data: { ...data, sku: row.sku, slug: row.slug, inventoryCount: count } });
+        const listing = await tx.product.create({ data: { ...data, sku: row.sku, slug: row.slug, currency: row.currency, inventoryCount: count } });
         await recordInventory(tx, { productId: listing.id, type: "INITIAL", availableDelta: count, reservedDelta: 0,
           actorId, reason: "CSV product creation" });
       }

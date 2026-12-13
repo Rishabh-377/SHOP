@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { catalogImage, catalogPlaceholder } from "@/lib/catalog-images";
 import Link from "next/link";
-import { formatPrice } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 import { useSavedWishlist } from "@/components/SavedWishlist";
 import { Heart } from "lucide-react";
 
@@ -14,6 +14,7 @@ interface ProductCardProps {
     title: string;
     slug?: string;
     priceInCents: number;
+    currency?: string;
     compareAtCents?: number | null;
     imageUrl: string;
     inventoryCount?: number;
@@ -38,7 +39,7 @@ export function ProductCard({ product }: ProductCardProps) {
       addItem({
         id: product.id,
         title: product.title,
-        priceInCents: product.priceInCents,
+        priceInCents: product.priceInCents, currency: product.currency,
         imageUrl: catalogImage(product.slug ?? "", product.imageUrl),
         inventoryCount: product.inventoryCount ?? 0,
         description: "",
@@ -116,11 +117,11 @@ export function ProductCard({ product }: ProductCardProps) {
 
         <div className="mt-2 flex items-baseline gap-2">
           <span className="text-base font-bold text-slate-900">
-            {formatPrice(product.priceInCents)}
+            {formatMoney(product.priceInCents, product.currency ?? "usd")}
           </span>
           {hasSavings && (
             <span className="text-xs text-slate-400 line-through">
-              {formatPrice(product.compareAtCents!)}
+              {formatMoney(product.compareAtCents!, product.currency ?? "usd")}
             </span>
           )}
         </div>

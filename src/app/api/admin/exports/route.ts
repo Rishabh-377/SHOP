@@ -4,9 +4,8 @@ import { authorizeStaffMutation } from "@/lib/staff-security";
 import { stockTransaction } from "@/lib/stock-transaction";
 import { getCurrentAdmin } from "@/lib/auth";
 import { encodeCsv } from "@/lib/csv";
-import { merchantAnalytics, reportOrderScope } from "@/lib/merchant-analytics";
+import { merchantAnalytics, merchantReportingPeriod, reportOrderScope } from "@/lib/merchant-analytics";
 import { prisma } from "@/lib/prisma";
-import { reportingPeriod } from "@/lib/reporting-period";
 import { syntheticCommerce } from "@/lib/refunds";
 import { takeLimit } from "@/lib/shared-rate-limit";
 import type { Permission } from "@/lib/staff-permissions";
@@ -25,7 +24,7 @@ export async function GET(request: Request) {
   if (!type || !staff?.permissions.includes(allowed[type])) return new Response(null, { status: 404, headers: privateHeaders });
   if (!await takeLimit("staff-exports", staff.userId, 12, 60)) return new Response(null, { status: 429, headers: privateHeaders });
   const settings = await getMerchantSettings();
-  const window = reportingPeriod(Object.fromEntries(query), new Date(), settings.reportingOffsetMinutes);
+  const window = await merchantReportingPeriod(Object.fromEntries(query), settings.reportingOffsetMinutes);
   if (!window) return new Response("Choose a valid date range.", { status: 400, headers: privateHeaders });
   const scope = syntheticCommerce();
   const where = { createdAt: { gte: window.from, lt: window.until } };
@@ -35,13 +34,15 @@ export async function GET(request: Request) {
   try {
     if (type === "sales") {
       const { totals } = await merchantAnalytics(window, settings.lowStockDefault);
-      report = [["currency", "gross_minor", "refunds_minor", "net_minor", "paid_orders", "sample"],
-        ...totals.map(row => [row.currency, row.gross, row.refunded, row.net, row.paid, scope])];
+      report = [["currency", "gross_minor", "refunds_minor", "net_minor", "paid_orders", "discount_minor", "taxable_minor", "shipping_net_of_gst_minor", "cgst_minor", "sgst_minor", "utgst_minor", "igst_minor", "credit_notes_minor", "sample"],
+        ...totals.map(row => [row.currency, row.gross, row.refunded, row.net, row.paid, row.discount, row.taxable, row.shipping, row.cgst, row.sgst, row.utgst, row.igst, row.creditNotes, scope])];
     } else if (type === "orders") {
       const list = await prisma.order.findMany({ where: { ...where, ...reportOrderScope(scope) }, take, orderBy: [...orderBy],
-        select: { orderNumber: true, paymentStatus: true, fulfillmentStatus: true, totalAmount: true, createdAt: true } });
-      report = [["reference", "payment_status", "fulfillment_status", "amount_minor", "created_at"],
-        ...list.map(row => [row.orderNumber, row.paymentStatus, row.fulfillmentStatus, row.totalAmount, row.createdAt.toISOString()])];
+        select: { orderNumber: true, paymentStatus: true, fulfillmentStatus: true, currency: true, subtotalAmount: true, discountAmount: true,
+          shippingAmount: true, taxAmount: true, totalAmount: true, createdAt: true } });
+      report = [["reference", "payment_status", "fulfillment_status", "currency", "subtotal_minor", "discount_minor", "shipping_minor", "tax_minor", "amount_minor", "created_at"],
+        ...list.map(row => [row.orderNumber, row.paymentStatus, row.fulfillmentStatus, row.currency ?? "unverified", row.subtotalAmount, row.discountAmount,
+          row.shippingAmount, row.taxAmount, row.totalAmount, row.createdAt.toISOString()])];
     } else if (type === "refunds") {
       const list = await prisma.refund.findMany({ where: { ...where, source: scope ? "DEMO" : { not: "DEMO" } }, take, orderBy: [...orderBy],
         select: { amount: true, status: true, currency: true, createdAt: true, order: { select: { orderNumber: true } } } });
@@ -55,13 +56,13 @@ export async function GET(request: Request) {
     } else {
       const productWhere: Prisma.ProductWhereInput = query.has("period") ? where : {};
       const list = await prisma.product.findMany({ where: productWhere, take, orderBy: [...orderBy],
-        select: { title: true, slug: true, sku: true, description: true, priceInCents: true, inventoryCount: true, reservedCount: true,
+        select: { title: true, slug: true, sku: true, description: true, priceInCents: true, currency: true, inventoryCount: true, reservedCount: true,
           imageUrl: true, isActive: true, category: { select: { slug: true } } } });
       report = type === "inventory" ? [["slug", "sku", "available", "reserved", "on_hand"],
         ...list.map(row => [row.slug, row.sku, row.inventoryCount, row.reservedCount, row.inventoryCount + row.reservedCount])] :
-        [["sku", "slug", "title", "description", "price_minor", "available_stock", "category_slug", "image_path", "active"],
+        [["sku", "slug", "title", "description", "price_minor", "available_stock", "category_slug", "image_path", "active", "currency"],
           ...list.map(row => [row.sku, row.slug, row.title, row.description, row.priceInCents, row.inventoryCount,
-            row.category?.slug, row.imageUrl.startsWith("/") && !row.imageUrl.startsWith("//") ? row.imageUrl : "", row.isActive])];
+            row.category?.slug, row.imageUrl.startsWith("/") && !row.imageUrl.startsWith("//") ? row.imageUrl : "", row.isActive, row.currency])];
     }
     const rows = report.length - 1;
     const authorized = await stockTransaction(async tx => {

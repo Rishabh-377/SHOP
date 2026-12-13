@@ -43,7 +43,7 @@ export async function updateAccountWishlist(expectedOwner: string, input: unknow
       return tx.wishlistItem.findMany({
         where: { userId, product: { isActive: true } }, orderBy: { createdAt: "desc" },
         select: { product: { select: { id: true, slug: true, title: true, description: true, imageUrl: true,
-          inventoryCount: true, priceInCents: true } } },
+          inventoryCount: true, priceInCents: true, currency: true } } },
       });
     }, true);
     if (operation.kind !== "sync" || operation.ids.length) revalidatePath("/account");
