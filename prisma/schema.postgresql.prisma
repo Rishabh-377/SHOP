@@ -132,6 +132,7 @@ model Coupon {
 }
 
 model Order {
+  providerCheckout ProviderCheckout?
   financialDocuments FinancialDocument[]
   currency String? @default("usd")
   taxAmount Int @default(0) @map("tax_amount")
@@ -249,6 +250,7 @@ model AuditLog {
 }
 
 model CheckoutAttempt {
+  providerCheckout ProviderCheckout?
   id                   String   @id
   userId               String?  @map("user_id")
   couponId             String?  @map("coupon_id")
@@ -339,6 +341,7 @@ model GuestRecoveryToken {
 }
 
 model Refund {
+  razorpayPaymentId String? @map("razorpay_payment_id")
   financialDocument FinancialDocument?
   id               String    @id @default(cuid())
   orderId          String    @map("order_id")
@@ -655,4 +658,62 @@ model FinancialDocument {
   @@unique([financialYear, number])
   @@index([orderId, kind])
   @@map("financial_documents")
+}
+
+model ProviderCheckout {
+  attemptId String @id @map("attempt_id")
+  provider String
+  environment String
+  account String
+  receipt String @unique
+  providerOrderId String? @unique @map("provider_order_id")
+  providerPaymentId String? @unique @map("provider_payment_id")
+  orderId String? @unique @map("order_id")
+  state String @default("READY")
+  capturedAmount Int? @map("captured_amount")
+  snapshotDigest String @map("snapshot_digest")
+  contactSnapshot String @map("contact_snapshot")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  attempt CheckoutAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([state, updatedAt])
+  @@map("provider_checkouts")
+}
+
+model ProviderPaymentIssue {
+  key String @id
+  attemptId String? @map("attempt_id")
+  providerOrderId String? @map("provider_order_id")
+  providerReference String @map("provider_reference")
+  account String
+  environment String
+  reason String
+  amount Int?
+  currency String?
+  createdAt DateTime @default(now()) @map("created_at")
+  resolvedAt DateTime? @map("resolved_at")
+
+  @@index([attemptId])
+  @@index([resolvedAt, createdAt])
+  @@map("provider_payment_issues")
+}
+
+model ProviderWebhookEvent {
+  id String @id
+  account String
+  environment String
+  kind String
+  providerOrderId String? @map("provider_order_id")
+  reference String @map("reference")
+  digest String
+  attempts Int @default(0)
+  retryAt DateTime? @map("retry_at")
+  processedAt DateTime? @map("processed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([processedAt, retryAt, createdAt])
+  @@map("provider_webhook_events")
 }

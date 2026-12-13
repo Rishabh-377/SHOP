@@ -63,6 +63,7 @@ dumps/
 !/prisma/indian_currency_sqlite.sql
 !/prisma/indian_configuration_sqlite.sql
 !/prisma/indian_documents_sqlite.sql
+!/prisma/payment_provider_sqlite.sql
 !/prisma/stock_reservations_sqlite.sql
 !/prisma/migrations/**/migration.sql
 *.sql.gz
