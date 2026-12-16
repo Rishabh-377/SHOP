@@ -40,6 +40,7 @@ export function AdminSidebar({ permissions, storeName }: { permissions: readonly
     },
     { name: "Returns", permission: "returns.read", href: "/admin/returns", icon: Package, current: pathname === "/admin/returns" },
     { name: "Refunds", permission: "refunds.read", href: "/admin/refunds", icon: ShoppingBag, current: pathname === "/admin/refunds" },
+    { name: "Payments", permission: "reconciliation.read", href: "/admin/payments", icon: ShoppingBag, current: pathname === "/admin/payments" },
     { name: "Reconciliation", permission: "reconciliation.read", href: "/admin/reconciliation", icon: ShieldCheck, current: pathname === "/admin/reconciliation" },
     { name: "Analytics", href: "/admin/analytics", permission: "finance.read", icon: LayoutDashboard, current: pathname === "/admin/analytics" },
     { name: "Inventory", href: "/admin/inventory", permission: "inventory.read", icon: Package, current: pathname === "/admin/inventory" },

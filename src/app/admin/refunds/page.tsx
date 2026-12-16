@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { FreshCredentials } from "@/components/admin/FreshCredentials";
 import { IdentityForm } from "@/components/IdentityForm";
 import { requireAdminPage } from "@/lib/auth";
-import { refundLedgerEvidence } from "@/lib/financial-evidence";
+import { refundLedgerEvidence, refundReportFilter, paymentReportMode } from "@/lib/financial-evidence";
 import { financialSummary } from "@/lib/financial-summary";
 import { prisma } from "@/lib/prisma";
 import { committedAmount, hasUnresolvedRefundException, paymentEvidence, refundReasons, syntheticCommerce } from "@/lib/refunds";
@@ -19,7 +19,7 @@ export default async function RefundsPage({ searchParams }: {
   const [{ records, evidenceById }, exceptions] = await Promise.all([
     prisma.$transaction(async tx => {
       const records = await tx.refund.findMany({ where: { ...(filter ? { orderId: filter } : {}),
-        source: summary.sample ? "DEMO" : { not: "DEMO" } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        ...refundReportFilter(summary.sample) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 30, include: { order: { select: { orderNumber: true } } } });
       const evidenceById = await refundLedgerEvidence(tx, summary.sample, records.map(record => record.id));
       return { records, evidenceById };
@@ -33,9 +33,12 @@ export default async function RefundsPage({ searchParams }: {
     const evidence = await paymentEvidence(tx, selected);
     return evidence ? { amount: selected.totalAmount - await committedAmount(tx, filter, evidence.currency), currency: evidence.currency } : null;
   }, { isolationLevel: "Serializable" }) : null;
-  const canApprove = operator.permissions.includes("refunds.approve") && (syntheticCommerce() || refundExecutionEnabled());
+  const razorpay = paymentReportMode(summary.sample) === "RAZORPAY_TEST";
+  const executionEnabled = razorpay ? process.env.SHOP_ENABLE_RAZORPAY_TEST_REFUNDS === "1" : refundExecutionEnabled();
+  const canApprove = operator.permissions.includes("refunds.approve") && (syntheticCommerce() || executionEnabled);
   return <main className="space-y-6 p-5 sm:p-9">
     <h1 className="text-3xl font-semibold">Refunds and captured sales</h1>
+    {paymentReportMode(summary.sample) === "RAZORPAY_TEST" && <p>Razorpay INR sandbox only. Provider capture amounts do not represent bank settlements.</p>}
     {summary.sample && <p className="rounded border border-amber-400 bg-amber-50 p-3">Synthetic financial activity. No funds moved.</p>}
     {summary.exceptions > 0 && <p role="status">Financial totals may be incomplete while reconciliation cases are open.</p>}
     {(summary.unmatched.orders > 0 || summary.unmatched.refunds > 0) && <p role="status">
@@ -57,7 +60,7 @@ export default async function RefundsPage({ searchParams }: {
       <IdentityForm action={submitRefund} submit="Record refund request">
         <input type="hidden" name="orderId" value={filter} />
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <label>Amount in minor units <input className="rounded border p-2" name="amount" type="number" min={1} max={balance.amount} inputMode="numeric" required /></label>
+        <label>Amount in minor units <input className="rounded border p-2" name="amount" type="number" min={razorpay ? 100 : 1} max={balance.amount} inputMode="numeric" required /></label>
         <label>Reason <select className="rounded border p-2" name="reason">{refundReasons.map(value =>
           <option value={value} key={value}>{value.toLowerCase().replaceAll("_", " ")}</option>)}</select></label>
         <label><input type="checkbox" name="confirm" value="yes" required /> I reviewed the amount and reason</label>
@@ -66,7 +69,7 @@ export default async function RefundsPage({ searchParams }: {
     <section className="space-y-3">
       <h2 className="text-xl font-semibold">Recent refunds</h2>
       <p>Ledger entries with missing or conflicting evidence remain visible here for reconciliation.</p>
-      {!canApprove && <p>Stripe refund execution is disabled in this environment.</p>}
+      {!summary.sample && !executionEnabled && <p>{razorpay ? "Razorpay" : "Stripe"} refund execution is disabled in this environment.</p>}
       {!records.length && <p>No refunds to display.</p>}
       <ul className="space-y-3">{records.map(record => <li className="rounded border bg-white p-4" key={record.id}>
         <p>{record.order.orderNumber ?? record.orderId} · {record.amount} {record.currency.toUpperCase()} minor units · {record.status.toLowerCase()}</p>

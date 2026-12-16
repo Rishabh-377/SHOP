@@ -13,6 +13,7 @@ const leaseMs = 60_000;
 function eligible(now: Date) {
   return {
     status: "OPEN",
+    currency: "usd",
     reservationExpiresAt: { lte: now },
     OR: [{ cleanupAfter: null }, { cleanupAfter: { lte: now } }],
   };

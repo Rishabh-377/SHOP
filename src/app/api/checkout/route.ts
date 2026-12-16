@@ -17,6 +17,9 @@ const inputSchema = checkoutCart.extend({
 });
 
 export async function POST(request: Request) {
+  if (process.env.SHOP_ENV === "razorpay-sandbox") {
+    return NextResponse.json({ error: "USD checkout is unavailable in the Razorpay sandbox." }, { status: 503 });
+  }
   if (process.env.SHOP_DISABLE_PAYMENTS === "1") {
     return NextResponse.json({ error: "Online payment is unavailable in this environment." }, { status: 503 });
   }

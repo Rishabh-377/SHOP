@@ -4,13 +4,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { grantGuestOrderAccess, hasGuestAccess } from "@/lib/order-access";
+import { guestOrderScope, paymentReference } from "@/lib/order-reference";
 import { stockTransaction } from "@/lib/stock-transaction";
 import { takeLimit, trustedClient } from "@/lib/shared-rate-limit";
 
 type RecoveryState = { message?: string; code?: string } | null;
 const refused = { message: "Unable to recover access. Check that the code is current and belongs to this order." };
 const hash = (code: string) => createHash("sha256").update(code).digest("hex");
-const validOrder = (value: unknown): value is string => typeof value === "string" && /^pi_[A-Za-z0-9_]{1,120}$/.test(value);
+const validOrder = (value: unknown): value is string => typeof value === "string" && paymentReference.test(value);
 
 export async function issueGuestRecovery(_state: RecoveryState, form: FormData): Promise<RecoveryState> {
   const reference = form.get("reference");
@@ -19,7 +20,7 @@ export async function issueGuestRecovery(_state: RecoveryState, form: FormData):
   const code = randomBytes(32).toString("base64url");
   try {
     return await stockTransaction(async (tx) => {
-      const order = await tx.order.findFirst({ where: { paymentIntentId: reference, userId: null }, select: { id: true } });
+      const order = await tx.order.findFirst({ where: guestOrderScope(reference), select: { id: true } });
       if (!order) return refused;
       const expiresAt = new Date(Date.now() + 15 * 60_000);
       const digest = hash(code);
@@ -39,7 +40,7 @@ export async function redeemGuestRecovery(_state: RecoveryState, form: FormData)
   let approved = false;
   try {
     approved = await stockTransaction(async (tx) => {
-      const order = await tx.order.findFirst({ where: { paymentIntentId: reference, userId: null }, select: { id: true } });
+      const order = await tx.order.findFirst({ where: guestOrderScope(reference), select: { id: true } });
       if (!order) return false;
       return (await tx.guestRecoveryToken.deleteMany({ where: { orderId: order.id, digest: hash(code),
         expiresAt: { gt: new Date() } } })).count === 1;

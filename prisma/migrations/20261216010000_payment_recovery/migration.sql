@@ -1,0 +1,10 @@
+ALTER TABLE "provider_checkouts" ADD COLUMN "poll_last_at" TIMESTAMP(3);
+ALTER TABLE "provider_checkouts" ADD COLUMN "poll_next_at" TIMESTAMP(3);
+ALTER TABLE "provider_checkouts" ADD COLUMN "poll_lease_until" TIMESTAMP(3);
+ALTER TABLE "provider_checkouts" ADD COLUMN "poll_stopped_at" TIMESTAMP(3);
+ALTER TABLE "provider_checkouts" ADD COLUMN "poll_failures" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "provider_checkouts" ADD COLUMN "poll_last_error" TEXT;
+CREATE INDEX "provider_checkout_poll_due_idx" ON "provider_checkouts" ("account", "environment", "poll_stopped_at", "poll_next_at");
+ALTER TABLE "provider_payment_issues" ADD COLUMN "resolution_actor" TEXT;
+ALTER TABLE "provider_payment_issues" ADD COLUMN "resolution_reason" TEXT;
+ALTER TABLE "provider_payment_issues" ADD COLUMN "resolution_evidence" TEXT;

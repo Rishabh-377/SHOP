@@ -3,6 +3,9 @@ import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { cleanExpiredReservations } from "./reservation-cleanup";
 import { executeRefund, refundExecutionEnabled } from "./stripe-refunds";
+import { razorpayClient, razorpayConfig } from "./razorpay";
+import { runRazorpayMaintenance } from "./razorpay-maintenance";
+import { executeRazorpayRefund, fetchRazorpayRefund } from "./razorpay-refunds";
 import { stockTransaction } from "./stock-transaction";
 
 const job = "commerce";
@@ -21,7 +24,10 @@ export async function inspectCommerceHealth(now = new Date()) {
         SELECT 1 FROM reconciliation_reviews r WHERE r.kind = evidence.kind AND r.evidence_id = evidence.evidence_id AND r.status = 'RESOLVED'
       )`,
   ]);
-  const staleCases = Number(reconciliation[0]?.count ?? 0);
+  const config = razorpayConfig();
+  const staleCases = config ? await prisma.providerPaymentIssue.count({ where: {
+    account: config.account, environment: config.environment, resolvedAt: null, createdAt: { lte: staleBefore },
+  } }) : Number(reconciliation[0]?.count ?? 0);
   const staleHeartbeat = !heartbeat?.succeededAt || now.getTime() - heartbeat.succeededAt.getTime() > expectedIntervalMs;
   if (staleHeartbeat) logger.warn("commerce_heartbeat_missing");
   if (staleRefunds) logger.warn("refund_pending_stale", { count: staleRefunds });
@@ -43,8 +49,23 @@ export async function runCommerceMaintenance(now = new Date()) {
   if (!claimed) return { status: "BUSY" as const, cleanup: 0, refunds: 0 };
   try {
     const paymentsAvailable = process.env.SHOP_DISABLE_PAYMENTS !== "1" && process.env.SHOP_STAGING_FIXTURE !== "1";
-    const clean = paymentsAvailable ? await cleanExpiredReservations() : [];
-    const candidates = refundExecutionEnabled() ? await prisma.refund.findMany({
+    const config = razorpayConfig();
+    const clean = paymentsAvailable && !config ? await cleanExpiredReservations() : [];
+    let razorpayExpired = 0;
+    let razorpayRefunds = 0;
+    if (config) {
+      const client = razorpayClient(config);
+      razorpayExpired = await runRazorpayMaintenance(config, client, now, id => fetchRazorpayRefund(config, client, id));
+      const pending = process.env.SHOP_ENABLE_RAZORPAY_TEST_REFUNDS === "1" ? await prisma.refund.findMany({
+        where: { source: "RAZORPAY", status: "PENDING", approvedBy: { not: null },
+          order: { providerCheckout: { account: config.account, environment: config.environment } },
+          OR: [{ retryAfter: null }, { retryAfter: { lte: now } }] },
+        select: { id: true }, take: 2, orderBy: { updatedAt: "asc" },
+      }) : [];
+      razorpayRefunds = pending.length;
+      await Promise.all(pending.map(({ id }) => executeRazorpayRefund(config, client, id, now)));
+    }
+    const candidates = !config && refundExecutionEnabled() ? await prisma.refund.findMany({
       where: { source: "SHOP", status: "PENDING", OR: [{ retryAfter: null }, { retryAfter: { lte: now } }] },
       select: { id: true }, take: 2, orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
     }) : [];
@@ -53,7 +74,7 @@ export async function runCommerceMaintenance(now = new Date()) {
     const result = await prisma.operationalHeartbeat.updateMany({ where: { job, lease },
       data: { lease: null, leaseUntil: null, finishedAt, succeededAt: finishedAt, result: "COMPLETED" } });
     if (result.count !== 1) throw new Error("Maintenance lease expired");
-    const summary = { status: "COMPLETED" as const, cleanup: clean.length, refunds: candidates.length };
+    const summary = { status: "COMPLETED" as const, cleanup: clean.length + razorpayExpired, refunds: candidates.length + razorpayRefunds };
     if (clean.some(item => !["TERMINAL", "PAYMENT_PROCESSING"].includes(item.outcome))) {
       logger.warn("commerce_cleanup_requires_attention", { count: clean.length });
     }

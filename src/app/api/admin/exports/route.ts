@@ -1,4 +1,4 @@
-import { captureLedgerEvidence, refundLedgerEvidence } from "@/lib/financial-evidence";
+import { captureLedgerEvidence, paymentReportMode, refundLedgerEvidence, refundReportFilter } from "@/lib/financial-evidence";
 import { getMerchantSettings } from "@/lib/merchant-settings";
 import type { Prisma } from "@/generated/prisma/client";
 import { authorizeStaffMutation } from "@/lib/staff-security";
@@ -28,6 +28,7 @@ export async function GET(request: Request) {
   const window = await merchantReportingPeriod(Object.fromEntries(query), settings.reportingOffsetMinutes);
   if (!window) return new Response("Choose a valid date range.", { status: 400, headers: privateHeaders });
   const scope = syntheticCommerce();
+  const mode = paymentReportMode(scope);
   const where = { createdAt: { gte: window.from, lt: window.until } };
   const take = maxRows + 1;
   const orderBy = [{ createdAt: "desc" }, { id: "desc" }] as const;
@@ -35,30 +36,30 @@ export async function GET(request: Request) {
   try {
     if (type === "sales") {
       const { totals } = await merchantAnalytics(window, settings.lowStockDefault);
-      report = [["currency", "gross_minor", "refunds_minor", "net_minor", "paid_orders", "discount_minor", "taxable_minor", "shipping_net_of_gst_minor", "cgst_minor", "sgst_minor", "utgst_minor", "igst_minor", "credit_notes_minor", "sample"],
-        ...totals.map(row => [row.currency, row.gross, row.refunded, row.net, row.paid, row.discount, row.taxable, row.shipping, row.cgst, row.sgst, row.utgst, row.igst, row.creditNotes, scope])];
+      report = [["currency", "gross_minor", "refunds_minor", "net_minor", "paid_orders", "discount_minor", "taxable_minor", "shipping_net_of_gst_minor", "cgst_minor", "sgst_minor", "utgst_minor", "igst_minor", "credit_notes_minor", "sample", "payment_scope"],
+        ...totals.map(row => [row.currency, row.gross, row.refunded, row.net, row.paid, row.discount, row.taxable, row.shipping, row.cgst, row.sgst, row.utgst, row.igst, row.creditNotes, scope, mode])];
     } else if (type === "orders") {
       report = await stockTransaction(async tx => {
         const list = await tx.order.findMany({ where: { ...where, ...reportOrderScope(scope) }, take, orderBy: [...orderBy],
           select: { id: true, orderNumber: true, paymentStatus: true, fulfillmentStatus: true, currency: true, subtotalAmount: true, discountAmount: true,
             shippingAmount: true, taxAmount: true, totalAmount: true, createdAt: true } });
         const evidence = await captureLedgerEvidence(tx, scope, list.map(row => row.id));
-        return [["reference", "payment_status", "fulfillment_status", "currency", "subtotal_minor", "discount_minor", "shipping_minor", "tax_minor", "amount_minor", "created_at", "capture_evidence"],
+        return [["reference", "payment_status", "fulfillment_status", "currency", "subtotal_minor", "discount_minor", "shipping_minor", "tax_minor", "amount_minor", "created_at", "capture_evidence", "payment_scope"],
           ...list.map(row => [row.orderNumber, row.paymentStatus, row.fulfillmentStatus, row.currency ?? "unverified", row.subtotalAmount, row.discountAmount,
             row.shippingAmount, row.taxAmount, row.totalAmount, row.createdAt.toISOString(),
-            evidence.has(row.id) ? "VERIFIED_CAPTURE" : ["PAID", "REFUNDED"].includes(row.paymentStatus) || !row.currency ? "NEEDS_RECONCILIATION" : "LEDGER_ONLY"])];
+            evidence.has(row.id) ? "VERIFIED_CAPTURE" : ["PAID", "REFUNDED"].includes(row.paymentStatus) || !row.currency ? "NEEDS_RECONCILIATION" : "LEDGER_ONLY", mode])];
       });
     } else if (type === "refunds") {
       report = await stockTransaction(async tx => {
-        const list = await tx.refund.findMany({ where: { ...where, source: scope ? "DEMO" : { not: "DEMO" } }, take, orderBy: [...orderBy],
+        const list = await tx.refund.findMany({ where: { ...where, ...refundReportFilter(scope) }, take, orderBy: [...orderBy],
           select: { id: true, amount: true, status: true, currency: true, createdAt: true, order: { select: { orderNumber: true } } } });
         const evidence = await refundLedgerEvidence(tx, scope, list.map(row => row.id));
-        return [["order", "amount_minor", "currency", "status", "requested_at", "sample", "financial_evidence"],
-          ...list.map(row => [row.order.orderNumber, row.amount, row.currency, row.status, row.createdAt.toISOString(), scope, evidence.get(row.id) ?? "NEEDS_RECONCILIATION"])];
+        return [["order", "amount_minor", "currency", "status", "requested_at", "sample", "financial_evidence", "payment_scope"],
+          ...list.map(row => [row.order.orderNumber, row.amount, row.currency, row.status, row.createdAt.toISOString(), scope, evidence.get(row.id) ?? "NEEDS_RECONCILIATION", mode])];
       });
     } else if (type === "customers") {
       const list = await prisma.user.findMany({ where: { ...where, role: "CUSTOMER" }, take, orderBy: [...orderBy],
-        select: { id: true, emailVerifiedAt: true, createdAt: true, _count: { select: { orders: true } } } });
+        select: { id: true, emailVerifiedAt: true, createdAt: true, _count: { select: { orders: { where: reportOrderScope(scope) } } } } });
       report = [["customer_id", "registered_at", "verified", "orders"],
         ...list.map(row => [row.id, row.createdAt.toISOString(), row.emailVerifiedAt !== null, row._count.orders])];
     } else {

@@ -172,3 +172,11 @@ The INR phase adds PostgreSQL and standalone SQLite migrations. Rehearse them on
 ### Financial integrity before INR cutover
 
 Export the current catalog and coupon policies, verify the pre-cutover backup, clear outstanding checkout and financial exceptions through their normal reconciliation workflows, and have staff reload open product and coupon forms after repricing. Archived USD listings remain historical and require a deliberately priced INR listing for renewed sale. Reports preserve unmatched records with reconciliation labels. See the [monetary limit and evidence policy](../engineering/INDIAN_COMMERCE.md#financial-integrity-review-corrections).
+
+## Phase 8C sandbox rollback
+
+Preserve the provider ledger and reconcile pending records before rolling back. See [Razorpay setup and rollback](RAZORPAY_SETUP.md).
+
+### Razorpay sandbox recovery
+
+Stop the sandbox before backup, preserve the original database and owner-only runtime metadata together, and keep the provider keys in their separate file. Verify open cases and pending refunds after resuming. See [Razorpay resume and rollback](RAZORPAY_SETUP.md#resume-backup-and-recovery).

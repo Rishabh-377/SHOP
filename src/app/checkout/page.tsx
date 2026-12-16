@@ -10,6 +10,7 @@ import { getStripe } from "@/lib/stripeClient";
 import { formatMoney } from "@/lib/money";
 import { indianJurisdictions, pinPattern } from "@/lib/indian-jurisdictions";
 import { getSavedShippingAddresses } from "@/app/actions/customer";
+import { RazorpayCheckout } from "@/components/RazorpayCheckout";
 import { CheckoutPaymentForm } from "@/components/CheckoutPaymentForm";
 import { ShoppingBag, ArrowLeft, Loader2, ShieldCheck } from "lucide-react";
 
@@ -26,6 +27,7 @@ interface Quote {
 }
 
 export default function CheckoutPage() {
+  const razorpaySandbox = process.env.NEXT_PUBLIC_SHOP_RAZORPAY_SANDBOX === "1";
   const indiaDemo = process.env.NEXT_PUBLIC_SHOP_INDIA_DEMO === "1";
   const paymentDisabled = process.env.NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS === "1";
   const [isMounted, setIsMounted] = useState(false);
@@ -111,7 +113,7 @@ export default function CheckoutPage() {
   }, [heldUntil]);
 
   async function startPayment() {
-    if (!quote || india || lock.current) return;
+    if (!quote || india || razorpaySandbox || lock.current) return;
     lock.current = true;
     setIsInitializing(true);
     setNotice(false);
@@ -270,7 +272,9 @@ export default function CheckoutPage() {
               </form>}
               {initError && <p role="alert" className="text-sm text-red-800">{initError}</p>}
               {quote?.domestic && <p role="status">Estimated delivery {quote.domestic.estimatedDays.join("–")} working days</p>}
-              <p className="text-sm">{indiaDemo ? "Synthetic checkout. No funds are collected." : "Online INR payments are currently unavailable."}</p>
+              {!razorpaySandbox || indiaDemo ? <p className="text-sm">{indiaDemo ? "Synthetic checkout. No funds are collected." : "Online INR payments are currently unavailable."}</p>
+                : quote?.domestic && destination && !moneyMismatch && <RazorpayCheckout cart={cart} couponCode={couponCode}
+                    quoteHash={quote.quoteHash} destination={destination} onRequote={value => setQuote(value as Quote)} />}
               {indiaDemo && <button type="button" className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
                 onClick={placeDemoOrder} disabled={!addressId || !quote?.domestic || isInitializing}>
                 {isInitializing ? "Placing demo order…" : "Place synthetic order"}

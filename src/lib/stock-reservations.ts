@@ -66,7 +66,8 @@ export async function captureStock(tx: Prisma.TransactionClient, attempt: Checko
   });
 }
 
-export async function releaseStock(tx: Prisma.TransactionClient, attemptId: string) {
+export async function releaseStock(tx: Prisma.TransactionClient, attemptId: string,
+  releaseReason: "STRIPE_CANCELED" | "RAZORPAY_LOCAL_EXPIRY" = "STRIPE_CANCELED") {
   const holds = await tx.stockReservation.findMany({
     where: { attemptId, status: { in: holdStates } },
   });
@@ -77,10 +78,10 @@ export async function releaseStock(tx: Prisma.TransactionClient, attemptId: stri
     });
     if (!result.count) throw new Error("Reservation counters are inconsistent");
     await recordInventory(tx, { productId, type: "RELEASE", availableDelta: quantity,
-      reservedDelta: -quantity, reference: attemptId, reason: "Verified payment cancellation" });
+      reservedDelta: -quantity, reference: attemptId, reason: releaseReason === "STRIPE_CANCELED" ? "Verified payment cancellation" : "Razorpay local hold expiry" });
   }
   await tx.stockReservation.updateMany({
     where: { attemptId, status: { in: holdStates } },
-    data: { status: "RELEASED", releasedAt: new Date(), releaseReason: "STRIPE_CANCELED" },
+    data: { status: "RELEASED", releasedAt: new Date(), releaseReason },
   });
 }

@@ -4,6 +4,7 @@ Use the current engineering and operational guides for development. Historical r
 
 ## Engineering
 - [Privileged authentication](engineering/PRIVILEGED_AUTHENTICATION.md)
+- [Payment architecture](engineering/PAYMENT_ARCHITECTURE.md)
 - [Architecture](engineering/ARCHITECTURE.md)
 - [Project context](engineering/PROJECT_CONTEXT.md)
 - [Task and verification ledger](engineering/TASKS.md)
@@ -13,6 +14,7 @@ Use the current engineering and operational guides for development. Historical r
 ## Operations
 - [Commercial demo](guides/DEMO_GUIDE.md)
 - [Deployment and rollback](guides/DEPLOYMENT.md)
+- [Razorpay sandbox setup](guides/RAZORPAY_SETUP.md)
 - [Staging payments](guides/STAGING_PAYMENTS.md)
 - [Infrastructure planning](guides/PRODUCTION_INFRASTRUCTURE.md)
 

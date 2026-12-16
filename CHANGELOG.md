@@ -116,3 +116,15 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Reject stale product and coupon writes across currency cutover. Enforce shared amount limits and guard archived USD reactivation.
 - Separate verified captures, settled and committed refunds, and unmatched evidence across reporting while preserving historical records.
 - Keep bounded database-only retries and exercise stale edits in Chrome and both database adapters.
+
+## Phase 8C Razorpay sandbox checkpoint
+
+- Added INR Standard Checkout with signed confirmation, durable webhook intake and stock and coupon reconciliation.
+- Added sandbox refund execution, payment operations and scoped financial reports.
+- Added a disposable launcher and deterministic browser fixtures.
+
+## Phase 8C CTO recovery corrections
+
+- Persisted sandbox identity, staff MFA and pending payment recovery across restarts.
+- Added durable polling backoff and operator escalation, authenticated failed-refund recovery, and audited financial exception resolution.
+- Added deterministic browser restart and separate refund approval journeys.

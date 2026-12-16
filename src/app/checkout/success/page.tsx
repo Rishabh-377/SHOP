@@ -16,7 +16,8 @@ const messages = {
 } as const;
 
 function CheckoutResult() {
-  const reference = useSearchParams().get("payment_intent");
+  const search = useSearchParams();
+  const reference = search.get("payment_reference") ?? search.get("payment_intent");
   const [status, setStatus] = useState<keyof typeof messages>("UNKNOWN");
 
   useEffect(() => {
@@ -25,7 +26,7 @@ function CheckoutResult() {
       url.searchParams.delete("payment_intent_client_secret");
       window.history.replaceState(null, "", url);
     }
-    if (!reference || !/^pi_[A-Za-z0-9_]{1,120}$/.test(reference)) return;
+    if (!reference || !/^(?:pi_[A-Za-z0-9_]{1,120}|rz_[a-f0-9]{64})$/.test(reference)) return;
 
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -41,6 +42,7 @@ function CheckoutResult() {
         if (saved?.reference === reference && (result === "PAID" || result === "CANCELLED")) {
           sessionStorage.removeItem("shop-checkout-attempt");
           sessionStorage.removeItem("shop-checkout-payment");
+          if (reference?.startsWith("rz_")) sessionStorage.removeItem("shop-razorpay-attempt");
           const store = useCartStore.getState();
           const currentCart = JSON.stringify(store.items.map(({ product, quantity }) => ({ productId: product.id, quantity })));
           if (result === "PAID" && saved.cart === currentCart) {
