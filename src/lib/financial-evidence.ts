@@ -1,12 +1,38 @@
 import { Prisma } from "@/generated/prisma/client";
+import { razorpayConfig } from "./razorpay";
+
+export function paymentReportMode(sample: boolean) {
+  return sample ? "SYNTHETIC" : razorpayConfig() ? "RAZORPAY_TEST" : "STRIPE";
+}
+
+export function refundReportFilter(sample: boolean): Prisma.RefundWhereInput {
+  const config = !sample && razorpayConfig();
+  return config ? { source: "RAZORPAY", order: { providerCheckout: { account: config.account, environment: config.environment } } } :
+    { source: sample ? "DEMO" : { notIn: ["DEMO", "RAZORPAY"] } };
+}
 
 export function financialOrderScope(sample: boolean) {
+  const config = !sample && razorpayConfig();
+  if (config) return Prisma.sql`EXISTS (SELECT 1 FROM provider_checkouts pc WHERE pc.order_id = o.id
+    AND pc.provider = 'RAZORPAY' AND pc.environment = 'TEST' AND pc.account = ${config.account})`;
   return sample ? Prisma.sql`o.order_number LIKE 'DEMO-%'` :
-    Prisma.sql`(o.order_number IS NULL OR o.order_number NOT LIKE 'DEMO-%')`;
+    Prisma.sql`(o.order_number IS NULL OR o.order_number NOT LIKE 'DEMO-%') AND
+      NOT EXISTS (SELECT 1 FROM provider_checkouts pc WHERE pc.order_id = o.id)`;
 }
 
 export function captureEvidence(sample: boolean) {
-  const match = sample ? Prisma.sql`o.payment_intent_id IS NULL AND o.currency IN ('usd', 'inr')` : Prisma.sql`
+  const config = !sample && razorpayConfig();
+  const match = config ? Prisma.sql`
+    o.currency = 'inr' AND o.payment_intent_id IS NULL AND EXISTS (
+      SELECT 1 FROM provider_checkouts pc JOIN checkout_attempts a ON a.id = pc.attempt_id
+      WHERE pc.order_id = o.id AND pc.provider = 'RAZORPAY' AND pc.environment = 'TEST' AND pc.account = ${config.account}
+        AND pc.state = 'CAPTURED' AND pc.provider_order_id IS NOT NULL AND pc.provider_payment_id IS NOT NULL
+        AND pc.captured_amount = o.total_amount AND o.order_number = ('rz_' || pc.attempt_id)
+        AND a.currency = 'inr' AND a.total_amount = o.total_amount AND a.status = 'PAID' AND a.payment_intent_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM provider_payment_issues i WHERE i.attempt_id = pc.attempt_id AND i.account = pc.account
+          AND i.environment = pc.environment AND i.resolved_at IS NULL AND i.reason NOT LIKE 'REFUND_%'
+          AND i.reason <> 'EXTERNAL_REFUND_REVIEW' AND i.reason <> 'PROVIDER_REFUND_FAILED')
+    )` : sample ? Prisma.sql`o.payment_intent_id IS NULL AND o.currency IN ('usd', 'inr')` : Prisma.sql`
     o.currency = 'usd' AND EXISTS (
       SELECT 1 FROM checkout_attempts a WHERE a.payment_intent_id = o.payment_intent_id
         AND a.status = 'PAID' AND a.total_amount = o.total_amount AND a.currency = o.currency
@@ -21,13 +47,23 @@ export function captureEvidence(sample: boolean) {
 }
 
 export function refundRecordScope(sample: boolean) {
+  const config = !sample && razorpayConfig();
+  if (config) return Prisma.sql`r.source = 'RAZORPAY' AND EXISTS (
+    SELECT 1 FROM provider_checkouts pc WHERE pc.order_id = r.order_id AND pc.account = ${config.account} AND pc.environment = 'TEST')`;
   return sample ? Prisma.sql`r.source = 'DEMO'` : Prisma.sql`r.source IN ('SHOP', 'STRIPE')`;
 }
 
 // Callers join the refund row r to capture evidence c. Live settled rows require
 // the reference and confirmation written by the provider reconciliation path.
 function refundEvidence(sample: boolean) {
-  const association = sample ? Prisma.sql`r.payment_intent_id IS NULL AND r.provider_refund_id IS NULL` : Prisma.sql`
+  const association = paymentReportMode(sample) === "RAZORPAY_TEST" ? Prisma.sql`
+    r.payment_intent_id IS NULL AND EXISTS (SELECT 1 FROM provider_checkouts pc
+      WHERE pc.order_id = c.id AND pc.provider_payment_id = r.razorpay_payment_id)
+    AND ((r.razorpay_idempotency_key IS NOT NULL AND r.status IN ('REQUESTED', 'PENDING')) OR
+      (r.provider_refund_id IS NOT NULL AND r.status IN ('PENDING', 'SUCCEEDED')))
+    AND NOT EXISTS (SELECT 1 FROM provider_payment_issues i JOIN provider_checkouts pc ON pc.attempt_id = i.attempt_id
+      WHERE pc.order_id = c.id AND pc.account = i.account AND pc.environment = i.environment AND i.resolved_at IS NULL
+        AND (i.provider_reference = r.id OR i.provider_reference = r.provider_refund_id))` : sample ? Prisma.sql`r.payment_intent_id IS NULL AND r.provider_refund_id IS NULL` : Prisma.sql`
     r.payment_intent_id = c.payment_intent_id
     AND ((r.source = 'SHOP' AND r.status IN ('REQUESTED', 'PENDING')) OR
         (r.status IN ('PENDING', 'SUCCEEDED') AND r.provider_refund_id IS NOT NULL AND r.charge_id IS NOT NULL))

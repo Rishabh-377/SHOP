@@ -5,6 +5,7 @@ import type { Prisma, Refund } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { localCommercialDemo } from "./local-demo-mode";
 import { currencyOf } from "./money";
+import { razorpayConfig } from "./razorpay";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 import { stockTransaction } from "./stock-transaction";
@@ -21,12 +22,25 @@ export async function lockOrder(tx: Prisma.TransactionClient, id: string) {
 }
 
 export async function paymentEvidence(tx: Prisma.TransactionClient, order: {
-  orderNumber: string | null; paymentIntentId: string | null; paymentStatus: string; totalAmount: number; currency: string | null;
+  id?: string; orderNumber: string | null; paymentIntentId: string | null; paymentStatus: string; totalAmount: number; currency: string | null;
 }) {
   if (order.paymentStatus !== "PAID" || order.totalAmount <= 0) return null;
   const currency = currencyOf(order.currency);
   if (!currency) return null;
   if (syntheticCommerce()) return order.orderNumber?.startsWith("DEMO-") && !order.paymentIntentId ? { currency, synthetic: true } : null;
+  if (currency === "inr" && order.id && !order.paymentIntentId) {
+    const config = razorpayConfig();
+    if (!config) return null;
+    const evidence = await tx.providerCheckout.findUnique({ where: { orderId: order.id }, include: { attempt: true } });
+    if (!evidence?.providerPaymentId || !evidence.providerOrderId || evidence.provider !== "RAZORPAY" ||
+        evidence.account !== config.account || evidence.environment !== config.environment || evidence.state !== "CAPTURED" ||
+        evidence.capturedAmount !== order.totalAmount || evidence.attempt.status !== "PAID" ||
+        evidence.attempt.totalAmount !== order.totalAmount || evidence.attempt.currency !== currency ||
+        evidence.attempt.paymentIntentId || order.orderNumber !== "rz_" + evidence.attemptId ||
+        await tx.providerPaymentIssue.count({ where: { account: config.account, environment: config.environment,
+          attemptId: evidence.attemptId, resolvedAt: null } })) return null;
+    return { currency, synthetic: false, razorpayPaymentId: evidence.providerPaymentId };
+  }
   if (currency !== "usd" || process.env.SHOP_DISABLE_PAYMENTS === "1" || !order.paymentIntentId) return null;
   const evidence = await tx.checkoutAttempt.findUnique({ where: { paymentIntentId: order.paymentIntentId } });
   if (!evidence || evidence.status !== "PAID" || evidence.totalAmount !== order.totalAmount || evidence.currency !== currency) return null;
@@ -41,8 +55,12 @@ export async function paymentEvidence(tx: Prisma.TransactionClient, order: {
 async function hasConflictingRefundLedger(tx: Prisma.TransactionClient, orderId: string) {
   return (await tx.$queryRaw<Array<{ found: number }>>`
     SELECT 1 AS found FROM refunds r JOIN orders o ON o.id = r.order_id
+    LEFT JOIN provider_checkouts pc ON pc.order_id = o.id
     WHERE o.id = ${orderId} AND r.status IN ('REQUESTED', 'PENDING', 'SUCCEEDED') AND
       (o.currency IS NULL OR r.currency <> o.currency OR
+        (pc.provider_payment_id IS NOT NULL AND
+          (r.source <> 'RAZORPAY' OR r.razorpay_payment_id IS NULL OR r.razorpay_payment_id <> pc.provider_payment_id)) OR
+        (pc.provider_payment_id IS NULL AND (r.razorpay_payment_id IS NOT NULL OR r.source = 'RAZORPAY')) OR
         (r.payment_intent_id IS NULL AND o.payment_intent_id IS NOT NULL) OR
         (r.payment_intent_id IS NOT NULL AND o.payment_intent_id IS NULL) OR r.payment_intent_id <> o.payment_intent_id)
     LIMIT 1`).length > 0;
@@ -78,7 +96,9 @@ export async function requestRefund(input: { orderId: string; actor: string; amo
         await committedAmount(tx, order.id, evidence.currency) + input.amount > order.totalAmount) return null;
     const refund = await tx.refund.create({ data: { orderId: order.id, paymentIntentId: order.paymentIntentId,
       requestKey: input.key, amount: input.amount, currency: evidence.currency, reason: input.reason,
-      requestedBy: input.actor, source: evidence.synthetic ? "DEMO" : "SHOP" } });
+      requestedBy: input.actor, source: evidence.synthetic ? "DEMO" : evidence.razorpayPaymentId ? "RAZORPAY" : "SHOP",
+      razorpayPaymentId: evidence.razorpayPaymentId,
+      razorpayIdempotencyKey: evidence.razorpayPaymentId ? "shop-" + input.key : undefined } });
     await tx.auditLog.create({ data: { userId: input.actor, action: "REFUND_REQUESTED", targetId: refund.id } });
     return refund;
   }, true);
@@ -90,9 +110,12 @@ export async function approveRefund(id: string, actor: string, guard: FreshGuard
     const refund = await tx.refund.findUnique({ where: { id }, include: { order: true } });
     if (!refund || refund.status !== "REQUESTED" || refund.requestedBy === actor || !await lockOrder(tx, refund.orderId)) return null;
     const demo = refund.source === "DEMO" && syntheticCommerce();
-    if (!demo && (refund.source !== "SHOP" || syntheticCommerce())) return null;
-    if (refund.paymentIntentId !== refund.order.paymentIntentId ||
-        (await paymentEvidence(tx, refund.order))?.currency !== refund.currency ||
+    if (!demo && (!["SHOP", "RAZORPAY"].includes(refund.source) || syntheticCommerce())) return null;
+    const evidence = await paymentEvidence(tx, refund.order);
+    if (refund.paymentIntentId !== refund.order.paymentIntentId || evidence?.currency !== refund.currency ||
+        (evidence.razorpayPaymentId ?? null) !== (refund.razorpayPaymentId ?? null) ||
+        (refund.source === "RAZORPAY" && (!refund.razorpayIdempotencyKey || !razorpayConfig() || process.env.SHOP_ENABLE_RAZORPAY_TEST_REFUNDS !== "1")) ||
+        (refund.source === "RAZORPAY" && await committedAmount(tx, refund.orderId, refund.currency) > refund.order.totalAmount) ||
         await hasUnresolvedRefundException(tx, refund.orderId)) return null;
     const now = new Date();
     const result = await tx.refund.updateMany({ where: { id, status: "REQUESTED" }, data: {

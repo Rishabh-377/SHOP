@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { FreshCredentials } from "@/components/admin/FreshCredentials";
 import { IdentityForm } from "@/components/IdentityForm";
 import { requireAdminPage } from "@/lib/auth";
-import { refundLedgerEvidence } from "@/lib/financial-evidence";
+import { refundLedgerEvidence, refundReportFilter, paymentReportMode } from "@/lib/financial-evidence";
 import { financialSummary } from "@/lib/financial-summary";
 import { prisma } from "@/lib/prisma";
 import { committedAmount, hasUnresolvedRefundException, paymentEvidence, refundReasons, syntheticCommerce } from "@/lib/refunds";
@@ -19,7 +19,7 @@ export default async function RefundsPage({ searchParams }: {
   const [{ records, evidenceById }, exceptions] = await Promise.all([
     prisma.$transaction(async tx => {
       const records = await tx.refund.findMany({ where: { ...(filter ? { orderId: filter } : {}),
-        source: summary.sample ? "DEMO" : { not: "DEMO" } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        ...refundReportFilter(summary.sample) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 30, include: { order: { select: { orderNumber: true } } } });
       const evidenceById = await refundLedgerEvidence(tx, summary.sample, records.map(record => record.id));
       return { records, evidenceById };
@@ -36,6 +36,7 @@ export default async function RefundsPage({ searchParams }: {
   const canApprove = operator.permissions.includes("refunds.approve") && (syntheticCommerce() || refundExecutionEnabled());
   return <main className="space-y-6 p-5 sm:p-9">
     <h1 className="text-3xl font-semibold">Refunds and captured sales</h1>
+    {paymentReportMode(summary.sample) === "RAZORPAY_TEST" && <p>Razorpay INR sandbox only. Provider capture amounts do not represent bank settlements.</p>}
     {summary.sample && <p className="rounded border border-amber-400 bg-amber-50 p-3">Synthetic financial activity. No funds moved.</p>}
     {summary.exceptions > 0 && <p role="status">Financial totals may be incomplete while reconciliation cases are open.</p>}
     {(summary.unmatched.orders > 0 || summary.unmatched.refunds > 0) && <p role="status">

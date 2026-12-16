@@ -57,7 +57,7 @@ export async function reconcilePaymentIntent(intent: Stripe.PaymentIntent, type:
       const attempt = await tx.checkoutAttempt.findUnique({ where: { paymentIntentId: intent.id } });
       if (!attempt) {
         const reference = intent.metadata?.checkoutAttemptId;
-        const unlinked = reference && await tx.checkoutAttempt.findUnique({ where: { id: reference } });
+        const unlinked = reference ? await tx.checkoutAttempt.findUnique({ where: { id: reference } }) : null;
         if (unlinked?.currency === "usd" && !unlinked.paymentIntentId) throw new Error("Payment association is pending");
         if (success && !(await tx.order.findUnique({ where: { paymentIntentId: intent.id }, select: { id: true } }))) {
           return recordException(tx, eventId, intent, "UNKNOWN_PAYMENT");

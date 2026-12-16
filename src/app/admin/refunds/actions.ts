@@ -5,6 +5,8 @@ import { z } from "zod";
 import { prepareFreshGuard, staffMutationGuard } from "@/lib/staff-security";
 import { getCurrentAdmin } from "@/lib/auth";
 import { approveRefund, rejectRefund, refundReasons, requestRefund, syntheticCommerce } from "@/lib/refunds";
+import { razorpayClient, razorpayConfig } from "@/lib/razorpay";
+import { executeRazorpayRefund } from "@/lib/razorpay-refunds";
 import { executeRefund, refundExecutionEnabled } from "@/lib/stripe-refunds";
 
 const requestSchema = z.object({
@@ -30,13 +32,15 @@ export async function submitRefund(_state: { message?: string; error?: string } 
 export async function confirmRefund(_state: { message?: string; error?: string } | null, form: FormData) {
   const operator = await getCurrentAdmin("refunds.approve");
   const id = form.get("refundId");
+  const config = razorpayConfig();
   if (!operator || typeof id !== "string" || id.length > 128 || form.get("confirm") !== "yes" ||
-      (!syntheticCommerce() && !refundExecutionEnabled())) return { error: "Refund execution is unavailable." };
+      (!syntheticCommerce() && !refundExecutionEnabled() && !(config && process.env.SHOP_ENABLE_RAZORPAY_TEST_REFUNDS === "1"))) return { error: "Refund execution is unavailable." };
   try {
     const guard = await prepareFreshGuard(operator, "refunds.approve", "REFUND_APPROVAL", id, form);
     const refund = await approveRefund(id, operator.userId, guard);
     if (!refund) return { error: "This request requires approval by eligible staff." };
     if (refund.source === "SHOP") await executeRefund(id);
+    if (refund.source === "RAZORPAY" && config) await executeRazorpayRefund(config, razorpayClient(config), id);
     revalidatePath("/admin/refunds");
     return { message: refund.source === "DEMO" ? "Synthetic refund confirmed." : "Refund approved. Check the ledger for provider confirmation." };
   } catch {

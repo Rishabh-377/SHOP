@@ -1,4 +1,5 @@
-import { captureEvidence, financialEvidenceExceptions, financialOrderScope, verifiedRefunds } from "./financial-evidence";
+import { razorpayConfig } from "./razorpay";
+import { captureEvidence, refundReportFilter, financialEvidenceExceptions, financialOrderScope, verifiedRefunds } from "./financial-evidence";
 import { lowStockWhere } from "./inventory-queries";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
@@ -25,7 +26,10 @@ function reportDay(column: "o.created_at" | "r.confirmed_at", offsetMinutes: num
 }
 
 export function reportOrderScope(sample: boolean): Prisma.OrderWhereInput {
-  return { orderNumber: sample ? { startsWith: "DEMO-" } : { not: { startsWith: "DEMO-" } } };
+  const config = !sample && razorpayConfig();
+  if (config) return { providerCheckout: { provider: "RAZORPAY", account: config.account, environment: config.environment } };
+  return sample ? { orderNumber: { startsWith: "DEMO-" } } :
+    { orderNumber: { not: { startsWith: "DEMO-" } }, providerCheckout: null };
 }
 
 export async function merchantAnalytics(window: ReportingPeriod, lowStockDefault?: number) {
@@ -78,7 +82,7 @@ export async function merchantAnalytics(window: ReportingPeriod, lowStockDefault
       tx.order.count({ where: { ...where, paymentStatus: "PAID", fulfillmentStatus: { in: ["UNFULFILLED", "PROCESSING", "READY_TO_SHIP"] } } }),
       tx.order.count({ where: { ...scopedOrders, fulfillmentStatus: "DELIVERED", deliveredAt: { gte: window.from, lt: window.until } } }),
       tx.returnRequest.count({ where: { order: scopedOrders, createdAt: dates } }),
-      tx.refund.count({ where: { source: sample ? "DEMO" : "SHOP", createdAt: dates } }),
+      tx.refund.count({ where: { ...refundReportFilter(sample), createdAt: dates } }),
       tx.user.count({ where: { role: "CUSTOMER" } }),
       tx.product.count({ where: { isActive: true } }),
       tx.product.count({ where: lowStockWhere(lowStockDefault) }),

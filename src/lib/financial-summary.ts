@@ -1,3 +1,4 @@
+import { razorpayConfig } from "./razorpay";
 import { Prisma } from "@/generated/prisma/client";
 import { captureEvidence, financialEvidenceExceptions, verifiedRefunds } from "./financial-evidence";
 import { prisma } from "./prisma";
@@ -5,6 +6,9 @@ import { syntheticCommerce } from "./refunds";
 
 export async function financialSummary() {
   const sample = syntheticCommerce();
+  const config = razorpayConfig();
+  const providerFilter = config ? { currency: "inr", providerCheckout: { account: config.account, environment: config.environment } } :
+    { currency: "usd" };
   return prisma.$transaction(async (tx) => {
     const captures = await tx.$queryRaw<{ currency: string; amount: bigint | number }[]>(Prisma.sql`
       WITH captures AS (${captureEvidence(sample)})
@@ -14,9 +18,9 @@ export async function financialSummary() {
       SELECT currency, status, SUM(amount) AS amount FROM verified GROUP BY currency, status`);
     const unmatched = await financialEvidenceExceptions(tx, sample);
     const pending = sample ? await tx.order.count({ where: { orderNumber: { startsWith: "DEMO-" }, paymentStatus: "PENDING" } }) :
-      await tx.checkoutAttempt.count({ where: { status: "OPEN", failedAt: null } });
+      await tx.checkoutAttempt.count({ where: { ...providerFilter, status: "OPEN", failedAt: null } });
     const failed = sample ? await tx.order.count({ where: { orderNumber: { startsWith: "DEMO-" }, paymentStatus: "FAILED" } }) :
-      await tx.checkoutAttempt.count({ where: { status: "OPEN", failedAt: { not: null } } });
+      await tx.checkoutAttempt.count({ where: { ...providerFilter, status: "OPEN", failedAt: { not: null } } });
     const totalsByCase = await tx.$queryRaw<Array<{ count: bigint }>>`
       SELECT COUNT(*) AS count FROM (
         SELECT 'PAYMENT' AS kind, payment_intent_id AS evidence_id FROM payment_reconciliations
@@ -24,7 +28,8 @@ export async function financialSummary() {
       ) evidence WHERE NOT EXISTS (
         SELECT 1 FROM reconciliation_reviews r WHERE r.kind = evidence.kind AND r.evidence_id = evidence.evidence_id AND r.status = 'RESOLVED'
       )`;
-    const exceptions = Number(totalsByCase[0]?.count ?? 0);
+    const exceptions = config ? await tx.providerPaymentIssue.count({ where: { account: config.account,
+      environment: config.environment, resolvedAt: null } }) : Number(totalsByCase[0]?.count ?? 0);
     const currencies = new Set([...captures, ...refunds].map(({ currency }) => currency));
     const totals = [...currencies].sort().map(currency => {
       const gross = BigInt(captures.find(entry => entry.currency === currency)?.amount ?? 0);

@@ -1,3 +1,4 @@
+import { paymentReportMode } from "@/lib/financial-evidence";
 import Link from "next/link";
 import { getMerchantSettings } from "@/lib/merchant-settings";
 import { requireAdminPage } from "@/lib/auth";
@@ -43,7 +44,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <button className="rounded bg-slate-900 px-4 py-2 text-white">Apply range</button>
     </form>
     {!data || !window ? <p role="alert">Choose a supported period or a custom range of up to 90 days.</p> : <>
-      <p>{window.start} through {window.end} · {reportingZone(window.offsetMinutes)} {data.sample && "· Synthetic demo activity"}</p>
+      <p>{window.start} through {window.end} · {reportingZone(window.offsetMinutes)} {data.sample && "· Synthetic demo activity"}{paymentReportMode(data.sample) === "RAZORPAY_TEST" && "· Razorpay INR sandbox only"}</p>
       <div className="flex flex-wrap gap-4">{exportLinks.filter(([, , permission]) => staff.permissions.includes(permission)).map(([title, type]) =>
         <a key={type} className="underline" href={`/api/admin/exports?${new URLSearchParams({ type, period: window.period === "fy" ? "fy" : "custom", start: window.start, end: window.end })}`}>Export {title}</a>)}</div>
       <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{(Object.keys(labels) as (keyof typeof labels)[]).map(key =>
