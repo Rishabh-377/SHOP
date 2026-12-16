@@ -69,7 +69,7 @@ export default async function RefundsPage({ searchParams }: {
     <section className="space-y-3">
       <h2 className="text-xl font-semibold">Recent refunds</h2>
       <p>Ledger entries with missing or conflicting evidence remain visible here for reconciliation.</p>
-      {!summary.sample && !executionEnabled && <p>Provider refund execution is disabled in this environment.</p>}
+      {!summary.sample && !executionEnabled && <p>{razorpay ? "Razorpay" : "Stripe"} refund execution is disabled in this environment.</p>}
       {!records.length && <p>No refunds to display.</p>}
       <ul className="space-y-3">{records.map(record => <li className="rounded border bg-white p-4" key={record.id}>
         <p>{record.order.orderNumber ?? record.orderId} · {record.amount} {record.currency.toUpperCase()} minor units · {record.status.toLowerCase()}</p>
