@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
-  const response = NextResponse.next();
-
   const path = request.nextUrl.pathname;
+  const brandPreview = path === "/admin/settings/branding/preview";
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("x-shop-preview-document");
+  if (brandPreview) requestHeaders.set("x-shop-preview-document", "1");
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
   if (["/account", "/orders", "/admin", "/checkout/success", "/verify-email", "/reset-password", "/forgot-password", "/wishlist"].some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   )) {
@@ -14,7 +17,6 @@ export function proxy(request: NextRequest) {
     response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   }
 
-  const brandPreview = path === "/admin/settings/branding/preview";
   const adminDocument = path === "/admin" || path.startsWith("/admin/");
 
   // Existing security headers

@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import type { Metadata } from "next";
 import "@fontsource-variable/dm-sans";
 import "./globals.css";
@@ -31,6 +32,9 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  if ((await headers()).get("x-shop-preview-document") === "1") {
+    return <html lang="en"><body className="antialiased">{children}</body></html>;
+  }
   const [customer, branding, profile] = await Promise.all([getCurrentCustomer(), getPublicStore(), publishedStorefront()]);
   return (
     <html lang="en">

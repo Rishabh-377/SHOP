@@ -821,6 +821,10 @@ test("publishes a private storefront draft with fresh MFA and honest mobile prev
     expect(preview.headers()["x-robots-tag"]).toBe("noindex, nofollow");
     await expect(frame.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveCSS("max-width", "390px");
+    await expect.poll(() => frame.locator("html").evaluate(element => element.clientWidth)).toBeLessThanOrEqual(390);
+    await expect(frame.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
+    await expect(frame.getByRole("button", { name: "Open shopping cart" })).toHaveCount(0);
+    await expect(frame.getByAltText("Fixture brand mark")).toBeVisible();
     await page.getByRole("link", { name: "Reduced motion", exact: true }).click();
     await expect(frame.getByRole("heading", { name: "Considered objects." })).toBeVisible();
     await page.getByRole("link", { name: "Return to editor" }).click();

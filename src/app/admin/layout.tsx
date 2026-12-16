@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { getPublicStore } from "@/lib/merchant-settings";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 
@@ -13,6 +14,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
+  if ((await headers()).get("x-shop-preview-document") === "1") return children;
   const [staff, storeBrand] = await Promise.all([getCurrentAdmin(), getPublicStore()]);
   return (
     <div className="min-h-screen bg-[#f4f6f1] flex flex-col md:flex-row">
