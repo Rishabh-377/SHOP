@@ -5,7 +5,7 @@ import type { Prisma, Refund } from "@/generated/prisma/client";
 import type Stripe from "stripe";
 import { localCommercialDemo } from "./local-demo-mode";
 import { currencyOf } from "./money";
-import { razorpayConfig } from "./razorpay";
+import { razorpayConfig, razorpayRefundMinimum } from "./razorpay";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 import { stockTransaction } from "./stock-transaction";
@@ -92,8 +92,10 @@ export async function requestRefund(input: { orderId: string; actor: string; amo
       prior.amount === input.amount && prior.reason === input.reason ? prior : null;
     const order = await tx.order.findUniqueOrThrow({ where: { id: input.orderId } });
     const evidence = await paymentEvidence(tx, order);
-    if (!evidence || await hasUnresolvedRefundException(tx, order.id) ||
-        await committedAmount(tx, order.id, evidence.currency) + input.amount > order.totalAmount) return null;
+    if (!evidence || await hasUnresolvedRefundException(tx, order.id)) return null;
+    const remaining = order.totalAmount - (await committedAmount(tx, order.id, evidence.currency) + input.amount);
+    if (remaining < 0 || (evidence.razorpayPaymentId &&
+        (input.amount < razorpayRefundMinimum || (remaining > 0 && remaining < razorpayRefundMinimum)))) return null;
     const refund = await tx.refund.create({ data: { orderId: order.id, paymentIntentId: order.paymentIntentId,
       requestKey: input.key, amount: input.amount, currency: evidence.currency, reason: input.reason,
       requestedBy: input.actor, source: evidence.synthetic ? "DEMO" : evidence.razorpayPaymentId ? "RAZORPAY" : "SHOP",
@@ -114,7 +116,8 @@ export async function approveRefund(id: string, actor: string, guard: FreshGuard
     const evidence = await paymentEvidence(tx, refund.order);
     if (refund.paymentIntentId !== refund.order.paymentIntentId || evidence?.currency !== refund.currency ||
         (evidence.razorpayPaymentId ?? null) !== (refund.razorpayPaymentId ?? null) ||
-        (refund.source === "RAZORPAY" && (!refund.razorpayIdempotencyKey || !razorpayConfig() || process.env.SHOP_ENABLE_RAZORPAY_TEST_REFUNDS !== "1")) ||
+        (refund.source === "RAZORPAY" && (!refund.razorpayIdempotencyKey || refund.amount < razorpayRefundMinimum ||
+          !razorpayConfig() || process.env.SHOP_ENABLE_RAZORPAY_TEST_REFUNDS !== "1")) ||
         (refund.source === "RAZORPAY" && await committedAmount(tx, refund.orderId, refund.currency) > refund.order.totalAmount) ||
         await hasUnresolvedRefundException(tx, refund.orderId)) return null;
     const now = new Date();

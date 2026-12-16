@@ -3,6 +3,7 @@ import { z } from "zod";
 
 const endpoint = "https://api.razorpay.com/v1";
 // Conservative SHOP sandbox ceiling until the merchant account and method limits are verified.
+export const razorpayRefundMinimum = 100;
 export const razorpayAmounts = { minimum: 100, maximum: 50_000_000 };
 const id = (prefix: string) => z.string().regex(new RegExp(`^${prefix}_[A-Za-z0-9]{1,64}$`));
 export const razorpayOrderId = id("order");

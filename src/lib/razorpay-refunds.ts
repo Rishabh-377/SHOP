@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "./prisma";
-import { providerRefund, type RazorpayClient, type RazorpayConfig } from "./razorpay";
+import { providerRefund, razorpayRefundMinimum, type RazorpayClient, type RazorpayConfig } from "./razorpay";
 import { providerIssue, sameProvider } from "./razorpay-checkout";
 import { committedAmount, hasUnresolvedRefundException, lockOrder, paymentEvidence } from "./refunds";
 import { stockTransaction } from "./stock-transaction";
@@ -98,6 +98,7 @@ export async function executeRazorpayRefund(config: RazorpayConfig, client: Razo
     return;
   }
   if (refund.firstAttemptAt) return issue("REFUND_REQUEST_UNCONFIRMED");
+  if (payment.status !== "captured" || refund.amount < razorpayRefundMinimum) return issue("REFUND_EXECUTION_EVIDENCE_MISMATCH");
   const approved = await stockTransaction(async tx => {
     if (!await lockOrder(tx, refund.orderId) || await hasUnresolvedRefundException(tx, refund.orderId)) return false;
     const order = await tx.order.findUniqueOrThrow({ where: { id: refund.orderId } });

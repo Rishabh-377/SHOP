@@ -282,6 +282,8 @@ it("settles partial and remaining full refunds exactly once under independent ap
   });
   for (const amount of [100, order.totalAmount - 100]) {
     const input = { amount, orderId: order.id, actor: requester.id, reason: "CUSTOMER_REQUEST" as const, key: randomUUID() };
+    expect(await requestRefund({ ...input, amount: 99 }, guard)).toBeNull();
+    if (amount === 100) expect(await requestRefund({ ...input, amount: order.totalAmount - 1 }, guard)).toBeNull();
     const request = await requestRefund(input, guard);
     expect(request).toMatchObject({ source: "RAZORPAY", currency: "inr", razorpayPaymentId: s.payment.id });
     expect(await requestRefund({ ...input, amount: order.totalAmount, key: randomUUID() }, guard)).toBeNull();
