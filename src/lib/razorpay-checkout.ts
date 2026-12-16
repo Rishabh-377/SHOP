@@ -196,7 +196,9 @@ export async function reconcileRazorpayPayment(config: RazorpayConfig, order: Pr
     await tx.providerPaymentIssue.updateMany({ where: { account: config.account, environment: config.environment,
       attemptId: entry.attemptId, resolvedAt: null, OR: [
         { reason: "ORDER_CREATION_UNCONFIRMED" }, { reason: "STOCK_CAPTURE_FAILED", providerReference: payment.id },
-      ] }, data: { resolvedAt: new Date() } });
+      ] }, data: { resolvedAt: new Date(), resolutionReason: "Verified capture and recorded inventory and order",
+        resolutionEvidence: JSON.stringify({ orderId: order.id, paymentId: payment.id, localOrderId: saved.id,
+          amount: payment.amount, currency: payment.currency }) } });
     return "PAID";
   }, true).catch(async error => {
     if (!(error instanceof StockUnavailable)) throw error;

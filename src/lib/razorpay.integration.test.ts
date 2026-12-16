@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import bcrypt from "bcryptjs";
+import { TOTP, Secret } from "otpauth";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { POST as webhook } from "@/app/api/webhooks/razorpay/route";
@@ -14,9 +16,12 @@ import { priceCheckout } from "./checkout-pricing";
 import { captureEvidence, refundLedgerEvidence } from "./financial-evidence";
 import { grantGuestOrderAccess, findAccessibleOrder } from "./order-access";
 import { prepareRazorpay, reconcileRazorpayPayment } from "./razorpay-checkout";
-import { expireRazorpayReservations, runRazorpayMaintenance } from "./razorpay-maintenance";
+import { expireRazorpayReservations, pollRazorpayCheckouts, runRazorpayMaintenance } from "./razorpay-maintenance";
 import { executeRazorpayRefund, reconcileRazorpayRefund } from "./razorpay-refunds";
 import { razorpayConfig, validRazorpaySignature, type RazorpayClient } from "./razorpay";
+import { resolveRazorpayException } from "./razorpay-exception-resolution";
+import { freshStaffGuard, staffMutationGuard } from "./staff-security";
+import { newMfaSeed, sealSeed } from "./staff-mfa-crypto";
 import { approveRefund, requestRefund } from "./refunds";
 
 const fixture = vi.hoisted(() => ({ db: null as unknown as PrismaClient, customer: null as { userId: string } | null,
@@ -352,4 +357,203 @@ it("records unexpected provider refunds, quarantines invalid currency and blocks
   expect(await secondary.refund.count({ where: { providerRefundId: payload.id } })).toBe(1);
   expect(await requestRefund({ orderId: order.id, actor: staff.id, amount: 50,
     reason: "CUSTOMER_REQUEST", key: randomUUID() }, async () => true)).toBeNull();
+});
+
+async function staffActor(role = "OWNER") {
+  const seed = newMfaSeed();
+  const password = randomUUID();
+  vi.stubEnv("SHOP_MFA_ACTIVE_KEY", "fixture");
+  vi.stubEnv("SHOP_MFA_KEYS", JSON.stringify({ fixture: Buffer.alloc(32, 1).toString("base64") }));
+  const user = await fixture.db.user.create({ data: { role: "ADMIN", staffRole: role,
+    email: randomUUID() + "@example.test", passwordHash: await bcrypt.hash(password, 4) } });
+  await fixture.db.staffAuthenticator.create({ data: { userId: user.id, secret: sealSeed(seed, user.id, "authenticator"), lastStep: -1 } });
+  const session = await fixture.db.staffSession.create({ data: { userId: user.id, digest: randomUUID(),
+    version: 0, seenAt: new Date(), expiresAt: new Date(Date.now() + 600_000) } });
+  const actor = { userId: user.id, version: 0, sessionId: session.id };
+  const totp = new TOTP({ secret: Secret.fromBase32(seed) });
+  return { actor, user, session, fresh: (key: string, code = totp.generate()) =>
+    freshStaffGuard(actor, "reconciliation.write", "RAZORPAY_EXCEPTION_RESOLUTION", key, password, code),
+  current: staffMutationGuard(actor, "reconciliation.write") };
+}
+
+it("releases a verified failed refund for a new independent operation and keeps its original key and audit", async () => {
+  const s = await checkout();
+  await reconcileRazorpayPayment(s.config, s.order, s.payment);
+  const order = await fixture.db.order.findUniqueOrThrow({ where: { orderNumber: s.result.reference } });
+  const requester = await staffActor();
+  const approver = await staffActor();
+  const official = await staffActor();
+  const input = { orderId: order.id, actor: requester.user.id, reason: "CUSTOMER_REQUEST" as const, amount: order.totalAmount };
+  const original = (await requestRefund({ ...input, key: randomUUID() }, async () => true))!;
+  await approveRefund(original.id, approver.user.id, async () => true);
+  const failed = { id: "rfnd_FailedOriginal", payment_id: s.payment.id, amount: original.amount, currency: "INR",
+    status: "failed" as const, notes: { shop_refund: original.id }, receipt: original.razorpayIdempotencyKey!.slice(0, 40) };
+  await reconcileRazorpayRefund(s.config, s.api, failed);
+  expect(await requestRefund({ ...input, key: randomUUID() }, async () => true)).toBeNull();
+  const issue = await fixture.db.providerPaymentIssue.findFirstOrThrow({ where: { attemptId: s.attemptId, reason: "PROVIDER_REFUND_FAILED" } });
+  s.api.refund.mockResolvedValue(failed);
+  s.api.refunds.mockResolvedValue({ items: [failed] });
+  const review = { key: issue.key, actor: official.user.id, reason: "Verified terminal provider failure",
+    orderId: s.order.id, paymentId: s.payment.id, refundId: failed.id };
+  expect(await resolveRazorpayException(s.config, s.api, review, official.fresh(issue.key), official.current)).toBe(true);
+  expect(await secondary.refund.findUniqueOrThrow({ where: { id: original.id } })).toMatchObject({
+    status: "FAILED", razorpayIdempotencyKey: original.razorpayIdempotencyKey, providerRefundId: failed.id,
+  });
+  const next = (await requestRefund({ ...input, key: randomUUID() }, async () => true))!;
+  expect(next.razorpayIdempotencyKey).not.toBe(original.razorpayIdempotencyKey);
+  expect(await approveRefund(next.id, requester.user.id, async () => true)).toBeNull();
+  expect(await approveRefund(next.id, approver.user.id, async () => true)).toMatchObject({ status: "PENDING" });
+  expect(await secondary.auditLog.count({ where: { targetId: issue.key, userId: official.user.id, action: "RAZORPAY_EXCEPTION_RESOLVED" } })).toBe(1);
+});
+
+it("requires full verified corrective refunds for late captures, accepts one fresh authorized resolution and makes no order", async () => {
+  const s = await checkout();
+  const now = new Date();
+  await fixture.db.checkoutAttempt.update({ where: { id: s.attemptId }, data: { reservationExpiresAt: new Date(now.getTime() - 1) } });
+  await expireRazorpayReservations(s.config, now);
+  expect(await reconcileRazorpayPayment(s.config, s.order, s.payment)).toBe("RECONCILE");
+  const issue = await fixture.db.providerPaymentIssue.findFirstOrThrow({ where: { attemptId: s.attemptId, reason: "CAPTURE_AFTER_LOCAL_EXPIRY" } });
+  const full = { id: "rfnd_LateCorrection", payment_id: s.payment.id, amount: s.payment.amount, currency: "INR",
+    status: "processed" as const, notes: {}, receipt: null };
+  const input = { key: issue.key, orderId: s.order.id, paymentId: s.payment.id, refundId: full.id, reason: "Verified dashboard refund" };
+  const official = await staffActor();
+  const unsafe = await staffActor("CATALOG");
+  const revoked = await staffActor();
+  const revokedDuringCheck = await staffActor();
+  const partialReviewer = await staffActor();
+  const wrongReferenceReviewer = await staffActor();
+  await fixture.db.staffSession.update({ where: { id: revoked.session.id }, data: { revokedAt: new Date() } });
+  const good = { ...input, actor: official.user.id };
+  expect(await resolveRazorpayException(s.config, s.api, good, official.fresh(issue.key, ""), official.current)).toBe(false);
+  expect(await resolveRazorpayException(s.config, s.api, { ...good, actor: unsafe.user.id }, unsafe.fresh(issue.key), unsafe.current)).toBe(false);
+  expect(await resolveRazorpayException(s.config, s.api, { ...good, actor: revoked.user.id }, revoked.fresh(issue.key), revoked.current)).toBe(false);
+  expect(await resolveRazorpayException({ ...s.config, account: "acc_Different" }, s.api, good, official.fresh(issue.key), official.current)).toBe(false);
+
+  const partial = { ...full, amount: full.amount - 100 };
+  s.api.payment.mockResolvedValue({ ...s.payment, amount_refunded: partial.amount });
+  s.api.refunds.mockResolvedValue({ items: [partial] });
+  s.api.refund.mockResolvedValue(partial);
+  expect(await resolveRazorpayException(s.config, s.api, { ...good, actor: partialReviewer.user.id },
+    partialReviewer.fresh(issue.key), partialReviewer.current)).toBe(false);
+  expect(await resolveRazorpayException(s.config, s.api, { ...good, actor: wrongReferenceReviewer.user.id, refundId: "rfnd_Wrong" },
+    wrongReferenceReviewer.fresh(issue.key), wrongReferenceReviewer.current)).toBe(false);
+  expect(await secondary.providerPaymentIssue.findUnique({ where: { key: issue.key } })).toMatchObject({ resolvedAt: null });
+
+  s.api.payment.mockResolvedValue({ ...s.payment, status: "refunded", amount_refunded: full.amount });
+  s.api.refunds.mockResolvedValue({ items: [full] });
+  s.api.refund.mockResolvedValue(full);
+  s.api.refund.mockImplementationOnce(async () => {
+    await fixture.db.staffSession.update({ where: { id: revokedDuringCheck.session.id }, data: { revokedAt: new Date() } });
+    return full;
+  });
+  expect(await resolveRazorpayException(s.config, s.api, { ...good, actor: revokedDuringCheck.user.id },
+    revokedDuringCheck.fresh(issue.key), revokedDuringCheck.current)).toBe(false);
+  expect(await resolveRazorpayException(s.config, s.api, good, official.fresh(issue.key), official.current)).toBe(true);
+  expect(await resolveRazorpayException(s.config, s.api, good, official.fresh(issue.key), official.current)).toBe(false);
+  expect(await secondary.order.count({ where: { orderNumber: s.result.reference } })).toBe(0);
+  const resolved = await secondary.providerPaymentIssue.findUniqueOrThrow({ where: { key: issue.key } });
+  expect(resolved).toMatchObject({ reason: "CAPTURE_AFTER_LOCAL_EXPIRY", providerReference: s.payment.id, resolutionActor: official.user.id });
+  expect(JSON.parse(resolved.resolutionEvidence!)).toMatchObject({ paymentId: s.payment.id, evidenceRefundId: full.id, localOrderId: null,
+    amountRefunded: full.amount });
+});
+
+it("recovers a payment older than 24 hours without a webhook, using one worker lease", async () => {
+  const s = await checkout();
+  const now = new Date();
+  const past = new Date(now.getTime() - 36 * 3_600_000);
+  await fixture.db.providerCheckout.updateMany({ where: { attemptId: { not: s.attemptId } }, data: {
+    pollNextAt: new Date(now.getTime() + 86_400_000),
+  } });
+  await fixture.db.providerCheckout.update({ where: { attemptId: s.attemptId }, data: {
+    createdAt: past, pollNextAt: null, pollLeaseUntil: new Date(now.getTime() - 1),
+  } });
+  await fixture.db.checkoutAttempt.update({ where: { id: s.attemptId }, data: { reservationExpiresAt: past } });
+  await expireRazorpayReservations(s.config, now);
+  await Promise.all([pollRazorpayCheckouts(s.config, s.api, now), pollRazorpayCheckouts(s.config, s.api, now)]);
+  expect(s.api.order).toHaveBeenCalledTimes(1);
+  expect(await secondary.providerCheckout.findUnique({ where: { attemptId: s.attemptId } })).toMatchObject({
+    pollLastAt: now, pollStoppedAt: now, pollLeaseUntil: null, pollFailures: 0,
+  });
+  expect(await secondary.providerPaymentIssue.findFirst({ where: { attemptId: s.attemptId } })).toMatchObject({ reason: "CAPTURE_AFTER_LOCAL_EXPIRY" });
+  expect(await secondary.order.count({ where: { orderNumber: s.result.reference } })).toBe(0);
+  expect(await secondary.providerWebhookEvent.count({ where: { providerOrderId: s.order.id } })).toBe(0);
+});
+
+it("backs off repeated provider timeouts and makes exhausted automatic recovery visible", async () => {
+  const s = await checkout();
+  let now = new Date();
+  await fixture.db.providerCheckout.updateMany({ where: { attemptId: { not: s.attemptId } }, data: {
+    pollNextAt: new Date(now.getTime() + 10 * 86_400_000),
+  } });
+  s.api.order.mockRejectedValue(new Error("Synthetic transport timeout"));
+  for (let failure = 1; failure <= 8; failure++) {
+    await pollRazorpayCheckouts(s.config, s.api, now);
+    const saved = await secondary.providerCheckout.findUniqueOrThrow({ where: { attemptId: s.attemptId } });
+    expect(saved).toMatchObject({ pollLastAt: now, pollFailures: failure, pollLastError: "PROVIDER_VERIFICATION_UNAVAILABLE", pollLeaseUntil: null });
+    if (failure < 8) {
+      expect(saved.pollNextAt!.getTime()).toBeGreaterThan(now.getTime());
+      await pollRazorpayCheckouts(s.config, s.api, now);
+      expect(s.api.order).toHaveBeenCalledTimes(failure);
+      now = saved.pollNextAt!;
+    }
+  }
+  await pollRazorpayCheckouts(s.config, s.api, new Date(now.getTime() + 86_400_000));
+  expect(s.api.order).toHaveBeenCalledTimes(8);
+  expect(await secondary.providerPaymentIssue.findFirst({ where: { attemptId: s.attemptId, resolvedAt: null } }))
+    .toMatchObject({ reason: "PAYMENT_POLLING_REVIEW_REQUIRED", providerOrderId: s.order.id });
+});
+
+it("keeps an uncertain refund committed while pending and audits reconciliation of its original terminal receipt", async () => {
+  const s = await checkout();
+  await reconcileRazorpayPayment(s.config, s.order, s.payment);
+  const order = await fixture.db.order.findUniqueOrThrow({ where: { orderNumber: s.result.reference } });
+  const requester = await staffActor();
+  const approver = await staffActor();
+  const reviewer = await staffActor();
+  const secondReviewer = await staffActor();
+  const request = (await requestRefund({ orderId: order.id, actor: requester.user.id, reason: "CUSTOMER_REQUEST",
+    amount: order.totalAmount, key: randomUUID() }, async () => true))!;
+  await approveRefund(request.id, approver.user.id, async () => true);
+  s.api.refunds.mockResolvedValue({ items: [] });
+  s.api.createRefund.mockRejectedValue(new Error("Unconfirmed fixture request"));
+  await executeRazorpayRefund(s.config, s.api, request.id);
+  const issue = await secondary.providerPaymentIssue.findFirstOrThrow({ where: { attemptId: s.attemptId, reason: "REFUND_REQUEST_UNCONFIRMED" } });
+  const known = { id: "rfnd_OriginalUnconfirmed", payment_id: s.payment.id, amount: request.amount, currency: "INR",
+    status: "pending" as const, notes: { shop_refund: request.id }, receipt: request.razorpayIdempotencyKey!.slice(0, 40) };
+  s.api.refund.mockResolvedValue(known);
+  s.api.refunds.mockResolvedValue({ items: [known] });
+  const input = { key: issue.key, orderId: s.order.id, paymentId: s.payment.id, refundId: known.id, reason: "Verified original refund" };
+  expect(await resolveRazorpayException(s.config, s.api, { ...input, actor: reviewer.user.id },
+    reviewer.fresh(issue.key), reviewer.current)).toBe(false);
+  expect(await secondary.refund.findUnique({ where: { id: request.id } })).toMatchObject({ status: "PENDING", providerRefundId: null });
+  const processed = { ...known, status: "processed" as const };
+  s.api.payment.mockResolvedValue({ ...s.payment, status: "refunded", amount_refunded: known.amount });
+  s.api.refund.mockResolvedValue(processed);
+  s.api.refunds.mockResolvedValue({ items: [processed] });
+  expect(await resolveRazorpayException(s.config, s.api, { ...input, actor: secondReviewer.user.id },
+    secondReviewer.fresh(issue.key), secondReviewer.current)).toBe(true);
+  expect(s.api.createRefund).toHaveBeenCalledTimes(1);
+  expect(await secondary.refund.findUnique({ where: { id: request.id } })).toMatchObject({
+    status: "SUCCEEDED", providerRefundId: known.id, razorpayIdempotencyKey: request.razorpayIdempotencyKey,
+  });
+});
+
+it("escalates interrupted final webhook attempts and resolves only the authenticated failed event", async () => {
+  const s = await checkout();
+  const now = new Date();
+  const id = randomUUID();
+  await fixture.db.providerWebhookEvent.create({ data: { id, account: s.config.account, environment: s.config.environment,
+    kind: "payment.failed", providerOrderId: s.order.id, reference: s.payment.id, digest: "fixture-digest",
+    attempts: 8, retryAt: new Date(now.getTime() - 1) } });
+  s.api.payment.mockResolvedValue({ ...s.payment, status: "failed", captured: false });
+  s.api.payments.mockResolvedValue({ items: [] });
+  s.api.refunds.mockResolvedValue({ items: [] });
+  await runRazorpayMaintenance(s.config, s.api, now, noNetwork);
+  const issue = await secondary.providerPaymentIssue.findFirstOrThrow({ where: { providerReference: id, reason: "WEBHOOK_RETRIES_EXHAUSTED" } });
+  const staff = await staffActor();
+  expect(await resolveRazorpayException(s.config, s.api, { key: issue.key, actor: staff.user.id, reason: "Authenticated failed payment attempt",
+    orderId: s.order.id, paymentId: s.payment.id }, staff.fresh(issue.key), staff.current)).toBe(true);
+  expect(await secondary.providerWebhookEvent.findUnique({ where: { id } })).toMatchObject({ processedAt: expect.any(Date), attempts: 8 });
+  expect(await secondary.checkoutAttempt.findUnique({ where: { id: s.attemptId } })).toMatchObject({ status: "OPEN" });
+  expect(await secondary.stockReservation.findFirst({ where: { attemptId: s.attemptId } })).toMatchObject({ status: "ACTIVE" });
 });

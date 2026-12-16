@@ -1,6 +1,7 @@
-import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import type { z } from "zod";
 import { prisma } from "./prisma";
-import { providerRefund, razorpayRefundMinimum, type RazorpayClient, type RazorpayConfig } from "./razorpay";
+import { providerPayment, providerRefund, razorpayRefundMinimum, type RazorpayClient, type RazorpayConfig } from "./razorpay";
 import { providerIssue, sameProvider } from "./razorpay-checkout";
 import { committedAmount, hasUnresolvedRefundException, lockOrder, paymentEvidence } from "./refunds";
 import { stockTransaction } from "./stock-transaction";
@@ -9,50 +10,55 @@ type VerifiedRefund = z.output<typeof providerRefund>;
 
 export async function reconcileRazorpayRefund(config: RazorpayConfig, client: RazorpayClient, refund: VerifiedRefund) {
   const payment = await client.payment(refund.payment_id);
-  await stockTransaction(async tx => {
-    const entry = await tx.providerCheckout.findUnique({ where: { providerPaymentId: refund.payment_id }, include: { order: true, attempt: true } });
-    const issue = (reason: string) => providerIssue(tx, config, reason, refund.id, { attemptId: entry?.attemptId,
-      providerOrderId: entry?.providerOrderId ?? undefined, amount: refund.amount, currency: refund.currency });
-    if (!entry?.order || !sameProvider(config, entry) || entry.provider !== "RAZORPAY" || entry.state !== "CAPTURED" ||
-        entry.attempt.status !== "PAID" || entry.attempt.currency !== "inr" ||
-        entry.attempt.totalAmount !== entry.order.totalAmount || !payment.captured || !["captured", "refunded"].includes(payment.status) ||
-        payment.order_id !== entry.providerOrderId || payment.id !== refund.payment_id || payment.currency !== "INR" ||
-        payment.amount !== entry.capturedAmount || payment.amount !== entry.order.totalAmount || entry.order.currency !== "inr" ||
-        refund.currency !== "INR" || refund.amount < 1 || refund.amount > payment.amount ||
-        (refund.status === "processed" && payment.amount_refunded < refund.amount)) return issue("REFUND_EVIDENCE_MISMATCH");
-    if (!await lockOrder(tx, entry.order.id)) return issue("REFUND_ORDER_MISSING");
-    const byProvider = await tx.refund.findUnique({ where: { providerRefundId: refund.id } });
-    const localId = Array.isArray(refund.notes) ? undefined : refund.notes.shop_refund;
-    const local = localId ? await tx.refund.findUnique({ where: { id: localId } }) : null;
-    const previous = byProvider ?? local;
-    const status = { pending: "PENDING", processed: "SUCCEEDED", failed: "FAILED" }[refund.status];
-    if ((localId && (!local?.approvedBy || local.approvedBy === local.requestedBy || !local.razorpayIdempotencyKey ||
-          local.razorpayIdempotencyKey.slice(0, 40) !== refund.receipt || (byProvider && byProvider.id !== local.id))) ||
-        (previous && (previous.source !== "RAZORPAY" || previous.orderId !== entry.order.id || previous.currency !== "inr" ||
-          previous.amount !== refund.amount || previous.razorpayPaymentId !== payment.id || previous.paymentIntentId ||
-          (previous.providerRefundId && previous.providerRefundId !== refund.id)))) return issue("REFUND_ASSOCIATION_MISMATCH");
-    if (previous?.status === "SUCCEEDED" || previous?.status === "FAILED") {
-      if (status !== "PENDING" && status !== previous.status) await issue("REFUND_TERMINAL_STATE_CONFLICT");
-      return;
-    }
-    if (previous && previous.status !== "PENDING") return issue("REFUND_NOT_APPROVED");
-    const committed = await committedAmount(tx, entry.order.id, "inr") - (previous?.amount ?? 0);
-    if (status !== "FAILED" && committed + refund.amount > payment.amount) return issue("REFUND_EXCEEDS_COMMITTED_BALANCE");
-    const data = { providerRefundId: refund.id, status, confirmedAt: status === "PENDING" ? null : new Date() };
-    if (previous) await tx.refund.update({ where: { id: previous.id }, data });
-    else {
-      // Preserve provider-side activity and require investigation before any further spending.
-      await tx.refund.create({ data: { ...data, orderId: entry.order.id, requestKey: "razorpay:" + refund.id,
-        razorpayPaymentId: payment.id, currency: "inr", amount: refund.amount, reason: "EXTERNAL", source: "RAZORPAY" } });
-      await issue("EXTERNAL_REFUND_REVIEW");
-    }
-    if (previous) await tx.providerPaymentIssue.updateMany({
-      where: { attemptId: entry.attemptId, account: config.account, environment: config.environment,
-        providerReference: previous.id, reason: "REFUND_REQUEST_UNCONFIRMED", resolvedAt: null }, data: { resolvedAt: new Date() },
-    });
-    await tx.auditLog.create({ data: { action: "RAZORPAY_TEST_REFUND_" + status, targetId: previous?.id ?? refund.id } });
-    if (status === "FAILED") await issue("PROVIDER_REFUND_FAILED");
-  }, true);
+  await stockTransaction(tx => recordRazorpayRefund(tx, config, refund, payment), true);
+}
+
+export async function recordRazorpayRefund(tx: Prisma.TransactionClient, config: RazorpayConfig,
+  refund: VerifiedRefund, payment: z.output<typeof providerPayment>, automatic = true) {
+  const entry = await tx.providerCheckout.findUnique({ where: { providerPaymentId: refund.payment_id }, include: { order: true, attempt: true } });
+  const issue = (reason: string) => providerIssue(tx, config, reason, refund.id, { attemptId: entry?.attemptId,
+    providerOrderId: entry?.providerOrderId ?? undefined, amount: refund.amount, currency: refund.currency });
+  if (!entry?.order || !sameProvider(config, entry) || entry.provider !== "RAZORPAY" || entry.state !== "CAPTURED" ||
+      entry.attempt.status !== "PAID" || entry.attempt.currency !== "inr" ||
+      entry.attempt.totalAmount !== entry.order.totalAmount || !payment.captured || !["captured", "refunded"].includes(payment.status) ||
+      payment.order_id !== entry.providerOrderId || payment.id !== refund.payment_id || payment.currency !== "INR" ||
+      payment.amount !== entry.capturedAmount || payment.amount !== entry.order.totalAmount || entry.order.currency !== "inr" ||
+      refund.currency !== "INR" || refund.amount < 1 || refund.amount > payment.amount ||
+      (refund.status === "processed" && payment.amount_refunded < refund.amount)) return issue("REFUND_EVIDENCE_MISMATCH");
+  if (!await lockOrder(tx, entry.order.id)) return issue("REFUND_ORDER_MISSING");
+  const byProvider = await tx.refund.findUnique({ where: { providerRefundId: refund.id } });
+  const localId = Array.isArray(refund.notes) ? undefined : refund.notes.shop_refund;
+  const local = localId ? await tx.refund.findUnique({ where: { id: localId } }) : null;
+  const previous = byProvider ?? local;
+  const status = { pending: "PENDING", processed: "SUCCEEDED", failed: "FAILED" }[refund.status];
+  if ((localId && (!local?.approvedBy || local.approvedBy === local.requestedBy || !local.razorpayIdempotencyKey ||
+        local.razorpayIdempotencyKey.slice(0, 40) !== refund.receipt || (byProvider && byProvider.id !== local.id))) ||
+      (previous && (previous.source !== "RAZORPAY" || previous.orderId !== entry.order.id || previous.currency !== "inr" ||
+        previous.amount !== refund.amount || previous.razorpayPaymentId !== payment.id || previous.paymentIntentId ||
+        (previous.providerRefundId && previous.providerRefundId !== refund.id)))) return issue("REFUND_ASSOCIATION_MISMATCH");
+  if (previous?.status === "SUCCEEDED" || previous?.status === "FAILED") {
+    if (status !== "PENDING" && status !== previous.status) await issue("REFUND_TERMINAL_STATE_CONFLICT");
+    return;
+  }
+  if (previous && previous.status !== "PENDING") return issue("REFUND_NOT_APPROVED");
+  const committed = await committedAmount(tx, entry.order.id, "inr") - (previous?.amount ?? 0);
+  if (status !== "FAILED" && committed + refund.amount > payment.amount) return issue("REFUND_EXCEEDS_COMMITTED_BALANCE");
+  const data = { providerRefundId: refund.id, status, confirmedAt: status === "PENDING" ? null : new Date() };
+  if (previous) await tx.refund.update({ where: { id: previous.id }, data });
+  else {
+    // Preserve provider-side activity and require investigation before any further spending.
+    await tx.refund.create({ data: { ...data, orderId: entry.order.id, requestKey: "razorpay:" + refund.id,
+      razorpayPaymentId: payment.id, currency: "inr", amount: refund.amount, reason: "EXTERNAL", source: "RAZORPAY" } });
+    await issue("EXTERNAL_REFUND_REVIEW");
+  }
+  if (automatic && previous && status !== "PENDING") await tx.providerPaymentIssue.updateMany({
+    where: { attemptId: entry.attemptId, account: config.account, environment: config.environment,
+      providerReference: previous.id, reason: "REFUND_REQUEST_UNCONFIRMED", resolvedAt: null },
+    data: { resolvedAt: new Date(), resolutionReason: "Verified original refund reached a terminal state",
+      resolutionEvidence: JSON.stringify({ refundId: refund.id, paymentId: payment.id, amount: refund.amount, currency: refund.currency, status }) },
+  });
+  await tx.auditLog.create({ data: { action: "RAZORPAY_TEST_REFUND_" + status, targetId: previous?.id ?? refund.id } });
+  if (status === "FAILED") await issue("PROVIDER_REFUND_FAILED");
 }
 
 export async function fetchRazorpayRefund(config: RazorpayConfig, client: RazorpayClient, id: string) {
@@ -87,16 +93,8 @@ export async function executeRazorpayRefund(config: RazorpayConfig, client: Razo
       list.items.filter(item => item.status === "processed").reduce((sum, item) => sum + item.amount, 0) !== payment.amount_refunded) {
     return issue("REFUND_PROVIDER_HISTORY_INCOMPLETE");
   }
-  for (const item of list.items) await reconcileRazorpayRefund(config, client, item);
-  const recovered = list.items.find(item => !Array.isArray(item.notes) && item.notes.shop_refund === id);
-  if (recovered) {
-    const associated = await prisma.refund.findUnique({ where: { id }, select: { providerRefundId: true } });
-    if (associated?.providerRefundId !== recovered.id) return;
-    await prisma.providerPaymentIssue.updateMany({ where: { attemptId: entry.attemptId, account: config.account, environment: config.environment,
-      providerReference: id, reason: "REFUND_REQUEST_UNCONFIRMED", resolvedAt: null },
-      data: { resolvedAt: new Date() } });
-    return;
-  }
+  for (const item of list.items) await stockTransaction(tx => recordRazorpayRefund(tx, config, item, payment), true);
+  if (list.items.some(item => !Array.isArray(item.notes) && item.notes.shop_refund === id)) return;
   if (refund.firstAttemptAt) return issue("REFUND_REQUEST_UNCONFIRMED");
   if (payment.status !== "captured" || refund.amount < razorpayRefundMinimum) return issue("REFUND_EXECUTION_EVIDENCE_MISMATCH");
   const approved = await stockTransaction(async tx => {

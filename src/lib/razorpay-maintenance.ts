@@ -36,13 +36,18 @@ export async function expireRazorpayReservations(config: RazorpayConfig, now: Da
   return expired;
 }
 
-async function reconcileOrder(config: RazorpayConfig, client: RazorpayClient, orderId: string, paymentId?: string) {
+export async function reconcileOrder(config: RazorpayConfig, client: RazorpayClient, orderId: string, paymentId?: string) {
   const [order, result] = await Promise.all([client.order(orderId),
     paymentId ? client.payment(paymentId).then(item => ({ items: [item] })) : client.payments(orderId)]);
   if (order.id !== orderId || result.items.some(item => item.order_id !== orderId || (paymentId && item.id !== paymentId))) {
     throw new Error("Provider response did not match the queued identifier.");
   }
-  for (const item of result.items) await reconcileRazorpayPayment(config, order, item);
+  let captured = false;
+  for (const item of result.items) {
+    const outcome = await reconcileRazorpayPayment(config, order, item);
+    if (item.captured && (outcome === "PAID" || outcome === "RECONCILE")) captured = true;
+  }
+  return captured;
 }
 
 export async function runRazorpayMaintenance(config: RazorpayConfig, client: RazorpayClient, now: Date,
@@ -70,18 +75,66 @@ export async function runRazorpayMaintenance(config: RazorpayConfig, client: Raz
       await prisma.providerWebhookEvent.updateMany({ where: owned, data: { retryAt: new Date(now.getTime() + attempts * 120_000) } });
     }
   }
-  // Recover a captured payment after a closed browser, even without a public webhook.
-  // Rotating updatedAt keeps an old or unavailable provider order from blocking the rest.
-  const recent = await prisma.providerCheckout.findMany({ where: { ...scope(config), provider: "RAZORPAY",
-    providerOrderId: { not: null }, state: { in: ["CREATING", "LINKED", "EXPIRED"] },
-    updatedAt: { lte: new Date(now.getTime() - 15_000) }, createdAt: { gte: new Date(now.getTime() - 86_400_000) },
-  }, select: { attemptId: true, providerOrderId: true, updatedAt: true }, orderBy: { updatedAt: "asc" }, take: 3 });
-  for (const entry of recent) {
-    if (!entry.providerOrderId) continue;
-    const claim = await prisma.providerCheckout.updateMany({
-      where: { attemptId: entry.attemptId, updatedAt: entry.updatedAt }, data: { updatedAt: now },
-    });
-    if (claim.count) await reconcileOrder(config, client, entry.providerOrderId).catch(() => undefined);
+  const abandoned = await prisma.providerWebhookEvent.findMany({ where: {
+    ...scope(config), processedAt: null, attempts: maxAttempts, retryAt: { lte: now },
+  }, select: { id: true, providerOrderId: true, retryAt: true }, take: 5, orderBy: { retryAt: "asc" } });
+  for (const event of abandoned) {
+    await stockTransaction(async tx => {
+      const claim = await tx.providerWebhookEvent.updateMany({
+        where: { id: event.id, processedAt: null, retryAt: event.retryAt }, data: { retryAt: null },
+      });
+      if (claim.count) await providerIssue(tx, config, "WEBHOOK_RETRIES_EXHAUSTED", event.id,
+        { providerOrderId: event.providerOrderId ?? undefined });
+    }, true);
   }
+  await pollRazorpayCheckouts(config, client, now);
   return expireRazorpayReservations(config, now);
+}
+
+const minute = 60_000;
+const day = 24 * 60 * minute;
+
+export async function pollRazorpayCheckouts(config: RazorpayConfig, client: RazorpayClient, now: Date) {
+  const due = { ...scope(config), provider: "RAZORPAY", providerOrderId: { not: null },
+    state: { in: ["CREATING", "LINKED", "EXPIRED"] }, pollStoppedAt: null,
+    AND: [
+      { OR: [{ pollNextAt: null }, { pollNextAt: { lte: now } }] },
+      { OR: [{ pollLeaseUntil: null }, { pollLeaseUntil: { lte: now } }] },
+    ],
+  };
+  const candidates = await prisma.providerCheckout.findMany({
+    where: due, select: { attemptId: true, providerOrderId: true, createdAt: true, pollFailures: true },
+    orderBy: [{ pollLastAt: { sort: "asc", nulls: "first" } }, { attemptId: "asc" }], take: 3,
+  });
+  for (const entry of candidates) {
+    if (!entry.providerOrderId) continue;
+    const orderId = entry.providerOrderId;
+    const lease = new Date(now.getTime() + 2 * minute);
+    const claim = await prisma.providerCheckout.updateMany({
+      where: { ...due, attemptId: entry.attemptId }, data: { pollLeaseUntil: lease },
+    });
+    if (!claim.count) continue;
+    let failed = false;
+    let captureObserved = false;
+    try {
+      captureObserved = await reconcileOrder(config, client, orderId);
+    } catch {
+      failed = true;
+    }
+    const failures = failed ? entry.pollFailures + 1 : 0;
+    const age = now.getTime() - entry.createdAt.getTime();
+    const escalate = failures >= maxAttempts || (age >= 7 * day && !captureObserved);
+    const stop = captureObserved || escalate;
+    const nextDelay = failed ? Math.min(6 * 60 * minute, minute * 2 ** Math.min(failures, maxAttempts)) :
+      age >= day ? 6 * 60 * minute : age >= 60 * minute ? 15 * minute : 30_000;
+    await stockTransaction(async tx => {
+      const finished = await tx.providerCheckout.updateMany({
+        where: { attemptId: entry.attemptId, pollLeaseUntil: lease },
+        data: { pollLeaseUntil: null, pollLastAt: now, pollNextAt: stop ? null : new Date(now.getTime() + nextDelay),
+          pollStoppedAt: stop ? now : null, pollFailures: failures, pollLastError: failed ? "PROVIDER_VERIFICATION_UNAVAILABLE" : null },
+      });
+      if (finished.count && escalate) await providerIssue(tx, config, "PAYMENT_POLLING_REVIEW_REQUIRED", entry.attemptId,
+        { attemptId: entry.attemptId, providerOrderId: orderId });
+    }, true);
+  }
 }

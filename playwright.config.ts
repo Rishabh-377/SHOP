@@ -17,11 +17,11 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.SHOP_E2E_CHROME },
     serviceWorkers: "block",
   },
-  webServer: {
-    command: razorpay ? "node tests/fixtures/run-razorpay-browser.cjs" : india ? "npm run demo:india" : "next start --hostname 127.0.0.1 --port 38547",
+  ...(razorpay ? { workers: 1 } : { webServer: {
+    command: india ? "npm run demo:india" : "next start --hostname 127.0.0.1 --port 38547",
     timeout: 180_000,
     ...(fixturePreload ? { env: { NODE_OPTIONS: `--require=${JSON.stringify(fixturePreload)}` } } : {}),
     url: origin,
     reuseExistingServer: false,
-  },
+  } }),
 });

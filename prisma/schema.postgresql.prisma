@@ -678,10 +678,18 @@ model ProviderCheckout {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  pollLastAt DateTime? @map("poll_last_at")
+  pollNextAt DateTime? @map("poll_next_at")
+  pollLeaseUntil DateTime? @map("poll_lease_until")
+  pollStoppedAt DateTime? @map("poll_stopped_at")
+  pollFailures Int @default(0) @map("poll_failures")
+  pollLastError String? @map("poll_last_error")
+
   attempt CheckoutAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
   order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
   @@index([state, updatedAt])
+  @@index([account, environment, pollStoppedAt, pollNextAt], map: "provider_checkout_poll_due_idx")
   @@map("provider_checkouts")
 }
 
@@ -697,6 +705,10 @@ model ProviderPaymentIssue {
   currency String?
   createdAt DateTime @default(now()) @map("created_at")
   resolvedAt DateTime? @map("resolved_at")
+
+  resolutionActor String? @map("resolution_actor")
+  resolutionReason String? @map("resolution_reason")
+  resolutionEvidence String? @map("resolution_evidence")
 
   @@index([attemptId])
   @@index([resolvedAt, createdAt])

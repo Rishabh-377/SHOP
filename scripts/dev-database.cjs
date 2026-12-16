@@ -99,6 +99,10 @@ const commerceMigrations = [
   ["indian_configuration_sqlite.sql", ["indian_commerce_settings", "product_tax_classifications"]],
   ["indian_documents_sqlite.sql", ["financial_document_sequences", "financial_documents", "financial_documents_financial_year_number_key"]],
   ["payment_provider_sqlite.sql", ["provider_checkouts", "provider_payment_issues", "provider_webhook_events", "provider_checkouts_provider_payment_id_key", "refunds_razorpay_idempotency_key_key"], [["refunds", "razorpay_payment_id", "razorpay_idempotency_key"], ["provider_checkouts", "observed_payment_state"]]],
+  ["payment_recovery_sqlite.sql", ["provider_checkout_poll_due_idx"], [
+    ["provider_checkouts", "poll_last_at", "poll_next_at", "poll_lease_until", "poll_stopped_at", "poll_failures", "poll_last_error"],
+    ["provider_payment_issues", "resolution_actor", "resolution_reason", "resolution_evidence"],
+  ]],
 ];
 
 function commerceState(db, names, orderColumn) {

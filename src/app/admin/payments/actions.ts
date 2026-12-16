@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { razorpayClient, razorpayConfig, razorpayOrderId, razorpayPaymentId } from "@/lib/razorpay";
+import { razorpayClient, razorpayConfig, razorpayOrderId, razorpayPaymentId, razorpayRefundId } from "@/lib/razorpay";
+import { resolveRazorpayException } from "@/lib/razorpay-exception-resolution";
 import { matchesOrder, reconcileRazorpayPayment, sameProvider } from "@/lib/razorpay-checkout";
 import { prepareFreshGuard, staffMutationGuard } from "@/lib/staff-security";
 import { stockTransaction } from "@/lib/stock-transaction";
@@ -55,6 +56,27 @@ export async function verifyProviderOrder(_state: { message?: string; error?: st
     if (!linked) return refused;
     revalidatePath("/admin/payments");
     return { message: "Verified provider order association. Capture still requires matching payment evidence." };
+  } catch {
+    return refused;
+  }
+}
+
+export async function resolveProviderException(_state: { message?: string; error?: string } | null, form: FormData) {
+  const staff = await getCurrentAdmin("reconciliation.write");
+  const config = razorpayConfig();
+  const input = z.object({ key: z.string().regex(/^[a-f0-9]{64}$/), orderId: razorpayOrderId, paymentId: razorpayPaymentId,
+    refundId: z.union([z.literal(""), razorpayRefundId]), reason: z.string().trim().min(3).max(300) }).safeParse(Object.fromEntries(form));
+  const refused = { error: "The case remains open. Check the provider evidence and use current staff credentials." };
+  if (!staff || !config || !input.success) return refused;
+  try {
+    const fresh = await prepareFreshGuard(staff, "reconciliation.write", "RAZORPAY_EXCEPTION_RESOLUTION", input.data.key, form);
+    const session = staffMutationGuard(staff, "reconciliation.write");
+    const resolved = await resolveRazorpayException(config, razorpayClient(config),
+      { ...input.data, refundId: input.data.refundId || undefined, actor: staff.userId }, fresh, session);
+    if (!resolved) return refused;
+    revalidatePath("/admin/payments");
+    revalidatePath("/admin/refunds");
+    return { message: "Provider evidence verified and case resolved." };
   } catch {
     return refused;
   }

@@ -176,3 +176,7 @@ Export the current catalog and coupon policies, verify the pre-cutover backup, c
 ## Phase 8C sandbox rollback
 
 Preserve the provider ledger and reconcile pending records before rolling back. See [Razorpay setup and rollback](RAZORPAY_SETUP.md).
+
+### Razorpay sandbox recovery
+
+Stop the sandbox before backup, preserve the original database and owner-only runtime metadata together, and keep the provider keys in their separate file. Verify open cases and pending refunds after resuming. See [Razorpay resume and rollback](RAZORPAY_SETUP.md#resume-backup-and-recovery).
