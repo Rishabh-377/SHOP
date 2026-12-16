@@ -46,6 +46,8 @@ jobs:
         run: npm run test:e2e
       - name: Verify the isolated Indian demo in Chrome
         run: npm run test:e2e:india
+      - name: Verify simulated Razorpay Standard Checkout in Chrome
+        run: npm run test:e2e:razorpay
 
   postgres:
     name: PostgreSQL migrations and inventory concurrency

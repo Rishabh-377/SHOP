@@ -1,3 +1,6 @@
+# Owner-only Razorpay sandbox configuration
+razorpay-sandbox.env
+
 # Dependencies and generated output
 node_modules/
 .next/

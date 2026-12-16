@@ -65,3 +65,7 @@ Privileged MFA, recovery and server-side staff session controls are implemented 
 ### Phase 8B review
 
 The INR preview, domestic quotes, tax configuration and financial document rehearsal are documented in [Indian commerce](../engineering/INDIAN_COMMERCE.md). Merchant tax review, compliance sign-off and a separately approved payment provider are release gates.
+
+## Phase 8C review checkpoint
+
+Review localhost INR checkout, Razorpay evidence, stock release and refunds. Real provider rehearsal and operational approval remain release gates. See [payment architecture](../engineering/PAYMENT_ARCHITECTURE.md).

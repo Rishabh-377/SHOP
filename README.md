@@ -16,7 +16,7 @@ Storefront · Customer accounts · Merchant operations · Inventory · Payments
 
 </div>
 
-> **Development status:** Verified local and staging-fixture workflows; not approved for live commerce. The current checkout is USD-based. Indian localization, payment integration, hosted operational checks and the privileged MFA cutover remain release gates.
+> **Development status** Existing USD Stripe checkout, synthetic Indian commerce and an isolated localhost Razorpay test profile are available. Live release has separate verification and approval gates.
 
 ## Overview
 
@@ -127,3 +127,7 @@ Run `npm run demo:india` on Node 24 with the usual locked install and native SQL
 Private repository · SHOP development project
 
 //Thank You
+
+## Razorpay sandbox
+
+See the [setup guide](docs/guides/RAZORPAY_SETUP.md) for the localhost launcher and the [payment architecture](docs/engineering/PAYMENT_ARCHITECTURE.md) for checkout and reporting.

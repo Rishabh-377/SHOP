@@ -119,14 +119,17 @@ export async function reconcileRazorpayPayment(config: RazorpayConfig, order: Pr
   if (!payment.captured || !["captured", "refunded"].includes(payment.status)) {
     if (!payment.captured && ["authorized", "failed"].includes(payment.status) && payment.currency === "INR" &&
         order.currency === "INR" && payment.amount === order.amount && !Array.isArray(order.notes)) {
-      const entry = await prisma.providerCheckout.findUnique({ where: { providerOrderId: order.id }, include: { attempt: true } });
-      if (entry && sameProvider(config, entry) && matchesOrder(order, entry, entry.attempt.totalAmount)) {
-        await prisma.providerCheckout.updateMany({
-          where: { attemptId: entry.attemptId, state: "LINKED", attempt: { status: "OPEN" },
-            ...(payment.status === "failed" ? { OR: [{ observedPaymentState: null }, { observedPaymentState: "FAILED" }] } : {}) },
-          data: { observedPaymentState: payment.status === "authorized" ? "AUTHORIZED" : "FAILED" },
-        });
-      }
+      await stockTransaction(async tx => {
+        if (guard && !await guard(tx)) return;
+        const entry = await tx.providerCheckout.findUnique({ where: { providerOrderId: order.id }, include: { attempt: true } });
+        if (entry && sameProvider(config, entry) && matchesOrder(order, entry, entry.attempt.totalAmount)) {
+          await tx.providerCheckout.updateMany({
+            where: { attemptId: entry.attemptId, state: "LINKED", attempt: { status: "OPEN" },
+              ...(payment.status === "failed" ? { OR: [{ observedPaymentState: null }, { observedPaymentState: "FAILED" }] } : {}) },
+            data: { observedPaymentState: payment.status === "authorized" ? "AUTHORIZED" : "FAILED" },
+          });
+        }
+      }, true);
     }
     return "OPEN";
   }
@@ -191,7 +194,9 @@ export async function reconcileRazorpayPayment(config: RazorpayConfig, order: Pr
     } });
     await tx.auditLog.create({ data: { action: "RAZORPAY_TEST_CAPTURE_RECORDED", targetId: saved.id } });
     await tx.providerPaymentIssue.updateMany({ where: { account: config.account, environment: config.environment,
-      attemptId: entry.attemptId, reason: "ORDER_CREATION_UNCONFIRMED", resolvedAt: null }, data: { resolvedAt: new Date() } });
+      attemptId: entry.attemptId, resolvedAt: null, OR: [
+        { reason: "ORDER_CREATION_UNCONFIRMED" }, { reason: "STOCK_CAPTURE_FAILED", providerReference: payment.id },
+      ] }, data: { resolvedAt: new Date() } });
     return "PAID";
   }, true).catch(async error => {
     if (!(error instanceof StockUnavailable)) throw error;

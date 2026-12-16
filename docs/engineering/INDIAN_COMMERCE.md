@@ -79,3 +79,7 @@ Captured totals use the same evidence in the overview, financial summary, sales 
 A reported refund must match an eligible capture by order, currency and original payment reference. Settled provider refunds require confirmation time, provider refund reference and charge evidence. A pending or requested SHOP refund can represent a verified commitment before provider confirmation. Synthetic refunds stay in the demo ledger. Conflicting or missing evidence is excluded from verified amounts and surfaced in reconciliation counts, labeled raw order/refund CSV rows, and the staff refund ledger. A conflicting committed refund currency or reference also blocks spending the refundable balance. Original records and provider exception history are retained.
 
 The financial summary includes all-time captured, committed, and settled amounts. Period analytics and sales CSV use capture date for sales and confirmation date for settled refunds. Reports can therefore show a refund from a purchase in a previous period. The evidence-review counts shown in Analytics are all-time. Customer reports use owned captures across the customer history. Issued credits are a separate document ledger by issue date. Raw order and refund exports include operational evidence labels and can include rows outside verified totals.
+
+## Razorpay INR sandbox
+
+Phase 8C uses the existing destination, shipping and GST quote for INR payments in a separate test profile. The paid order retains its tax snapshot. See [Razorpay setup](../guides/RAZORPAY_SETUP.md).
