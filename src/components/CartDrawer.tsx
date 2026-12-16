@@ -1,7 +1,8 @@
 "use client";
 
 import { catalogImage } from "@/lib/catalog-images";
-import { useEffect, useState } from "react";
+import { useModalFocus } from "@/components/storefront/useModalFocus";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCartStore } from "@/store/cartStore";
@@ -41,6 +42,8 @@ export function CartDrawer() {
     setIsMounted(true);
   }, []);
 
+  const drawer = useRef<HTMLElement>(null);
+  useModalFocus(drawer, isMounted && isOpen, closeCart);
   if (!isMounted) return null;
 
   const currencies = new Set(items.map(({ product }) => product.currency ?? "usd"));
@@ -92,14 +95,14 @@ export function CartDrawer() {
       {/* Backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm transition-opacity"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm shop-page-enter" aria-hidden="true"
           onClick={closeCart}
         />
       )}
 
       {/* Slide-out Drawer */}
-      <aside
-        className={`fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white shadow-2xl transition-transform duration-300 ease-in-out flex flex-col ${
+      <aside ref={drawer} role="dialog" aria-modal={isOpen || undefined} tabIndex={-1}
+        className={`shop-dialog fixed top-0 right-0 z-50 h-full w-full max-w-md bg-[var(--shop-paper)] shadow-2xl transition-transform duration-300 ease-in-out flex flex-col ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
         aria-label="Shopping Cart Drawer"
@@ -108,7 +111,7 @@ export function CartDrawer() {
         {/* Drawer Header */}
         <div className="flex items-center justify-between border-b border-slate-200/80 px-6 py-4">
           <div className="flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-indigo-600" />
+            <ShoppingBag className="w-5 h-5 text-[var(--shop-ink)]" />
             <h2 className="text-base font-bold text-slate-900">Your Cart</h2>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
               {items.reduce((sum, item) => sum + item.quantity, 0)}
@@ -274,7 +277,7 @@ export function CartDrawer() {
 
               <div className="pt-2 border-t border-slate-200 flex justify-between text-sm font-extrabold text-slate-900">
                 <span>{cartCurrency === "inr" ? "Before shipping and any additional tax" : "Estimated Total"}</span>
-                <span className="text-base text-indigo-600">{cartCurrency ? formatMoney(grandTotalInCents, cartCurrency) : "Mixed currencies"}</span>
+                <span className="text-base text-[var(--shop-ink)]">{cartCurrency ? formatMoney(grandTotalInCents, cartCurrency) : "Mixed currencies"}</span>
               </div>
             </div>
 

@@ -37,7 +37,7 @@ export function ProductImageGallery({
           fill
           priority
           sizes="(max-width: 768px) 100vw, 50vw"
-          className="object-cover object-center transition-all duration-300"
+          className="object-cover shop-page-enter object-center transition-all duration-300"
         />
         {activeImage === catalogPlaceholder && <p className="absolute inset-0 grid place-content-center text-slate-700">Photo unavailable</p>}
       </div>

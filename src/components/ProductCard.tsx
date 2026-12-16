@@ -52,11 +52,11 @@ export function ProductCard({ product }: ProductCardProps) {
   const photo = imageFailed ? catalogPlaceholder : catalogImage(product.slug ?? "", product.imageUrl);
 
   return (
-    <div className="group relative flex flex-col rounded-2xl bg-white border border-[#dbdfd2] p-2 sm:p-3 transition-all duration-300 hover:shadow-lg hover:border-slate-300">
+    <div className="shop-product-card group relative flex h-full flex-col">
       {/* Product Image Link Container */}
       <Link
         href={`/products/${product.slug || product.id}`}
-        className="relative aspect-[5/4] w-full overflow-hidden rounded-xl bg-slate-100 block"
+        className="shop-card-link"
         aria-label={`View details for ${product.title}`}
       >
         <Image
@@ -65,7 +65,7 @@ export function ProductCard({ product }: ProductCardProps) {
           onError={() => setImageFailed(true)}
           fill
           sizes="(max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-          className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
+          className="object-cover object-center"
         />
 
         {photo === catalogPlaceholder && <span className="absolute inset-0 grid place-content-center px-2 text-center text-xs text-[#535a4e]">Photo unavailable</span>}
@@ -90,7 +90,7 @@ export function ProductCard({ product }: ProductCardProps) {
           onClick={handleWishlistToggle}
           disabled={pending}
           aria-pressed={inWishlist}
-          className="absolute top-2.5 right-2.5 rounded-full bg-white/90 backdrop-blur-sm p-2 text-slate-400 hover:text-rose-500 shadow-sm transition-all active:scale-90"
+          className="absolute top-2.5 right-2.5 shop-card-wishlist shadow-sm active:scale-95"
           aria-label={inWishlist ? "Remove from wishlist" : "Add to wishlist"}
         >
           <Heart
@@ -101,14 +101,14 @@ export function ProductCard({ product }: ProductCardProps) {
         </button>
 
       {/* Product Information */}
-      <div className="mt-3 flex flex-1 flex-col justify-between">
+      <div className="mt-3 flex flex-1 flex-col justify-between px-2 pb-2">
         <div>
           {product.category && (
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--shop-ink)]">
               {product.category.name}
             </span>
           )}
-          <h3 className="text-sm font-semibold text-slate-900 line-clamp-2 group-hover:text-emerald-800 transition-colors">
+          <h3 className="text-base font-semibold leading-tight text-[var(--shop-ink)] break-words">
             <Link href={`/products/${product.slug || product.id}`}>
               {product.title}
             </Link>

@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/dm-sans";
 import "./globals.css";
+import "./storefront.css";
+import { RouteFrame } from "@/components/storefront/RouteFrame";
+import { Footer } from "@/components/storefront/Footer";
+import { publishedStorefront, storefrontAssetUrl, storefrontStyle } from "@/lib/storefront-brand";
 import { Navbar } from "@/components/Navbar";
 import { CartDrawer } from "@/components/CartDrawer";
 import { env } from "@/lib/env";
@@ -8,13 +13,16 @@ import { getCurrentCustomer } from "@/lib/auth";
 import { SavedWishlistProvider } from "@/components/SavedWishlist";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const storeBrand = await getPublicStore();
+  const [storeBrand, brand] = await Promise.all([getPublicStore(), publishedStorefront()]);
+  const noIndex = storeBrand.demo || !!process.env.SHOP_ENV?.match(/demo|sandbox|staging|fixture/);
   return {
-    title: { template: `%s | ${storeBrand.name}`, default: `${storeBrand.name} | ${storeBrand.headline}` },
-    description: storeBrand.description,
+    title: { template: "%s | " + brand.name, default: brand.seo.title || brand.name + " | " + brand.tagline },
+    description: brand.seo.description || brand.description,
     metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
-    openGraph: { title: storeBrand.name, description: storeBrand.description, siteName: storeBrand.name },
-    robots: { index: !storeBrand.demo, follow: !storeBrand.demo },
+    openGraph: { title: brand.seo.title || brand.name, description: brand.seo.description || brand.description, siteName: brand.name,
+      images: brand.socialImage ? [{ url: storefrontAssetUrl(brand.socialImage.id), alt: brand.socialImage.alt }] : [] },
+    icons: brand.favicon ? { icon: storefrontAssetUrl(brand.favicon) } : undefined,
+    robots: { index: !noIndex, follow: !noIndex },
   };
 }
 
@@ -23,13 +31,15 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [customer, branding] = await Promise.all([getCurrentCustomer(), getPublicStore()]);
+  const [customer, branding, profile] = await Promise.all([getCurrentCustomer(), getPublicStore(), publishedStorefront()]);
   return (
     <html lang="en">
-      <body className="min-h-screen flex flex-col antialiased bg-slate-50 text-slate-900 selection:bg-indigo-500 selection:text-white">
+      <body style={storefrontStyle(profile)} className="shop-public min-h-screen flex flex-col antialiased">
         <SavedWishlistProvider customerId={customer?.userId}>
-        <Navbar name={branding.name} announcement={branding.announcement} demo={branding.demo} />
-        <div className="flex-1 flex flex-col">{children}</div>
+        <Navbar name={profile.name} announcement={profile.announcement} demo={branding.demo} links={profile.navigation}
+          logo={profile.logo ? storefrontAssetUrl(profile.logo.id) : undefined} />
+        <RouteFrame>{children}</RouteFrame>
+        <Footer profile={profile} />
         <CartDrawer />
         </SavedWishlistProvider>
       </body>

@@ -105,7 +105,7 @@ export default async function ProductDetailPage({
   } catch {}
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="shop-product-layout shop-page-enter min-h-screen">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -144,7 +144,7 @@ export default async function ProductDetailPage({
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-16 space-y-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-start">
+        <div className="lg:sticky lg:top-24 grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-start">
           {/* Left Column: Image Gallery */}
           <ProductImageGallery
             mainImage={catalogImage(product.slug, product.imageUrl)}
@@ -153,7 +153,7 @@ export default async function ProductDetailPage({
           />
 
           {/* Right Column: Information & Checkout Box */}
-          <div className="flex flex-col bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
+          <div className="shop-product-description flex flex-col space-y-6">
             <div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
@@ -174,7 +174,7 @@ export default async function ProductDetailPage({
                 )}
               </div>
 
-              <h1 className="shop-display mt-2 text-3xl sm:text-5xl tracking-tight text-slate-900">
+              <h1 className="shop-display mt-2 text-[clamp(2.35rem,5vw,5.4rem)] leading-[.93] text-[var(--shop-ink)]">
                 {product.title}
               </h1>
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { catalogImage } from "@/lib/catalog-images";
-import { useState, useEffect } from "react";
+import { useModalFocus } from "@/components/storefront/useModalFocus";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Search, X, Loader2, ArrowRight } from "lucide-react";
@@ -35,12 +36,9 @@ export function SearchModal({
       return;
     }
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen]);
+  const dialog = useRef<HTMLDivElement>(null);
+  useModalFocus(dialog, isOpen, onClose);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -75,7 +73,7 @@ export function SearchModal({
       <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose} />
 
       {/* Search Dialog Box */}
-      <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden z-10">
+      <div ref={dialog} role="dialog" aria-label="Search catalog" aria-modal="true" tabIndex={-1} className="relative w-full max-w-2xl bg-[var(--shop-paper)] rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden z-10">
         <div className="p-4 border-b border-slate-100 flex items-center gap-3">
           <Search className="w-5 h-5 text-slate-400" />
           <input
@@ -83,15 +81,15 @@ export function SearchModal({
             maxLength={80}
             type="text"
             value={query}
-            autoFocus
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search products, materials, electronics, apparel..."
             className="w-full text-base text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
+          <button type="button" aria-label="Close search" className="min-h-11 px-2" onClick={onClose}><X size={20} /></button>
           {query && (
             <button
               type="button"
-              onClick={() => setQuery("")}
+              aria-label="Clear search" onClick={() => setQuery("")}
               className="p-1 rounded-full text-slate-400 hover:text-slate-700"
             >
               <X className="w-4 h-4" />
