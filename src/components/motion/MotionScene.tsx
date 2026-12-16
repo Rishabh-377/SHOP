@@ -30,7 +30,7 @@ export function MotionScene({ children, className, reduced = false }: {
         const rail = featured?.querySelector<HTMLElement>("[data-rail]");
         const progress = featured?.querySelector<HTMLElement>("[data-progress]");
         let focusListener: ((event: FocusEvent) => void) | undefined;
-        const context = gsap.context(() => {
+        const context = gsap.context(scope => {
           gsap.fromTo("[data-hero-copy]", { y: 24, clipPath: "inset(0 0 22% 0)" },
             { y: 0, clipPath: "inset(0 0 0% 0)", duration: .8, ease: "power3.out", clearProps: "transform,clipPath" });
           gsap.fromTo("[data-assembly]", { y: 28, opacity: .45 }, { y: 0, opacity: 1, duration: .8, stagger: .1, ease: "power3.out",
@@ -43,8 +43,13 @@ export function MotionScene({ children, className, reduced = false }: {
           }
           ScrollTrigger.batch(root.querySelectorAll("[data-reveal]"), {
             once: true, start: "top 91%", batchMax: 5,
-            onEnter: group => gsap.fromTo(group, { y: 18, opacity: .78 },
-              { y: 0, opacity: 1, duration: .48, stagger: .07, clearProps: "transform,opacity" }),
+            onEnter: group => {
+              if (attempt !== revision) return;
+              scope.add(() => {
+                gsap.fromTo(group, { y: 18, opacity: .78 },
+                  { y: 0, opacity: 1, duration: .48, stagger: .07, clearProps: "transform,opacity" });
+              });
+            },
           });
           const stage = root.querySelector("[data-stage]");
           if (stage) gsap.fromTo("[data-stage-wash]", { opacity: 0 }, { opacity: 1,

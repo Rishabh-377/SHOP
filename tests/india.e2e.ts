@@ -245,6 +245,13 @@ test("runs bounded editorial scrolling and retains a static mobile catalog", asy
   await page.getByRole("link", { name: "Skip to catalog" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#catalog$/);
+  const motion = page.getByRole("button", { name: "Motion: full" });
+  await motion.click();
+  await expect(stage).not.toHaveAttribute("data-enhanced");
+  expect(await page.locator("[data-reveal]").evaluateAll(cards =>
+    cards.every(card => !(card as HTMLElement).style.transform && !(card as HTMLElement).style.opacity))).toBe(true);
+  await page.getByRole("button", { name: "Motion: reduced" }).click();
+  await expect(stage).toHaveAttribute("data-enhanced", "true");
   await page.goto("/faq");
   await expect(page.getByRole("heading", { name: "Store information" })).toBeVisible();
   await page.goto("/");
