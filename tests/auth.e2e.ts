@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { Secret, TOTP } from "otpauth";
+import sharp from "sharp";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 type FixtureRole = "OWNER" | "FINANCE" | "MANAGER" | "ACTIVATE";
@@ -504,7 +505,8 @@ test("Proxy preserves private headers, redirects and framework asset exclusions"
     expect(headers["strict-transport-security"]).toBe("max-age=63072000; includeSubDomains; preload");
     const policy = headers["content-security-policy"];
     expect(policy).toContain("script-src 'self' 'unsafe-inline' https://js.stripe.com;");
-    expect(policy).toContain("frame-src https://js.stripe.com https://hooks.stripe.com;");
+    const isAdmin = new URL(response.url()).pathname.startsWith("/admin/");
+    expect(policy).toContain(`frame-src ${isAdmin ? "'self' " : ""}https://js.stripe.com https://hooks.stripe.com;`);
     expect(policy).toContain("frame-ancestors 'none'");
     expect(policy).not.toContain("'unsafe-eval'");
   }
@@ -778,6 +780,24 @@ test("publishes a private storefront draft with fresh MFA and honest mobile prev
   await signInStaff(page, "OWNER");
   await expect(page.getByRole("heading", { name: "Storefront studio" })).toBeVisible();
   await page.getByLabel("Hero headline").fill("Considered objects.");
+  const exported = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export profile JSON" }).click();
+  const profile = await exported;
+  expect(profile.suggestedFilename()).toBe("shop-storefront-profile-v1.json");
+  const file = await profile.path();
+  if (!file) throw new Error("Profile export unavailable");
+  await page.getByLabel("Hero headline").fill("Unsaved local change");
+  await page.getByLabel("Import profile JSON").setInputFiles(file);
+  await expect(page.getByRole("status").filter({ hasText: "Profile loaded." })).toBeVisible();
+  await expect(page.getByLabel("Hero headline")).toHaveValue("Considered objects.");
+  const upload = await sharp({ create: { width: 96, height: 96, channels: 3, background: "#222423" } }).png().toBuffer();
+  await page.getByLabel("Choose image").setInputFiles({ name: "fixture.png", mimeType: "image/png", buffer: upload });
+  await page.getByRole("button", { name: "Upload image" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Image added to the private library." })).toBeVisible();
+  const logo = page.getByRole("group", { name: "Logo", exact: true });
+  await logo.getByRole("combobox").selectOption({ index: 1 });
+  await logo.getByLabel("Alternative text").fill("Fixture brand mark");
+  const uploadedId = await logo.getByRole("combobox").inputValue();
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Draft saved." })).toBeVisible();
 
@@ -788,11 +808,18 @@ test("publishes a private storefront draft with fresh MFA and honest mobile prev
     await expect(shopper.getByRole("heading", { name: "Considered objects." })).toHaveCount(0);
     const privatePreview = await guest.request.get("/admin/settings/branding/preview", { maxRedirects: 0 });
     expect(privatePreview.status()).toBe(307);
+    expect((await guest.request.get(`/brand-assets/${uploadedId}`)).status()).toBe(404);
 
     await page.getByRole("link", { name: "Preview saved draft" }).click();
     await page.getByRole("link", { name: "Mobile", exact: true }).click();
     const frame = page.frameLocator('iframe[title="Private storefront preview"]');
     await expect(frame.getByRole("heading", { name: "Considered objects." })).toBeVisible();
+    const preview = await page.request.get("/admin/settings/branding/preview");
+    expect(preview.headers()["x-frame-options"]).toBe("SAMEORIGIN");
+    expect(preview.headers()["content-security-policy"]).toContain("frame-ancestors 'self'");
+    expect(preview.headers()["cache-control"]).toContain("no-store");
+    expect(preview.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+    await expect(frame.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveCSS("max-width", "390px");
     await page.getByRole("link", { name: "Reduced motion", exact: true }).click();
     await expect(frame.getByRole("heading", { name: "Considered objects." })).toBeVisible();
@@ -802,5 +829,8 @@ test("publishes a private storefront draft with fresh MFA and honest mobile prev
     await expect(page.getByRole("status").filter({ hasText: "The public storefront was updated." })).toBeVisible();
     await shopper.reload();
     await expect(shopper.getByRole("heading", { name: "Considered objects." })).toBeVisible();
+    const publicImage = await guest.request.get(`/brand-assets/${uploadedId}`);
+    expect(publicImage.status()).toBe(200);
+    expect(publicImage.headers()["content-type"]).toBe("image/webp");
   } finally { await guest.close(); }
 });

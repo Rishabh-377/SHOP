@@ -131,7 +131,8 @@
 .shop-product-card { background: var(--shop-paper); border: 1px solid var(--shop-line); border-radius: var(--shop-rsm); padding: var(--shop-s1); min-width: 0; transition: border-color var(--shop-hover); }
 .shop-product-card:hover { border-color: var(--shop-ink); }
 .shop-product-card .shop-card-link { position: relative; display: block; aspect-ratio: 1.05; overflow: hidden; border-radius: var(--shop-rxs); background: var(--shop-muted); }
-.shop-card-hover-arrow { position: absolute; bottom: 10px; right: 10px; background: var(--shop-paper); color: var(--shop-ink); border-radius: 50%; padding: 7px; }
+.shop-card-hover-arrow { opacity: 0; transition: opacity var(--shop-hover), translate var(--shop-hover); translate: -4px 4px; position: absolute; bottom: 10px; right: 10px; background: var(--shop-paper); color: var(--shop-ink); border-radius: 50%; padding: 7px; }
+.shop-card-link:focus-visible .shop-card-hover-arrow, .shop-card-link:hover .shop-card-hover-arrow { opacity: 1; translate: 0 0; }
 .shop-card-wishlist { min-width: 44px; min-height: 44px; display: grid; place-content: center; background: var(--shop-paper); color: var(--shop-ink); border-radius: 50%; }
 .shop-card-wishlist[aria-pressed=true] { background: var(--shop-accent); }
 .shop-footer { background: var(--shop-accent); color: var(--shop-ink); padding: clamp(2.5rem, 5vw, 5rem) var(--shop-gutter) 1rem; overflow: clip; }

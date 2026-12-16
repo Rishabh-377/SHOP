@@ -15,7 +15,7 @@ export function proxy(request: NextRequest) {
   }
 
   const brandPreview = path === "/admin/settings/branding/preview";
-  const previewShell = path === "/admin/settings/branding/preview-shell";
+  const adminDocument = path === "/admin" || path.startsWith("/admin/");
 
   // Existing security headers
   response.headers.set("X-Frame-Options", brandPreview ? "SAMEORIGIN" : "DENY");
@@ -50,7 +50,7 @@ export function proxy(request: NextRequest) {
     `img-src 'self' data: blob: https: http:`,
     `font-src 'self' https://fonts.gstatic.com`,
     `connect-src 'self' https://api.stripe.com https://m.stripe.com https://m.stripe.network${razorpayApi}${razorpayHost}`,
-    `frame-src ${previewShell ? "'self' " : ""}https://js.stripe.com https://hooks.stripe.com${razorpayHost}${razorpayApi}`,
+    `frame-src ${adminDocument ? "'self' " : ""}https://js.stripe.com https://hooks.stripe.com${razorpayHost}${razorpayApi}`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

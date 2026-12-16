@@ -6,7 +6,7 @@ import { catalogImage, catalogPlaceholder } from "@/lib/catalog-images";
 import Link from "next/link";
 import { formatMoney } from "@/lib/money";
 import { useSavedWishlist } from "@/components/SavedWishlist";
-import { Heart } from "lucide-react";
+import { ArrowUpRight, Heart } from "lucide-react";
 
 interface ProductCardProps {
   product: {
@@ -61,29 +61,28 @@ export function ProductCard({ product }: ProductCardProps) {
       >
         <Image
           src={photo}
-          alt={photo === catalogPlaceholder ? "" : product.title}
+          alt=""
           onError={() => setImageFailed(true)}
           fill
           sizes="(max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
           className="object-cover object-center"
         />
 
-        {photo === catalogPlaceholder && <span className="absolute inset-0 grid place-content-center px-2 text-center text-xs text-[#535a4e]">Photo unavailable</span>}
-        {/* Status and Discount Badges */}
-        <div className="absolute top-2.5 left-2.5 flex flex-col gap-1">
-          {hasSavings && (
-            <span className="rounded-full bg-emerald-800 px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase text-white shadow-sm">
-              Save {Math.round(((product.compareAtCents! - product.priceInCents) / product.compareAtCents!) * 100)}%
-            </span>
-          )}
-          {isOutOfStock && (
-            <span className="rounded-full bg-slate-900/80 backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-semibold text-white">
-              Sold Out
-            </span>
-          )}
-        </div>
-
+        <span className="shop-card-hover-arrow" aria-hidden="true"><ArrowUpRight size={16} /></span>
       </Link>
+      {photo === catalogPlaceholder && <span className="pointer-events-none absolute inset-x-0 top-0 grid aspect-[1.05] place-content-center px-2 text-center text-xs text-[#535a4e]">Photo unavailable</span>}
+      <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-col gap-1">
+        {hasSavings && (
+          <span className="rounded-full bg-emerald-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
+            Save {Math.round(((product.compareAtCents! - product.priceInCents) / product.compareAtCents!) * 100)}%
+          </span>
+        )}
+        {isOutOfStock && (
+          <span className="rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+            Sold Out
+          </span>
+        )}
+      </div>
       {/* Wishlist Heart Action Button */}
         <button
           type="button"
@@ -120,7 +119,7 @@ export function ProductCard({ product }: ProductCardProps) {
             {formatMoney(product.priceInCents, product.currency ?? "usd")}
           </span>
           {hasSavings && (
-            <span className="text-xs text-slate-400 line-through">
+            <span className="text-xs text-[var(--shop-ink)] line-through">
               {formatMoney(product.compareAtCents!, product.currency ?? "usd")}
             </span>
           )}

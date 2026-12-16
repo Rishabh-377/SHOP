@@ -5,13 +5,21 @@ Use the current engineering and operational guides for development. Historical r
 ## Engineering
 - [Privileged authentication](engineering/PRIVILEGED_AUTHENTICATION.md)
 - [Payment architecture](engineering/PAYMENT_ARCHITECTURE.md)
+- [White-label architecture](engineering/WHITE_LABEL_ARCHITECTURE.md)
 - [Architecture](engineering/ARCHITECTURE.md)
 - [Project context](engineering/PROJECT_CONTEXT.md)
 - [Task and verification ledger](engineering/TASKS.md)
 - [Known issues](engineering/BUGS.md)
 - [Dependency maintenance](engineering/DEPENDENCY_MAINTENANCE.md)
 
+## Design
+
+- [Design system](design/DESIGN_SYSTEM.md)
+- [Motion system](design/MOTION_SYSTEM.md)
+- [Reference audit](design/REFERENCE_MOTION_AUDIT.md)
+
 ## Operations
+- [Merchant storefront setup](guides/MERCHANT_SETUP.md)
 - [Commercial demo](guides/DEMO_GUIDE.md)
 - [Deployment and rollback](guides/DEPLOYMENT.md)
 - [Razorpay sandbox setup](guides/RAZORPAY_SETUP.md)

@@ -44,6 +44,12 @@ export const storefrontProfileSchema = z.object({
   seo: z.object({ title: text(100), description: text(180) }).strict(),
   motion: z.object({ hero: z.boolean(), horizontal: z.boolean(), marquee: z.boolean(), accents: z.boolean() }).strict(),
 }).strict().superRefine(({ colors }, context) => {
+  if (contrast(colors.ink, "#ffffff") < 4.5 || contrast(colors.ink, "#e8e2d9") < 4.5) {
+    context.addIssue({ code: "custom", path: ["colors", "ink"], message: "Ink must remain legible on neutral cards and controls." });
+  }
+  if (contrast("#222423", colors.paper) < 4.5) {
+    context.addIssue({ code: "custom", path: ["colors", "paper"], message: "The paper must keep dark transactional text legible." });
+  }
   for (const surface of ["paper", "accent", "feature"] as const) {
     if (contrast(colors.ink, colors[surface]) < 4.5) context.addIssue({ code: "custom", path: ["colors", surface],
       message: "The foreground and surface must reach 4.5:1 contrast." });

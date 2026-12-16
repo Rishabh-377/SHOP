@@ -201,7 +201,7 @@ export default function CheckoutPage() {
           <ShoppingBag className="w-8 h-8" />
         </div>
         <h1 className="text-2xl font-bold text-slate-900">Your cart is empty</h1>
-        <p className="mt-2 text-sm text-slate-500 max-w-sm">
+        <p className="mt-2 text-sm text-[var(--shop-ink)] max-w-sm">
           Please add items to your cart before proceeding to checkout.
         </p>
         <Link

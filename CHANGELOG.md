@@ -128,3 +128,9 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Persisted sandbox identity, staff MFA and pending payment recovery across restarts.
 - Added durable polling backoff and operator escalation, authenticated failed-refund recovery, and audited financial exception resolution.
 - Added deterministic browser restart and separate refund approval journeys.
+
+## Phase 8D storefront and branding
+
+- Added an editorial storefront with a responsive collection track, shared commerce layout and a persistent reduced-motion control.
+- Added a protected merchant studio, private previews, compatible image uploads, portable profiles and audited fresh-MFA revision publishing and restore.
+- Preserved payment and order authority and extended both isolated database workflows with additive branding migrations. See the [verification ledger](docs/engineering/TASKS.md#phase-8d-white-label-storefront).

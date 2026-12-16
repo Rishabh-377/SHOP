@@ -10,7 +10,7 @@ export function Footer({ profile }: { profile: StorefrontProfile }) {
   const path = usePathname();
   if (path.startsWith("/admin")) return null;
   return <footer className="shop-footer">
-    <MotionScene reduced={path.startsWith("/checkout") || path.startsWith("/orders") || !profile.motion.accents}>
+    <MotionScene reduced={!(path === "/" || path.startsWith("/products/")) || !profile.motion.accents}>
       <div className="shop-footer-top">
         <section><h2>{profile.name}</h2>{profile.footer && <p>{profile.footer}</p>}<Link href="/contact">Contact</Link></section>
         <section><h2>Explore</h2><div className="grid">

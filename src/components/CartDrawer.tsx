@@ -106,6 +106,7 @@ export function CartDrawer() {
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
         aria-label="Shopping Cart Drawer"
+        aria-hidden={!isOpen}
         inert={!isOpen}
       >
         {/* Drawer Header */}

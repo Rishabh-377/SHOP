@@ -191,7 +191,7 @@ export default async function ProductDetailPage({
                   {formatMoney(product.priceInCents, product.currency ?? "usd")}
                 </span>
                 {hasSavings && (
-                  <span className="text-lg text-slate-400 line-through">
+                  <span className="text-lg text-[var(--shop-ink)] line-through">
                     {formatMoney(product.compareAtCents!, product.currency ?? "usd")}
                   </span>
                 )}
@@ -262,7 +262,7 @@ export default async function ProductDetailPage({
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                 Frequently Paired Together
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-[var(--shop-ink)] mt-1">
                 Complementary essentials precision-engineered for seamless utility.
               </p>
             </div>
