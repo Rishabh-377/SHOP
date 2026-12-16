@@ -21,6 +21,7 @@ const fixture = vi.hoisted(() => ({
   deferred: [] as Array<() => Promise<void>>,
 }));
 vi.mock("./prisma", () => ({ get prisma() { return fixture.db; } }));
+vi.mock("./storefront-brand", () => ({ publishedStorefront: async () => ({ name: "Identity Fixture Shop" }) }));
 vi.mock("./identity-mail", () => ({
   identityLink: (route: string, code: string) => `http://127.0.0.1:3000${route}#${code}`,
   sendIdentityMail: fixture.email,
@@ -143,7 +144,8 @@ it("verifies a new email, keeps the customer ID and notifies the old mailbox", a
     const current = await fixture.db.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(current.email).toBe(email);
     expect(current.updatedAt.getTime()).toBeGreaterThan(fixture.user.version);
-    expect(fixture.email.mock.calls[1].slice(0, 2)).toEqual([user.email, "Your SHOP email changed"]);
+    expect(fixture.email.mock.calls[0].slice(0, 2)).toEqual([email, "Confirm your new Identity Fixture Shop email"]);
+    expect(fixture.email.mock.calls[1].slice(0, 2)).toEqual([user.email, "Your Identity Fixture Shop email changed"]);
   } finally { fixture.user = null; }
 });
 

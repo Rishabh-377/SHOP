@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 import { createDatabaseAdapter } from "../../scripts/prisma-adapter.cjs";
-import { defaultStorefront } from "./storefront-brand";
+import { defaultStorefront, publishedStorefront } from "./storefront-brand";
 import { readStorefrontProfile, storefrontProfileSchema } from "./storefront-profile";
 import { decodeStorefrontImage, saveStorefrontAsset, storefrontImage } from "./storefront-assets";
 import { editStorefront, publishStorefront } from "./storefront-publication";
@@ -96,6 +96,7 @@ it("protects the draft from concurrent writes and atomically releases only the p
   expect(outcomes.filter(item => "message" in item)).toHaveLength(1);
   const draft = await second.storefrontWorkspace.findUniqueOrThrow({ where: { id: "store" } });
   expect(draft.publishedId).toBeNull();
+  expect((await publishedStorefront()).name).toBe(baseline.name);
   expect((await storefrontImage(imageId, true)).status).toBe(404);
   expect(await publishStorefront(owner, 1, "publish", null, denied)).toBe(false);
   expect(await publishStorefront(catalog, 1, "publish", null, allowed)).toBe(false);
@@ -103,6 +104,7 @@ it("protects the draft from concurrent writes and atomically releases only the p
   expect(await publishStorefront(owner, 1, "publish", null, allowed)).toBe(true);
   const live = await second.storefrontWorkspace.findUniqueOrThrow({ where: { id: "store" }, include: { published: true } });
   expect(live.published?.payload).toBe(draft.draft);
+  expect((await publishedStorefront()).name).toBe(readStorefrontProfile(draft.draft)?.name);
   expect((await storefrontImage(imageId, true)).status).toBe(200);
   expect(await second.auditLog.count({ where: { action: "STOREFRONT_PUBLISH", userId: owner } })).toBe(1);
 });
