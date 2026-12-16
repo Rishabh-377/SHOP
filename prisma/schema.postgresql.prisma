@@ -731,3 +731,32 @@ model ProviderWebhookEvent {
   @@index([processedAt, retryAt, createdAt])
   @@map("provider_webhook_events")
 }
+
+model StorefrontWorkspace {
+  id           String @id
+  version      Int @default(0)
+  draft        String?
+  publishedId  String? @map("published_id")
+  published    StorefrontRevision? @relation(fields: [publishedId], references: [id], onDelete: Restrict)
+  @@map("storefront_workspace")
+}
+
+model StorefrontRevision {
+  id         String @id @default(cuid())
+  payload    String
+  actor      String
+  createdAt  DateTime @default(now()) @map("created_at")
+  workspaces StorefrontWorkspace[]
+  @@index([createdAt])
+  @@map("storefront_revisions")
+}
+
+model StorefrontAsset {
+  id           String @id
+  bytes        Bytes
+  width        Int
+  height       Int
+  createdAt    DateTime @default(now()) @map("created_at")
+  publishedAt  DateTime? @map("published_at")
+  @@map("storefront_assets")
+}

@@ -772,3 +772,35 @@ test("rejects the USD editor already open when an owner reprices the store in IN
     await expect(page.getByLabel("Price (INR)")).toHaveValue("1699.00");
   } finally { await other.close(); }
 });
+
+test("publishes a private storefront draft with fresh MFA and honest mobile preview", async ({ page, browser, baseURL }) => {
+  await page.goto("/admin/settings/branding");
+  await signInStaff(page, "OWNER");
+  await expect(page.getByRole("heading", { name: "Storefront studio" })).toBeVisible();
+  await page.getByLabel("Hero headline").fill("Considered objects.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Draft saved." })).toBeVisible();
+
+  const guest = await browser.newContext({ baseURL });
+  try {
+    const shopper = await guest.newPage();
+    await shopper.goto("/");
+    await expect(shopper.getByRole("heading", { name: "Considered objects." })).toHaveCount(0);
+    const privatePreview = await guest.request.get("/admin/settings/branding/preview", { maxRedirects: 0 });
+    expect(privatePreview.status()).toBe(307);
+
+    await page.getByRole("link", { name: "Preview saved draft" }).click();
+    await page.getByRole("link", { name: "Mobile", exact: true }).click();
+    const frame = page.frameLocator('iframe[title="Private storefront preview"]');
+    await expect(frame.getByRole("heading", { name: "Considered objects." })).toBeVisible();
+    await expect(page.locator("iframe")).toHaveCSS("max-width", "390px");
+    await page.getByRole("link", { name: "Reduced motion", exact: true }).click();
+    await expect(frame.getByRole("heading", { name: "Considered objects." })).toBeVisible();
+    await page.getByRole("link", { name: "Return to editor" }).click();
+    await freshCredentials(page, staffFixture("OWNER"));
+    await page.getByRole("button", { name: "Apply publication" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "The public storefront was updated." })).toBeVisible();
+    await shopper.reload();
+    await expect(shopper.getByRole("heading", { name: "Considered objects." })).toBeVisible();
+  } finally { await guest.close(); }
+});

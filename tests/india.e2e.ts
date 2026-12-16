@@ -231,3 +231,34 @@ test("preserves historical USD and provisions synthetic intra-state and inter-st
     await expect(page.getByText(tax, { exact: true })).toBeVisible();
   }
 });
+
+test("runs bounded editorial scrolling and retains a static mobile catalog", async ({ page, browser, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Good things for everyday." })).toBeVisible();
+  const stage = page.locator("[data-horizontal]");
+  await expect(stage).toHaveAttribute("data-enhanced", "true");
+  const card = page.locator("[data-hero-card]").first();
+  const before = await card.evaluate(node => getComputedStyle(node).transform);
+  await page.evaluate(() => window.scrollTo(0, 420));
+  await expect.poll(() => card.evaluate(node => getComputedStyle(node).transform)).not.toBe(before);
+  await page.getByRole("link", { name: "Skip to catalog" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#catalog$/);
+  await page.goto("/faq");
+  await expect(page.getByRole("heading", { name: "Store information" })).toBeVisible();
+  await page.goto("/");
+  await expect(stage).toHaveAttribute("data-enhanced", "true");
+  expect(await stage.count()).toBe(1);
+  const mobile = await browser.newContext({ baseURL, reducedMotion: "reduce", hasTouch: true,
+    viewport: { width: 320, height: 740 }, isMobile: true });
+  try {
+    const small = await mobile.newPage();
+    await small.goto("/");
+    await expect(small.getByRole("heading", { name: "Good things for everyday." })).toBeVisible();
+    await expect(small.locator("[data-enhanced]")).toHaveCount(0);
+    expect(await small.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await small.getByRole("link", { name: "Explore the collection" }).click();
+    await expect(small.getByRole("heading", { name: "Shop the collection" })).toBeVisible();
+  } finally { await mobile.close(); }
+});

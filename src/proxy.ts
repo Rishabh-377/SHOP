@@ -14,8 +14,11 @@ export function proxy(request: NextRequest) {
     response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   }
 
+  const brandPreview = path === "/admin/settings/branding/preview";
+  const previewShell = path === "/admin/settings/branding/preview-shell";
+
   // Existing security headers
-  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("X-Frame-Options", brandPreview ? "SAMEORIGIN" : "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set(
     "Permissions-Policy",
@@ -47,11 +50,11 @@ export function proxy(request: NextRequest) {
     `img-src 'self' data: blob: https: http:`,
     `font-src 'self' https://fonts.gstatic.com`,
     `connect-src 'self' https://api.stripe.com https://m.stripe.com https://m.stripe.network${razorpayApi}${razorpayHost}`,
-    `frame-src https://js.stripe.com https://hooks.stripe.com${razorpayHost}${razorpayApi}`,
+    `frame-src ${previewShell ? "'self' " : ""}https://js.stripe.com https://hooks.stripe.com${razorpayHost}${razorpayApi}`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,
-    `frame-ancestors 'none'`,
+    `frame-ancestors ${brandPreview ? "'self'" : "'none'"}`,
   ].join("; ");
 
   response.headers.set("Content-Security-Policy", csp);
