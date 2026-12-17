@@ -57,7 +57,7 @@
   "devDependencies": {
     "@eslint-react/eslint-plugin": "5.30.8",
     "@next/eslint-plugin-next": "16.5.1",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@types/node": "^24.0.0",
     "@types/qrcode": "1.5.6",
     "@types/react": "^19.3.3",
