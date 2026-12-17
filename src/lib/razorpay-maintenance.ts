@@ -8,6 +8,7 @@ const maxAttempts = 8;
 const scope = (config: RazorpayConfig) => ({ account: config.account, environment: config.environment });
 
 export async function expireRazorpayReservations(config: RazorpayConfig, now: Date) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") throw new Error("Commerce operations are disabled.");
   const candidates = await prisma.providerCheckout.findMany({
     where: { ...scope(config), provider: "RAZORPAY", attempt: { status: "OPEN", reservationExpiresAt: { lte: now } } },
     select: { attemptId: true }, take: 12, orderBy: { updatedAt: "asc" },
@@ -37,6 +38,7 @@ export async function expireRazorpayReservations(config: RazorpayConfig, now: Da
 }
 
 export async function reconcileOrder(config: RazorpayConfig, client: RazorpayClient, orderId: string, paymentId?: string) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") throw new Error("Commerce operations are disabled.");
   const [order, result] = await Promise.all([client.order(orderId),
     paymentId ? client.payment(paymentId).then(item => ({ items: [item] })) : client.payments(orderId)]);
   if (order.id !== orderId || result.items.some(item => item.order_id !== orderId || (paymentId && item.id !== paymentId))) {
@@ -52,6 +54,7 @@ export async function reconcileOrder(config: RazorpayConfig, client: RazorpayCli
 
 export async function runRazorpayMaintenance(config: RazorpayConfig, client: RazorpayClient, now: Date,
   reconcileRefund: (id: string) => Promise<void>) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") throw new Error("Commerce operations are disabled.");
   const due = { ...scope(config), processedAt: null, attempts: { lt: maxAttempts },
     OR: [{ retryAt: null }, { retryAt: { lte: now } }] };
   const events = await prisma.providerWebhookEvent.findMany({ where: due, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 5 });
@@ -95,6 +98,7 @@ const minute = 60_000;
 const day = 24 * 60 * minute;
 
 export async function pollRazorpayCheckouts(config: RazorpayConfig, client: RazorpayClient, now: Date) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") throw new Error("Commerce operations are disabled.");
   const due = { ...scope(config), provider: "RAZORPAY", providerOrderId: { not: null },
     state: { in: ["CREATING", "LINKED", "EXPIRED"] }, pollStoppedAt: null,
     AND: [

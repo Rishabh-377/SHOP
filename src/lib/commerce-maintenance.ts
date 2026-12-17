@@ -36,6 +36,8 @@ export async function inspectCommerceHealth(now = new Date()) {
 }
 
 export async function runCommerceMaintenance(now = new Date()) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1")
+    throw new Error("Commerce maintenance is disabled in the public demo.");
   const lease = randomUUID();
   const leaseUntil = new Date(now.getTime() + 180_000);
   const claimed = await stockTransaction(async tx => {

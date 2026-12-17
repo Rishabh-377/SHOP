@@ -548,3 +548,16 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 - [x] Local verification passed with 228 automated tests, 39 storefront/authentication Chrome tests, 5 India Chrome tests, 4 Razorpay fixture Chrome tests and 115 PostgreSQL integration tests. The two optional evidence tests passed separately.
 - [x] Locked installation, both production builds, both schema validations, ESLint, lint acceptance, TypeScript, lockfile integrity and both npm audit scopes passed. Historical SQL and dependency files are unchanged.
 - [ ] Independent CTO review and owner visual approval remain open.
+
+## Phase 8D.1 public demo
+
+- [x] Prepare opt-in public-demo runtime, isolated simulated checkout and branding, read-only merchant showcase and guarded synthetic PostgreSQL provisioning.
+- [x] Prepare disabled-auto-deploy Render configuration and operator runbook.
+- [ ] Obtain independent CTO review and owner authorization before creating resources or deploying.
+- [ ] Verify hosted Render and Neon behavior after authorized provisioning.
+
+### Local verification evidence
+
+The isolated production-mode public demo passed its Chrome journey, including search, filtering, wishlist, cart, illustrative GST, simulated confirmation, private tracking, branding isolation, route denial and CSRF checks. Provisioning passed twice on the same disposable database. A separate unmarked nonempty database was refused and its fixture record remained intact.
+
+The complete local regression run passed 237 automated tests, 48 Chrome tests and 115 PostgreSQL integration tests. Both schema validations, both production builds, locked installation, TypeScript, ESLint, seven negative ESLint cases, five TypeScript diagnostic checks, lockfile provenance and both npm audit scopes passed. The browser suite skipped two optional visual-evidence capture tests. The 39 historical SQL files are unchanged. See the [local screenshots and resource measurements](../evidence/phase8d1/). Hosted CI and provider-specific verification remain separate gates.

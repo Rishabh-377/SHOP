@@ -1,7 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-export function proxy(request: NextRequest) {
+import { publicDemoRequested, publicDemoPathAllowed, validatePublicDemo } from "../scripts/public-demo-config.cjs";
+import { createDemoLimiter } from "./lib/public-demo/security";
+import { verifyPublicDemoDatabase } from "../scripts/public-demo-database.cjs";
+const demoReadLimit = createDemoLimiter(1000, 180);
+export async function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
   const path = request.nextUrl.pathname;
+  if (publicDemoRequested()) {
+    const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow",
+      "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY" };
+    try {
+      validatePublicDemo();
+      if (!publicDemoPathAllowed(path, request.method, request.headers.has("next-action")))
+        return new NextResponse("Not found", { status: 404, headers });
+      if (request.method === "GET" && !path.startsWith("/api/health") && !path.startsWith("/api/ready") &&
+          !path.startsWith("/demo/") && !path.startsWith("/brand-assets/")) {
+        const client = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "anonymous";
+        if (!demoReadLimit(client)) return new NextResponse("Please try again later", { status: 429, headers: { ...headers, "Retry-After": "60" } });
+      }
+      if (path !== "/api/health") await verifyPublicDemoDatabase();
+    } catch {
+      return new NextResponse("Demo temporarily unavailable", { status: 503, headers });
+    }
+  }
   const brandPreview = path === "/admin/settings/branding/preview";
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete("x-shop-preview-document");
@@ -60,6 +81,10 @@ export function proxy(request: NextRequest) {
   ].join("; ");
 
   response.headers.set("Content-Security-Policy", csp);
+  if (publicDemoRequested()) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Cache-Control", "private, no-store");
+  }
 
   return response;
 }

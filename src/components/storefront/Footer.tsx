@@ -6,7 +6,7 @@ import { MotionScene } from "@/components/motion/MotionScene";
 import { MotionPreference } from "@/components/motion/MotionControls";
 import type { StorefrontProfile } from "@/lib/storefront-profile";
 
-export function Footer({ profile, preview = false, reduced = false }: { profile: StorefrontProfile; preview?: boolean; reduced?: boolean }) {
+export function Footer({ profile, preview = false, reduced = false, publicDemo = false }: { profile: StorefrontProfile; preview?: boolean; reduced?: boolean; publicDemo?: boolean }) {
   const path = usePathname();
   if (!preview && path.startsWith("/admin")) return null;
   return <footer className="shop-footer">
@@ -14,7 +14,11 @@ export function Footer({ profile, preview = false, reduced = false }: { profile:
       <div className="shop-footer-top">
         <section><h2>{profile.name}</h2>{profile.footer && <p>{profile.footer}</p>}<StorefrontLink preview={preview} href="/contact">Contact</StorefrontLink></section>
         <section><h2>Explore</h2><div className="grid">
-          <StorefrontLink preview={preview} href="/#catalog">Catalog</StorefrontLink><StorefrontLink preview={preview} href="/faq">Store information</StorefrontLink><StorefrontLink preview={preview} href="/account/orders">Order history</StorefrontLink>
+          <StorefrontLink preview={preview} href="/#catalog">Catalog</StorefrontLink><StorefrontLink preview={preview} href="/faq">Store information</StorefrontLink>{publicDemo ? <>
+            <StorefrontLink href="/demo/orders">Demo orders</StorefrontLink>
+            <StorefrontLink href="/demo/merchant">Merchant showcase</StorefrontLink>
+            <StorefrontLink href="/demo/brand">Try branding</StorefrontLink>
+          </> : <StorefrontLink preview={preview} href="/account/orders">Order history</StorefrontLink>}
           {profile.social.map(link => <StorefrontLink preview={preview} href={link.href} key={link.href}>{link.label}</StorefrontLink>)}
         </div></section>
         <section><h2>Policies</h2><div className="grid">

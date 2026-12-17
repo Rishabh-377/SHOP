@@ -51,6 +51,8 @@ export function validRazorpaySignature(secret: string, message: string | Uint8Ar
 }
 
 export function razorpayClient(config: RazorpayConfig) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1")
+    throw new Error("Payments are disabled in the public demo.");
   async function call<T>(path: string, schema: z.ZodType<T>, operation?: { body: object; key?: string }): Promise<T> {
     const response = await fetch(endpoint + path, {
       method: operation ? "POST" : "GET", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(6000),

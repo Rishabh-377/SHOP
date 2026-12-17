@@ -17,13 +17,15 @@ function createDatabaseAdapter(connectionString) {
     if (["commercial-demo", "india-demo", "local-development"].includes(process.env.SHOP_ENV)) {
       throw new Error("The local SHOP launcher requires SQLite.");
     }
+    if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1")
+      require("./public-demo-config.cjs").validatePublicDemo();
     const { PrismaPg } = require("@prisma/adapter-pg");
     const url = new URL(connectionString);
     const schema = url.searchParams.get("schema") ?? "public";
     if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(schema)) throw new Error("Invalid PostgreSQL schema.");
     if (url.searchParams.has("options")) throw new Error("PostgreSQL URL options cannot override SHOP connection settings.");
     url.searchParams.delete("schema");
-    return new PrismaPg({ connectionString: url.href, max: 10, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, options: `-c search_path="${schema}",pg_catalog -c timezone=UTC` }, { schema });
+    return new PrismaPg({ connectionString: url.href, max: process.env.SHOP_ENV === "public-demo" ? 3 : 10, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, options: process.env.SHOP_ENV === "public-demo" ? "-c default_transaction_read_only=on -c timezone=UTC" : `-c search_path="${schema}",pg_catalog -c timezone=UTC` }, { schema });
   }
   throw new Error("Configure a supported SQLite or PostgreSQL database URL.");
 }

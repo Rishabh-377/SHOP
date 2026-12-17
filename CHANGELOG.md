@@ -152,3 +152,8 @@ Kept product details in normal document flow and measured the horizontal showcas
 ## Phase 8D final acceptance
 
 Kept the horizontal showcase mounted across blocking overlays, corrected empty and mixed-verification review summaries, and replaced unverified demo artwork with reproducible original illustrations. Added focused browser and rendering regressions and refreshed synthetic visual evidence.
+
+## Unreleased — Phase 8D.1
+
+- Added an opt-in public demo profile, isolated simulated checkout and temporary branding, guarded PostgreSQL provisioning and a read-only merchant showcase.
+- Prepared Render configuration, security documentation and local production verification. No cloud deployment was performed.

@@ -1,0 +1,9 @@
+{
+  "notice": "Fictional reporting examples only. No payment provider or tax documents.",
+  "customers": [{"label":"Sample customer A"},{"label":"Sample customer B"}],
+  "orders": [
+    {"reference":"SAMPLE-101","customer":"Sample customer A","amount":149900,"currency":"inr","fulfillment":"DELIVERED"},
+    {"reference":"SAMPLE-102","customer":"Sample customer B","amount":79900,"currency":"inr","fulfillment":"PROCESSING"}
+  ],
+  "refunds": [{"reference":"SAMPLE-R101","order":"SAMPLE-101","amount":29900,"currency":"inr","status":"ILLUSTRATIVE"}]
+}

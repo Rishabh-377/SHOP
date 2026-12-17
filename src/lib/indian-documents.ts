@@ -62,6 +62,7 @@ async function nextNumber(tx: Prisma.TransactionClient, prefix: string, issuedAt
 }
 
 export async function issueDispatchDocument(tx: Prisma.TransactionClient, order: Order, actorId: string, now = new Date()) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") return false;
   if (!localIndiaDemo() || !order.orderNumber?.startsWith("DEMO-IN-") || order.paymentIntentId ||
       order.currency !== "inr" || order.paymentStatus !== "PAID" || !order.financialSnapshot) return false;
   const key = `INVOICE:${order.id}`;
@@ -84,6 +85,7 @@ export async function issueDispatchDocument(tx: Prisma.TransactionClient, order:
 }
 
 export async function issueReturnCredit(input: { returnId: string; refundId: string; actorId: string }, guard: FreshGuard) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") return false;
   if (!localIndiaDemo()) return false;
   return stockTransaction(async tx => {
     if (!await guard(tx) || !await staffAllowed(tx, input.actorId, "refunds.approve")) return false;

@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 
-if (!process.env.STRIPE_SECRET_KEY && process.env.NODE_ENV === "production") {
+if (!process.env.STRIPE_SECRET_KEY && process.env.NODE_ENV === "production" && process.env.SHOP_ENV !== "public-demo") {
   throw new Error("STRIPE_SECRET_KEY must be set in production");
 }
 

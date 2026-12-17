@@ -68,6 +68,7 @@ export async function fetchRazorpayRefund(config: RazorpayConfig, client: Razorp
 }
 
 export async function executeRazorpayRefund(config: RazorpayConfig, client: RazorpayClient, id: string, now = new Date()) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") throw new Error("Refunds are disabled.");
   if (process.env.SHOP_ENABLE_RAZORPAY_TEST_REFUNDS !== "1") return;
   const refund = await stockTransaction(async tx => {
     const row = await tx.refund.findUnique({ where: { id } });

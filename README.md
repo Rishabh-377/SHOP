@@ -132,3 +132,7 @@ Private repository · SHOP development project
 ## Razorpay sandbox
 
 See the [setup guide](docs/guides/RAZORPAY_SETUP.md) for the localhost launcher and the [payment architecture](docs/engineering/PAYMENT_ARCHITECTURE.md) for checkout and reporting.
+
+## Public interactive demo
+
+Phase 8D.1 prepares a free-tier Render and Neon deployment profile. It provides isolated simulated checkout, browser-specific branding and a read-only merchant showcase. Cloud creation and deployment require explicit owner approval. See the [deployment guide](docs/guides/PUBLIC_DEMO_DEPLOYMENT.md), [architecture](docs/engineering/PUBLIC_DEMO_ARCHITECTURE.md) and [threat model](docs/engineering/PUBLIC_DEMO_THREAT_MODEL.md).
