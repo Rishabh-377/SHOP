@@ -523,12 +523,12 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 
 - [x] Removed whole-grid sticky positioning. The showcase measures content and falls back to native scrolling on short viewports and touch devices.
 - [x] Added shared overlay scroll locking, focus restoration, image enlargement and route feedback. Covered long product content, hit testing, keyboard, touch, reduced motion and script-free navigation in production-mode Chrome.
-- [x] Added 48 original catalog illustrations and preserved eight existing images. Confirm the licensing provenance of those eight before public distribution. See [image sources](../design/DEMO_IMAGE_SOURCES.md).
+- [x] Added 48 original catalog illustrations. The eight earlier images were replaced in the final acceptance correction. See [image sources](../design/DEMO_IMAGE_SOURCES.md).
 - [x] Local verification passed with 226 automated tests, 38 authentication/storefront Chrome tests, 5 India Chrome tests, 4 Razorpay fixture Chrome tests and 115 PostgreSQL integration tests. Optional visual capture is skipped in the ordinary suite and passed separately on both revisions.
 - [x] Both production builds, both Prisma schema validations, locked installation, ESLint, lint acceptance, TypeScript, lockfile integrity and both npm audits passed. All 37 historical SQL files and both subsequent SQL files match the reviewed head.
 - [x] The India credit-note journey now waits for an unused TOTP time step with sufficient submission time. Replay protection remains enforced. The full India suite passed.
 - [x] [Visual evidence](../qa/phase8d-visual/README.md) includes desktop and mobile captures, interaction recordings and local production-build timing comparisons. Protected routes show their unauthenticated destination.
-- [ ] Independent CTO review, owner visual approval and public image provenance confirmation remain open. Real payment verification remains a release gate.
+- [ ] Independent CTO review and owner visual approval remain open. The earlier image provenance gap is addressed in the final acceptance correction. Real payment verification remains a release gate.
 
 ### Independent CTO corrections
 
@@ -538,3 +538,13 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 - P2-04 applies independent motion controls and the same reduced-motion restrictions in storefront and preview.
 - P3-01 uses the published merchant identity in product share metadata and retains trusted origins.
 - P3-02 reclaims single never-published images under fresh MFA and protects every persisted reference. See the [scope reconciliation](../design/PHASE_8D_SCOPE.md).
+
+## Phase 8D final acceptance — Issue #36
+
+- [x] Preserve showcase geometry while cart and search overlays are open. Add browser coverage within and below the showcase.
+- [x] Show actual review averages and verification status. Empty reviews have no rating or verification claim.
+- [x] Replace unverified legacy catalog, hero and placeholder artwork with reproducible original illustrations. Replace prior visual evidence containing legacy artwork. See [image sources](../design/DEMO_IMAGE_SOURCES.md).
+- [x] Capture populated checkout and authenticated synthetic account and order pages. See [visual evidence](../qa/phase8d-visual/README.md).
+- [x] Local verification passed with 228 automated tests, 39 storefront/authentication Chrome tests, 5 India Chrome tests, 4 Razorpay fixture Chrome tests and 115 PostgreSQL integration tests. The two optional evidence tests passed separately.
+- [x] Locked installation, both production builds, both schema validations, ESLint, lint acceptance, TypeScript, lockfile integrity and both npm audit scopes passed. Historical SQL and dependency files are unchanged.
+- [ ] Independent CTO review and owner visual approval remain open.

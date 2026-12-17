@@ -234,3 +234,63 @@ test("capture optional local visual evidence", async ({ browser, baseURL }) => {
   }
   await writeFile(join(directory!, "performance.json"), JSON.stringify(measurements, null, 2));
 });
+
+test("cart and search preserve showcase geometry and progress at and below the section", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const showcase = page.getByRole("region", { name: "Featured objects" });
+  await expect(showcase).toHaveAttribute("data-enhanced", "true");
+  for (const fraction of [.45, 1.3]) {
+    await showcase.evaluate((el, f) => {
+      const rect = el.getBoundingClientRect();
+      window.scrollTo({ top: window.scrollY + rect.top + rect.height * f - 84, behavior: "instant" });
+    }, fraction);
+    await page.waitForTimeout(700);
+    const geometry = () => showcase.evaluate(el => ({
+      y: window.scrollY, height: el.getBoundingClientRect().height,
+      top: el.getBoundingClientRect().top, enhanced: el.getAttribute("data-enhanced"),
+      progress: (el.querySelector("[data-progress]") as HTMLElement).style.getPropertyValue("--progress"),
+      transform: (el.querySelector("[data-track]") as HTMLElement).style.transform,
+    }));
+    const before = await geometry();
+    for (const button of [page.getByRole("button", { name: "Search catalog" }), page.getByRole("button", { name: /Shopping cart with/ })]) {
+      // Pointer clicks avoid Playwright scrolling the sticky navigation to its
+      // document position before clicking an already visible control.
+      const box = await button.boundingBox();
+      expect(box).not.toBeNull();
+      await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.mouse.wheel(0, 900);
+      await page.waitForTimeout(200);
+      expect(await geometry()).toEqual(before);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.waitForTimeout(150);
+      expect(await geometry()).toEqual(before);
+    }
+  }
+});
+
+test("capture final acceptance evidence", async ({ page }) => {
+  const directory = process.env.SHOP_ACCEPTANCE_EVIDENCE;
+  test.skip(!directory, "Set SHOP_ACCEPTANCE_EVIDENCE to a private output directory.");
+  await mkdir(directory!, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/products/fixture-category-item");
+  await page.getByRole("button", { name: "Add to Cart", exact: true }).click();
+  await page.goto("/checkout");
+  await expect(page.getByText("Fixture Category Item").first()).toBeVisible();
+  await page.screenshot({ path: join(directory!, "checkout-populated.png"), fullPage: true, animations: "disabled" });
+  await page.goto("/login");
+  await page.locator('[name="email"]').fill("order-owner@example.test");
+  await page.locator('[name="password"]').fill("fixture-owner-browser-password");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.screenshot({ path: join(directory!, "account-authenticated.png"), fullPage: true, animations: "disabled" });
+  await page.goto("/account/orders");
+  await expect(page.getByText("#OWNER-ONLY")).toBeVisible();
+  await page.screenshot({ path: join(directory!, "orders-authenticated.png"), fullPage: true, animations: "disabled" });
+  await page.goto("/orders/private-owner-order");
+  await expect(page.getByRole("heading", { name: "Order #OWNER-ONLY" })).toBeVisible();
+  await page.screenshot({ path: join(directory!, "order-authenticated.png"), fullPage: true, animations: "disabled" });
+});

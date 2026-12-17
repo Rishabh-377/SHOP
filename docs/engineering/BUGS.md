@@ -124,3 +124,11 @@ Baseline from the 2026-12-08 audit and the preceding isolated production-mode QA
 ### SHOP-016 — Catalog image configuration permitted arbitrary HTTPS hosts
 
 **Resolved in Phase 7 for merchant catalog configuration and existing image rendering.** The previous product validator and Next image optimizer accepted arbitrary HTTPS hosts. Product edits now accept local asset paths and the existing Unsplash image hostname. Unsupported legacy references remain in storage and display a neutral placeholder. [Catalog image validation](../../src/lib/catalog-images.ts) · [Next configuration](../../next.config.mjs)
+
+## Phase 8D final acceptance
+
+**Issue #36 — locally corrected, awaiting independent review.** Opening search or cart inside or below the featured showcase previously tore down its measured height and scroll trigger. The motion scene now keeps the showcase mounted across overlay changes. Reproduce on the former head by scrolling into the showcase, opening either overlay, and comparing section height and scroll position. The browser regression now checks both positions and both overlays.
+
+The product review summary previously displayed five stars for zero reviews and described all reviews as verified. The summary now uses the recorded average and marks verified owners individually. Rendering tests cover empty and mixed-verification reviews.
+
+Legacy demo artwork lacked documented provenance. The current files and visual evidence use original reproducible illustrations. Earlier versions remain in Git history and must not be reused for public distribution.

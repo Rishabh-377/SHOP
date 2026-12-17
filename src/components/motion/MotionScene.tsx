@@ -3,7 +3,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { bindPointerMotion } from "./pointerMotion";
 import { enhanceShowcase } from "./horizontalShowcase";
-import { overlayEvent } from "@/components/storefront/useModalFocus";
 
 const desktop = "(min-width: 1024px) and (min-height: 630px) and (pointer: fine)";
 export const motionPreferenceEvent = "shop-motion-preference";
@@ -28,7 +27,7 @@ export function MotionScene({ children, className, reduced = false, pointer = fa
     function activate() {
       cleanup();
       const attempt = ++revision;
-      if (reduced || preference.matches || document.documentElement.dataset.overlay || root.closest('[data-motion="reduced"]') ||
+      if (reduced || preference.matches || root.closest('[data-motion="reduced"]') ||
           !root.querySelector("[data-hero-copy],[data-assembly],[data-hero-card],[data-reveal],[data-type-reveal],[data-story-image],[data-scroll-accent],[data-stage-wash],[data-horizontal]")) return;
       void Promise.all([import("gsap"), import("gsap/ScrollTrigger")]).then(([{ gsap }, { ScrollTrigger }]) => {
         if (attempt !== revision) return;
@@ -117,14 +116,12 @@ export function MotionScene({ children, className, reduced = false, pointer = fa
     wide.addEventListener("change", activate);
     preference.addEventListener("change", activate);
     window.addEventListener(motionPreferenceEvent, activate);
-    window.addEventListener(overlayEvent, activate);
     return () => {
       revision++;
       cleanup();
       wide.removeEventListener("change", activate);
       preference.removeEventListener("change", activate);
       window.removeEventListener(motionPreferenceEvent, activate);
-      window.removeEventListener(overlayEvent, activate);
     };
   }, [reduced]);
   return <div className={className} ref={target}>{children}</div>;

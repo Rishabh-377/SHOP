@@ -22,4 +22,4 @@ Storefront routes use an incoming CSS transition. Utility routes use opacity fee
 - The synthetic catalog includes original illustrated assets for the travel tumbler, eye pillow and repair kit. Merchant records are outside demo provisioning. See [demo illustration provenance](DEMO_IMAGE_SOURCES.md).
 - The optional visual capture uses isolated synthetic browser fixtures. Protected routes show their unauthenticated destination unless a separate authenticated journey is exercised.
 
-See the [before and after visual evidence](../qa/phase8d-visual/README.md) for viewport captures, recordings and local timing comparisons.
+See the [final visual evidence](../qa/phase8d-visual/README.md) for viewport captures, recordings and local timing comparisons.

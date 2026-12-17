@@ -148,3 +148,7 @@ Added optional fine-pointer interactions, lazy approved gallery crossfades, laye
 ## Phase 8D global motion and visual QA
 
 Kept product details in normal document flow and measured the horizontal showcase against available space. Added shared overlay scroll locking and focus restoration, accessible image enlargement, restrained route feedback and original synthetic catalog illustrations. Added production-mode browser regression coverage and recorded desktop and mobile visual evidence.
+
+## Phase 8D final acceptance
+
+Kept the horizontal showcase mounted across blocking overlays, corrected empty and mixed-verification review summaries, and replaced unverified demo artwork with reproducible original illustrations. Added focused browser and rendering regressions and refreshed synthetic visual evidence.
