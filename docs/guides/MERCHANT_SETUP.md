@@ -12,3 +12,6 @@ Start an isolated demo with `npm run demo`, then open [Storefront studio](http:/
 8. Export the portable JSON profile for reuse. Save original image files privately for transferring to another installation. Import produces a draft; attach any missing images before publishing.
 
 For an independent install, provision a separate database and backups, configure the trusted HTTPS origin, keep payment and mail credentials scoped to that merchant, and test callbacks and recovery links against that origin. Configure DNS and TLS through the owner’s approved process. Review the [deployment runbook](DEPLOYMENT.md) and applicable payment release gates before opening the store to customers.
+
+
+Use **Reclaim an unused image** to remove a single never-published image. Save or export any edits first, because the check uses persisted draft content. The form requires your password and authenticator. Assets in any saved draft or revision and previously published media are retained. Reload the editor after removing an image or applying a publication or restore.

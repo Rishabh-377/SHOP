@@ -15,3 +15,13 @@ The GSAP/ScrollTrigger implementation must load only for editorial scenes and us
 QA must check keyboard focus through the horizontal scene, the system preference and the visitor control, repeated route entry, hidden-tab pause, and responsive resizing. Compare production build lab traces using the same fixture, browser and viewport.
 
 [GSAP license](https://gsap.com/standard-license/) · [ScrollTrigger](https://gsap.com/docs/v3/Plugins/ScrollTrigger/) · [WCAG pause requirements](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)
+
+
+## Merchant controls and preview
+
+- Hero entrance and scroll toggles the headline mask, card assembly and viewport-dependent card transforms.
+- Scroll-driven collection toggles desktop sticky motion. Native touch and keyboard scrolling remain available.
+- Moving marquee toggles the animation. Pausing returns to the readable full message. The offscreen and hidden-tab states also show static copy.
+- Decorative accents and reveals toggles the wash, stamp, dial, card/content reveals and decorative hover motion. Form and status feedback must remain usable.
+
+Visitor and system reduced-motion preferences take precedence. Explicit reduced-motion preview uses the same CSS rules and must keep private interactions read-only.

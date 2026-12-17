@@ -7,16 +7,26 @@ import { saveBrandDraft, uploadBrandAsset } from "./actions";
 
 type Asset = { id: string; width: number; height: number };
 const steps = ["Identity", "Appearance", "Homepage", "Navigation and footer", "Policies and SEO"] as const;
+const motionLabels = {
+  hero: "Hero entrance and scroll",
+  horizontal: "Scroll-driven collection",
+  marquee: "Moving marquee",
+  accents: "Decorative accents and reveals",
+} as const;
 const assetUrl = (id: string) => "/admin/settings/branding/assets/" + id;
 
 export function BrandEditor({ initial, version, initialAssets }: { initial: StorefrontProfile; version: number; initialAssets: Asset[] }) {
   const [profile, setProfile] = useState(initial);
-  const [initialVersion] = useState(version);
+  const [acknowledgedVersion, acknowledgeVersion] = useState(version);
   const [step, setStep] = useState<(typeof steps)[number]>(steps[0]);
   const [assets, setAssets] = useState(initialAssets);
   const [notice, setNotice] = useState("");
   const [working, start] = useTransition();
-  const [saved, save, saving] = useActionState(saveBrandDraft, null);
+  const [saved, save, saving] = useActionState(async (previous: Awaited<ReturnType<typeof saveBrandDraft>>, form: FormData) => {
+    const result = await saveBrandDraft(previous, form);
+    if (result?.version !== undefined) acknowledgeVersion(result.version);
+    return result;
+  }, null);
 
   const set = <Key extends keyof StorefrontProfile>(key: Key, value: StorefrontProfile[Key]) =>
     setProfile(current => ({ ...current, [key]: value }));
@@ -67,7 +77,7 @@ export function BrandEditor({ initial, version, initialAssets }: { initial: Stor
           className={step === label ? "rounded-full bg-slate-900 px-4 py-2 text-white" : "rounded-full border px-4 py-2"}
           onClick={() => setStep(label)}>{label}</button>)}
       </div>
-      <input type="hidden" name="version" value={saved?.version ?? initialVersion} />
+      <input type="hidden" name="version" value={acknowledgedVersion} />
       <input type="hidden" name="profile" value={JSON.stringify(profile)} />
       {step === "Identity" && <div className="grid gap-3">
         {field("Store name", profile.name, value => set("name", value))}
@@ -91,7 +101,7 @@ export function BrandEditor({ initial, version, initialAssets }: { initial: Stor
           </label>)}</div>
         <fieldset className="space-y-2"><legend className="text-sm font-semibold">Decorative motion</legend>
           {(["hero", "horizontal", "marquee", "accents"] as const).map(key => <label className="flex items-center gap-2 capitalize" key={key}>
-            <input type="checkbox" checked={profile.motion[key]} onChange={event => set("motion", { ...profile.motion, [key]: event.target.checked })} />{key}
+            <input type="checkbox" checked={profile.motion[key]} onChange={event => set("motion", { ...profile.motion, [key]: event.target.checked })} />{motionLabels[key]}
           </label>)}
         </fieldset>
       </div>}
@@ -141,6 +151,7 @@ export function BrandEditor({ initial, version, initialAssets }: { initial: Stor
       <div className="flex flex-wrap items-center gap-4">
         <button type="submit" className="rounded bg-slate-900 px-4 py-2.5 text-white" disabled={saving}>{saving ? "Saving…" : "Save draft"}</button>
         <p className="text-sm text-slate-600">Preview uses the last saved draft.</p>
+        <button type="button" className="text-sm underline" onClick={() => window.location.reload()}>Reload saved draft</button>
       </div>
       {saved?.error && <p role="alert" className="text-sm text-red-800">{saved.error}</p>}
       {saved?.message && <p role="status" className="text-sm">{saved.message}</p>}

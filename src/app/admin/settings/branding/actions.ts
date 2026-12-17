@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
 import { prepareFreshGuard, staffMutationGuard } from "@/lib/staff-security";
 import { editStorefront, publishStorefront } from "@/lib/storefront-publication";
-import { saveStorefrontAsset, storefrontUploadMax } from "@/lib/storefront-assets";
+import { reclaimStorefrontAsset, saveStorefrontAsset, storefrontUploadMax } from "@/lib/storefront-assets";
+
+import { storefrontAssetId } from "@/lib/storefront-profile";
 
 type State = { message?: string; error?: string; version?: number } | null;
 const permission = "settings.write";
@@ -49,6 +51,24 @@ export async function updateBrandPublication(_state: State, form: FormData): Pro
     }
     revalidatePath("/", "layout");
     revalidatePath("/admin/settings/branding");
-    return { message: "The public storefront was updated." };
+    return { message: "The public storefront was updated. Reload the editor before making more changes." };
   } catch { return { error: "Publication was rejected. Check the draft and its images." }; }
+}
+
+
+export async function reclaimBrandImage(_state: State, form: FormData): Promise<State> {
+  const staff = await getCurrentAdmin(permission);
+  const asset = storefrontAssetId.safeParse(form.get("assetId"));
+  if (!staff || !asset.success) return { error: "Select an image with a current settings session." };
+  const action = "STOREFRONT_ASSET_RECLAIMED";
+  try {
+    const fresh = await prepareFreshGuard(staff, permission, action, asset.data, form);
+    if (!await reclaimStorefrontAsset(asset.data, staff.userId, fresh)) {
+      return { error: "Image was kept. Use fresh credentials and choose an unused, never-published image." };
+    }
+    revalidatePath("/admin/settings/branding");
+    return { message: "Unused image reclaimed. Reload the editor to refresh its image choices." };
+  } catch {
+    return { error: "Image was kept. Please try again." };
+  }
 }

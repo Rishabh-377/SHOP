@@ -16,6 +16,7 @@ Use the current engineering and operational guides for development. Historical r
 
 - [Design system](design/DESIGN_SYSTEM.md)
 - [Motion system](design/MOTION_SYSTEM.md)
+- [Phase 8D acceptance scope](design/PHASE_8D_SCOPE.md)
 - [Reference audit](design/REFERENCE_MOTION_AUDIT.md)
 
 ## Operations

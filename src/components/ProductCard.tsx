@@ -3,12 +3,13 @@
 import { useState } from "react";
 import Image from "next/image";
 import { catalogImage, catalogPlaceholder } from "@/lib/catalog-images";
-import Link from "next/link";
+import { StorefrontLink } from "@/components/storefront/StorefrontLink";
 import { formatMoney } from "@/lib/money";
 import { useSavedWishlist } from "@/components/SavedWishlist";
 import { ArrowUpRight, Heart } from "lucide-react";
 
 interface ProductCardProps {
+  preview?: boolean;
   product: {
     id: string;
     title: string;
@@ -22,7 +23,7 @@ interface ProductCardProps {
   };
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, preview = false }: ProductCardProps) {
   const { items, addItem, removeItem, pending } = useSavedWishlist();
   const inWishlist = items.some((item) => item.id === product.id);
 
@@ -54,7 +55,7 @@ export function ProductCard({ product }: ProductCardProps) {
   return (
     <div className="shop-product-card group relative flex h-full flex-col">
       {/* Product Image Link Container */}
-      <Link
+      <StorefrontLink preview={preview}
         href={`/products/${product.slug || product.id}`}
         className="shop-card-link"
         aria-label={`View details for ${product.title}`}
@@ -69,7 +70,7 @@ export function ProductCard({ product }: ProductCardProps) {
         />
 
         <span className="shop-card-hover-arrow" aria-hidden="true"><ArrowUpRight size={16} /></span>
-      </Link>
+      </StorefrontLink>
       {photo === catalogPlaceholder && <span className="pointer-events-none absolute inset-x-0 top-0 grid aspect-[1.05] place-content-center px-2 text-center text-xs text-[#535a4e]">Photo unavailable</span>}
       <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-col gap-1">
         {hasSavings && (
@@ -86,15 +87,15 @@ export function ProductCard({ product }: ProductCardProps) {
       {/* Wishlist Heart Action Button */}
         <button
           type="button"
-          onClick={handleWishlistToggle}
-          disabled={pending}
-          aria-pressed={inWishlist}
+          onClick={preview ? undefined : handleWishlistToggle}
+          disabled={preview || pending}
+          aria-pressed={!preview && inWishlist}
           className="absolute top-2.5 right-2.5 shop-card-wishlist shadow-sm active:scale-95"
-          aria-label={inWishlist ? "Remove from wishlist" : "Add to wishlist"}
+          aria-label={!preview && inWishlist ? "Remove from wishlist" : "Add to wishlist"}
         >
           <Heart
             className={`w-4 h-4 transition-colors ${
-              inWishlist ? "fill-rose-500 text-rose-500" : ""
+              !preview && inWishlist ? "fill-rose-500 text-rose-500" : ""
             }`}
           />
         </button>
@@ -108,9 +109,9 @@ export function ProductCard({ product }: ProductCardProps) {
             </span>
           )}
           <h3 className="text-base font-semibold leading-tight text-[var(--shop-ink)] break-words">
-            <Link href={`/products/${product.slug || product.id}`}>
+            <StorefrontLink preview={preview} href={`/products/${product.slug || product.id}`}>
               {product.title}
-            </Link>
+            </StorefrontLink>
           </h3>
         </div>
 

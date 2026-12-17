@@ -134,3 +134,8 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Added an editorial storefront with a responsive collection track, shared commerce layout and a persistent reduced-motion control.
 - Added a protected merchant studio, private previews, compatible image uploads, portable profiles and audited fresh-MFA revision publishing and restore.
 - Preserved payment and order authority and extended both isolated database workflows with additive branding migrations. See the [verification ledger](docs/engineering/TASKS.md#phase-8d-white-label-storefront).
+
+
+## Phase 8D independent review corrections
+
+Storefront Studio now preserves its acknowledged draft version across validation errors. Private previews share storefront presentation with visitor mutations disabled. Static marquees keep long copy readable, merchant and visitor motion controls apply consistently, and product share metadata uses the published brand. Operators can reclaim a single unused private image with fresh MFA and an audit record.

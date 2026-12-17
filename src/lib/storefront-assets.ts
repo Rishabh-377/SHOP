@@ -3,7 +3,9 @@ import sharp from "sharp";
 import { prisma } from "./prisma";
 import { stockTransaction } from "./stock-transaction";
 import { staffAllowed } from "./staff-permissions";
-import type { StaffGuard } from "./staff-security";
+import type { Prisma } from "@/generated/prisma/client";
+import { storefrontAssetId } from "./storefront-profile";
+import type { FreshGuard, StaffGuard } from "./staff-security";
 
 export const storefrontUploadMax = 768 * 1024;
 const maxOutput = 512 * 1024;
@@ -32,12 +34,35 @@ export async function saveStorefrontAsset(data: Uint8Array, actor: string, guard
   const image = await decodeStorefrontImage(data);
   return stockTransaction(async tx => {
     if (!await guard(tx) || !await staffAllowed(tx, actor, "settings.write")) return null;
-    await tx.storefrontWorkspace.upsert({ where: { id: "store" }, update: {}, create: { id: "store" } });
-    await tx.$executeRaw`UPDATE storefront_workspace SET version = version WHERE id = 'store'`;
+    await lockStorefrontAssets(tx);
     const existing = await tx.storefrontAsset.findUnique({ where: { id: image.id }, select: { id: true, width: true, height: true } });
     if (existing) return existing;
     if (await tx.storefrontAsset.count() >= 48) throw new Error("The image library has reached its limit.");
     return tx.storefrontAsset.create({ data: image, select: { id: true, width: true, height: true } });
+  }, true);
+}
+
+async function lockStorefrontAssets(tx: Prisma.TransactionClient) {
+  await tx.storefrontWorkspace.upsert({ where: { id: "store" }, update: {}, create: { id: "store" } });
+  await tx.$executeRaw`UPDATE storefront_workspace SET version = version WHERE id = 'store'`;
+}
+
+export async function reclaimStorefrontAsset(id: string, actor: string, guard: FreshGuard) {
+  if (!storefrontAssetId.safeParse(id).success) return false;
+  return stockTransaction(async tx => {
+    if (!await guard(tx) || !await staffAllowed(tx, actor, "settings.write")) return false;
+    // Saving and publication claim the same workspace row before reading asset references.
+    await lockStorefrontAssets(tx);
+    const [draft, revision] = await Promise.all([
+      tx.storefrontWorkspace.findFirst({ where: { id: "store", draft: { contains: id } }, select: { id: true } }),
+      tx.storefrontRevision.findFirst({ where: { payload: { contains: id } }, select: { id: true } }),
+    ]);
+    // IDs are stored as verbatim lowercase hex in JSON. Conservative matches also protect unknown revision fields.
+    if (draft || revision) return false;
+    const deleted = await tx.storefrontAsset.deleteMany({ where: { id, publishedAt: null } });
+    if (deleted.count !== 1) return false;
+    await tx.auditLog.create({ data: { userId: actor, action: "STOREFRONT_ASSET_RECLAIMED", targetId: id } });
+    return true;
   }, true);
 }
 

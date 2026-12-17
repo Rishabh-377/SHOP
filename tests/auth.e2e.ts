@@ -4,7 +4,7 @@ import { Secret, TOTP } from "otpauth";
 import sharp from "sharp";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-type FixtureRole = "OWNER" | "FINANCE" | "MANAGER" | "ACTIVATE";
+type FixtureRole = "OWNER" | "OWNER_SECOND" | "FINANCE" | "MANAGER" | "ACTIVATE";
 type StaffFixture = { email: string; password: string; seed?: string; activation?: string };
 const previousSteps = new Map<string, number>();
 
@@ -775,10 +775,22 @@ test("rejects the USD editor already open when an owner reprices the store in IN
   } finally { await other.close(); }
 });
 
+async function expectStaticMarquee(locator: Locator, message: string) {
+  await expect(locator.locator(".shop-marquee-lane")).toHaveCSS("animation-name", "none");
+  await expect(locator.locator(".shop-marquee-lane > span").first()).toHaveText(message);
+  await expect.poll(() => locator.evaluate(node => {
+    const text = node.querySelector(".shop-marquee-lane > span");
+    if (!text) return false;
+    const bounds = node.getBoundingClientRect();
+    return Array.from(text.getClientRects()).every(line => line.left >= bounds.left - 1 && line.right <= bounds.right + 1);
+  })).toBe(true);
+}
+
 test("publishes a private storefront draft with fresh MFA and honest mobile preview", async ({ page, browser, baseURL }) => {
   await page.goto("/admin/settings/branding");
   await signInStaff(page, "OWNER");
   await expect(page.getByRole("heading", { name: "Storefront studio" })).toBeVisible();
+  await page.getByLabel("Store name").fill("Harbor and Field");
   await page.getByLabel("Hero headline").fill("Considered objects.");
   const exported = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export profile JSON" }).click();
@@ -798,6 +810,14 @@ test("publishes a private storefront draft with fresh MFA and honest mobile prev
   await logo.getByRole("combobox").selectOption({ index: 1 });
   await logo.getByLabel("Alternative text").fill("Fixture brand mark");
   const uploadedId = await logo.getByRole("combobox").inputValue();
+  await page.getByRole("button", { name: "Navigation and footer" }).click();
+  await page.getByRole("button", { name: "Add navigation link" }).click();
+  await page.getByLabel("Link title").fill("Visit the collection");
+  await page.getByLabel("Destination").fill("/#catalog");
+  await page.getByLabel("Footer message").fill("Made for the everyday journey.");
+  await page.getByRole("button", { name: "Homepage", exact: true }).click();
+  await page.getByLabel("Story headline").fill("The Harbor story");
+  await page.getByLabel("Marquee message").fill("M".repeat(100));
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Draft saved." })).toBeVisible();
 
@@ -809,6 +829,8 @@ test("publishes a private storefront draft with fresh MFA and honest mobile prev
     const privatePreview = await guest.request.get("/admin/settings/branding/preview", { maxRedirects: 0 });
     expect(privatePreview.status()).toBe(307);
     expect((await guest.request.get(`/brand-assets/${uploadedId}`)).status()).toBe(404);
+    const optimizer = new URLSearchParams({ url: `/admin/settings/branding/assets/${uploadedId}`, w: "128", q: "75" });
+    expect((await guest.request.get(`/_next/image?${optimizer}`)).ok()).toBe(false);
 
     await page.getByRole("link", { name: "Preview saved draft" }).click();
     await page.getByRole("link", { name: "Mobile", exact: true }).click();
@@ -825,16 +847,139 @@ test("publishes a private storefront draft with fresh MFA and honest mobile prev
     await expect(frame.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
     await expect(frame.getByRole("button", { name: "Open shopping cart" })).toHaveCount(0);
     await expect(frame.getByAltText("Fixture brand mark")).toBeVisible();
+    await expect(frame.locator('img[alt="Fixture brand mark"]')).toHaveAttribute("src", `/admin/settings/branding/assets/${uploadedId}`);
+    await frame.getByText("Menu", { exact: true }).click();
+    await expect(frame.getByText("Visit the collection", { exact: true })).toBeVisible();
+    await expect(frame.getByRole("link", { name: "Visit the collection" })).toHaveCount(0);
+    await expect(frame.getByRole("heading", { name: "Fixture Category Item" })).toBeAttached();
+    await expect(frame.getByRole("heading", { name: "The Harbor story" })).toBeAttached();
+    await expect(frame.getByText("Made for the everyday journey.")).toBeAttached();
+    await expect(frame.locator("form")).toHaveCount(0);
+    await expect(frame.getByRole("button", { name: "Add to wishlist" }).first()).toBeDisabled();
     await page.getByRole("link", { name: "Reduced motion", exact: true }).click();
+    await expect(frame.locator('.shop-public[data-motion="reduced"]')).toBeAttached();
+    await expectStaticMarquee(frame.locator(".shop-marquee"), "M".repeat(100));
     await expect(frame.getByRole("heading", { name: "Considered objects." })).toBeVisible();
     await page.getByRole("link", { name: "Return to editor" }).click();
-    await freshCredentials(page, staffFixture("OWNER"));
-    await page.getByRole("button", { name: "Apply publication" }).click();
+    const publication = page.getByRole("region", { name: "Publication" });
+    await freshCredentials(publication, staffFixture("OWNER"));
+    await publication.getByRole("button", { name: "Apply publication" }).click();
     await expect(page.getByRole("status").filter({ hasText: "The public storefront was updated." })).toBeVisible();
     await shopper.reload();
     await expect(shopper.getByRole("heading", { name: "Considered objects." })).toBeVisible();
     const publicImage = await guest.request.get(`/brand-assets/${uploadedId}`);
     expect(publicImage.status()).toBe(200);
     expect(publicImage.headers()["content-type"]).toBe("image/webp");
+    await shopper.goto("/products/fixture-category-item");
+    await expect(shopper.locator('meta[property="og:title"]')).toHaveAttribute("content", "Fixture Category Item | Harbor and Field");
+    await expect(shopper.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "Harbor and Field");
+    await expect(shopper.locator('meta[name="twitter:title"]')).toHaveAttribute("content", "Fixture Category Item | Harbor and Field");
+    await expect(shopper.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/products\/fixture-category-item$/);
+    for (const settings of [
+      { reducedMotion: "reduce" as const },
+      { javaScriptEnabled: false },
+      { brokenObserver: true },
+      { storedPreference: true },
+    ]) {
+      const { brokenObserver, storedPreference, ...options } = settings;
+      const staticShop = await browser.newContext({ baseURL, ...options });
+      try {
+        if (brokenObserver) await staticShop.addInitScript(() => { Reflect.deleteProperty(window, "IntersectionObserver"); });
+        if (storedPreference) await staticShop.addInitScript(() => localStorage.setItem("shop-motion", "reduced"));
+        const store = await staticShop.newPage();
+        await store.goto("/");
+        if (storedPreference) await expect(store.locator("html")).toHaveAttribute("data-motion", "reduced");
+        for (const width of [320, 390, 768, 1440]) {
+          await store.setViewportSize({ width, height: 900 });
+          await expectStaticMarquee(store.locator(".shop-marquee"), "M".repeat(100));
+        }
+      } finally { await staticShop.close(); }
+    }
   } finally { await guest.close(); }
+});
+
+test("preserves acknowledged draft versions across invalid saves and rejects a second staff session's stale draft", async ({ page, browser, baseURL }) => {
+  await page.goto("/admin/settings/branding");
+  await signInStaff(page, "OWNER");
+  await expect(page.getByRole("heading", { name: "Storefront studio" })).toBeVisible();
+  const second = await browser.newContext({ baseURL });
+  try {
+    const other = await second.newPage();
+    await other.goto("/admin/settings/branding");
+    const secondStaff = staffFixture("OWNER_SECOND");
+    await enterStaffPassword(other, secondStaff);
+    await other.getByLabel("Authenticator code").fill(codeFor(secondStaff.seed!));
+    await other.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(other.getByRole("heading", { name: "Storefront studio" })).toBeVisible();
+    const headline = page.getByLabel("Hero headline");
+    const save = page.getByRole("button", { name: "Save draft" });
+    const saved = page.getByRole("status").filter({ hasText: "Draft saved." });
+    const version = page.locator('form').filter({ has: save }).locator('input[name="version"]');
+    const initial = Number(await version.inputValue());
+    await headline.fill("First acknowledged version");
+    await save.click();
+    await expect(saved).toBeVisible();
+    await expect(version).toHaveValue(String(initial + 1));
+
+    await headline.fill("");
+    await save.click();
+    await expect(page.getByRole("alert").filter({ hasText: /too small|at least/i })).toBeVisible();
+    await expect(version).toHaveValue(String(initial + 1));
+    await headline.fill("Corrected version");
+    await save.click();
+    await expect(saved).toBeVisible();
+    await expect(version).toHaveValue(String(initial + 2));
+    await headline.fill("Newest acknowledged version");
+    await save.click();
+    await expect(version).toHaveValue(String(initial + 3));
+
+    await other.getByLabel("Hero headline").fill("Stale session must not write");
+    await other.getByRole("button", { name: "Save draft" }).click();
+    await expect(other.getByRole("alert").filter({ hasText: "The draft changed. Reload" })).toBeVisible();
+    await other.reload();
+    await expect(other.getByLabel("Hero headline")).toHaveValue("Newest acknowledged version");
+    await other.getByRole("button", { name: "Homepage", exact: true }).click();
+    await other.getByLabel("Marquee message").fill("M".repeat(100));
+    await other.getByRole("button", { name: "Appearance" }).click();
+    await other.getByLabel("Hero entrance and scroll").uncheck();
+    await other.getByLabel("Moving marquee").uncheck();
+    await other.getByRole("button", { name: "Save draft" }).click();
+    await expect(other.getByRole("status").filter({ hasText: "Draft saved." })).toBeVisible();
+    await other.goto("/admin/settings/branding/preview");
+    await expect(other.locator("[data-hero-copy],[data-assembly],[data-hero-card]")).toHaveCount(0);
+    await expect(other.locator("[data-stage-wash],.shop-stamp,.shop-dial").last()).toBeAttached();
+    await expectStaticMarquee(other.locator(".shop-marquee"), "M".repeat(100));
+
+    await other.goto("/admin/settings/branding");
+    await other.getByRole("button", { name: "Appearance" }).click();
+    await other.getByLabel("Hero entrance and scroll").check();
+    await other.getByLabel("Moving marquee").check();
+    await other.getByLabel("Scroll-driven collection").uncheck();
+    await other.getByLabel("Decorative accents and reveals").uncheck();
+    await other.getByRole("button", { name: "Save draft" }).click();
+    await expect(other.getByRole("status").filter({ hasText: "Draft saved." })).toBeVisible();
+    await other.goto("/admin/settings/branding/preview");
+    await expect(other.locator("[data-hero-copy]")).toHaveCount(1);
+    await expect(other.locator("[data-horizontal],[data-reveal],[data-stage-wash],.shop-stamp,.shop-dial")).toHaveCount(0);
+    await expect(other.locator(".shop-marquee")).toHaveAttribute("data-ready", "true");
+  } finally { await second.close(); }
+});
+
+test("reclaims an unused private storefront image with fresh MFA", async ({ page }) => {
+  await page.goto("/admin/settings/branding");
+  await signInStaff(page, "OWNER");
+  const bytes = await sharp({ create: { width: 20, height: 21, channels: 3, background: "#75decc" } }).png().toBuffer();
+  await page.getByLabel("Choose image").setInputFiles({ name: "unused.png", mimeType: "image/png", buffer: bytes });
+  await page.getByRole("button", { name: "Upload image" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Image added to the private library." })).toBeVisible();
+  const reclamation = page.locator("details").filter({ hasText: "Reclaim an unused image" });
+  await reclamation.locator("summary").click();
+  const assets = reclamation.getByLabel("Unpublished image");
+  const id = await assets.locator("option").filter({ hasText: "20 × 21" }).getAttribute("value");
+  if (!id) throw new Error("Reclamation fixture missing");
+  await assets.selectOption(id);
+  expect((await page.request.get(`/admin/settings/branding/assets/${id}`)).status()).toBe(200);
+  await freshCredentials(reclamation, staffFixture("OWNER"));
+  await reclamation.getByRole("button", { name: "Reclaim selected image" }).click();
+  await expect.poll(async () => (await page.request.get(`/admin/settings/branding/assets/${id}`)).status()).toBe(404);
 });

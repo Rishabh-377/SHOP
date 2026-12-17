@@ -517,3 +517,13 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 - [x] Chrome verified the motion toggle reverses scoped styles, no-JavaScript catalog navigation, keyboard search focus and Escape restoration. Axe reported zero violations on five storefront routes at desktop and mobile widths.
 - [ ] Independent CTO review and owner approval of the live browser evidence remain open.
 - [ ] Real payment verification remains a production gate.
+
+
+### Independent CTO corrections
+
+- P2-01 retains the last version acknowledged by the draft save action. Separate staff sessions must reload after a conflict.
+- P2-02 shares the storefront preview presentation and preserves the private image and read-only action boundaries.
+- P2-03 wraps the original marquee text whenever animation is unavailable or disabled.
+- P2-04 applies independent motion controls and the same reduced-motion restrictions in storefront and preview.
+- P3-01 uses the published merchant identity in product share metadata and retains trusted origins.
+- P3-02 reclaims single never-published images under fresh MFA and protects every persisted reference. See the [scope reconciliation](../design/PHASE_8D_SCOPE.md).

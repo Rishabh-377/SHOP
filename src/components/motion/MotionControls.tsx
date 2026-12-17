@@ -42,10 +42,22 @@ export function MotionMarquee({ children, enabled }: { children: string; enabled
     if (!element || !enabled || !("IntersectionObserver" in window)) return;
     let visible = false;
     const sync = () => { element.dataset.play = visible && !document.hidden ? "true" : "false"; };
-    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); });
-    observer.observe(element);
+    let observer: IntersectionObserver | undefined;
+    try {
+      observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); });
+      observer.observe(element);
+      element.dataset.ready = "true";
+    } catch {
+      observer?.disconnect();
+      return;
+    }
     document.addEventListener("visibilitychange", sync);
-    return () => { observer.disconnect(); document.removeEventListener("visibilitychange", sync); };
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      delete element.dataset.ready;
+      delete element.dataset.play;
+    };
   }, [enabled]);
   return <div className="shop-marquee" ref={root} data-paused={paused}>
     <div className="shop-marquee-lane">

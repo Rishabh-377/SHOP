@@ -22,3 +22,6 @@ Image uploads must be JPEG, PNG or WebP and at most 768 KiB, 4,194,304 pixels an
 A consistent database backup includes drafts, revisions and their images. Retain application secrets and encryption keys in the deployment’s protected secret store. Rehearse backup restore in a separate environment before a release. A version 1 JSON profile carries public copy, style settings and image references. For an independent deployment, upload the image files there and attach them in the editor. Missing image references are omitted during import. Merchant data, records and private keys require their respective operational backup procedures.
 
 See the [merchant guide](../guides/MERCHANT_SETUP.md), [deployment runbook](../guides/DEPLOYMENT.md) and [motion system](../design/MOTION_SYSTEM.md).
+
+
+Reclamation uses fresh MFA and live settings authorization in the same transaction as the deletion. It locks the workspace row before scanning the stored draft and revision references, serializing the check with upload, draft updates and publication. A successful request removes one never-published image and records its ID in the audit log. Historical and previously published references are retained across restores and resets.

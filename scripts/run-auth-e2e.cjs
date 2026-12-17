@@ -52,9 +52,9 @@ async function main() {
     const source = readFileSync("tests/auth.e2e.ts", "utf8");
     const identities = {};
     for (const test of source.matchAll(/^test\("([^"]+)"[\s\S]*?(?=^test\(|(?![\s\S]))/gm)) {
-      const roles = new Set([...test[0].matchAll(/(?:staffFixture\(|signInStaff\(page, )"(OWNER|FINANCE|MANAGER|ACTIVATE)"/g)].map(match => match[1]));
+      const roles = new Set([...test[0].matchAll(/(?:staffFixture\(|signInStaff\(page, )"(OWNER|OWNER_SECOND|FINANCE|MANAGER|ACTIVATE)"/g)].map(match => match[1]));
       for (const role of roles) {
-        const kind = role === "ACTIVATE" ? "OWNER" : role;
+        const kind = role === "ACTIVATE" || role === "OWNER_SECOND" ? "OWNER" : role;
         const email = `fixture-${randomBytes(8).toString("hex")}@example.test`;
         const password = randomBytes(24).toString("base64url");
         const user = await prisma.user.create({ data: { email, role: "ADMIN", staffRole: kind,

@@ -21,7 +21,8 @@ export function MotionScene({ children, className, reduced = false }: {
     function activate() {
       cleanup();
       const attempt = ++revision;
-      if (reduced || preference.matches || document.documentElement.dataset.motion === "reduced") return;
+      if (reduced || preference.matches || root.closest('[data-motion="reduced"]') ||
+          !root.querySelector("[data-hero-copy],[data-assembly],[data-hero-card],[data-reveal],[data-stage-wash],[data-horizontal]")) return;
       void Promise.all([import("gsap"), import("gsap/ScrollTrigger")]).then(([{ gsap }, { ScrollTrigger }]) => {
         if (attempt !== revision) return;
         gsap.registerPlugin(ScrollTrigger);
@@ -30,14 +31,24 @@ export function MotionScene({ children, className, reduced = false }: {
         const rail = featured?.querySelector<HTMLElement>("[data-rail]");
         const progress = featured?.querySelector<HTMLElement>("[data-progress]");
         let focusListener: ((event: FocusEvent) => void) | undefined;
-        const context = gsap.context(scope => {
-          gsap.fromTo("[data-hero-copy]", { y: 24, clipPath: "inset(0 0 22% 0)" },
+        const context = gsap.context(() => {}, root);
+        cleanup = () => {
+          if (focusListener) track?.removeEventListener("focusin", focusListener);
+          context.revert();
+          if (featured) delete featured.dataset.enhanced;
+          progress?.style.removeProperty("--progress");
+        };
+        context.add(scope => {
+          const heroCopy = root.querySelector("[data-hero-copy]");
+          const assembly = root.querySelectorAll("[data-assembly]");
+          const cards = root.querySelectorAll("[data-hero-card]");
+          if (heroCopy) gsap.fromTo(heroCopy, { y: 24, clipPath: "inset(0 0 22% 0)" },
             { y: 0, clipPath: "inset(0 0 0% 0)", duration: .8, ease: "power3.out", clearProps: "transform,clipPath" });
-          gsap.fromTo("[data-assembly]", { y: 28, opacity: .45 }, { y: 0, opacity: 1, duration: .8, stagger: .1, ease: "power3.out",
+          if (assembly.length) gsap.fromTo(assembly, { y: 28, opacity: .45 }, { y: 0, opacity: 1, duration: .8, stagger: .1, ease: "power3.out",
             clearProps: "transform,opacity" });
           const hero = root.querySelector("[data-hero]");
-          if (hero && wide.matches) {
-            gsap.to("[data-hero-card]", { x: index => (index - 1) * 76, y: index => [60, 24, -46][index],
+          if (hero && cards.length && wide.matches) {
+            gsap.to(cards, { x: index => (index - 1) * 76, y: index => [60, 24, -46][index],
               rotate: index => [4, 0, -3][index], ease: "none",
               scrollTrigger: { trigger: hero, start: "top top", end: "bottom 26%", scrub: .55 } });
           }
@@ -51,7 +62,7 @@ export function MotionScene({ children, className, reduced = false }: {
               });
             },
           });
-          const stage = root.querySelector("[data-stage]");
+          const stage = root.querySelector("[data-stage-wash]")?.parentElement;
           if (stage) gsap.fromTo("[data-stage-wash]", { opacity: 0 }, { opacity: 1,
             scrollTrigger: { trigger: stage, start: "top bottom", end: "top 35%", scrub: .45 } });
 
@@ -75,14 +86,8 @@ export function MotionScene({ children, className, reduced = false }: {
             };
             track.addEventListener("focusin", focusListener);
           }
-        }, root);
-        cleanup = () => {
-          if (focusListener) track?.removeEventListener("focusin", focusListener);
-          context.revert();
-          if (featured) delete featured.dataset.enhanced;
-          progress?.style.removeProperty("--progress");
-        };
-      }).catch(() => {});
+        });
+      }).catch(() => { if (attempt === revision) cleanup(); });
     }
     activate();
     wide.addEventListener("change", activate);

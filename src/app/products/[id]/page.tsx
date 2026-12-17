@@ -1,4 +1,5 @@
 import { readIndianCommerce } from "@/lib/indian-commerce";
+import { publishedStorefront } from "@/lib/storefront-brand";
 import { getCatalogCurrency } from "@/lib/merchant-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -34,6 +35,7 @@ export async function generateMetadata({
     return { title: "Product Not Found" };
   }
 
+  const { name } = await publishedStorefront();
   const baseUrl = env.NEXT_PUBLIC_APP_URL;
   const productUrl = `${baseUrl}/products/${product.slug}`;
 
@@ -44,15 +46,16 @@ export async function generateMetadata({
       canonical: productUrl,
     },
     openGraph: {
-      title: `${product.title} | SHOP`,
+      title: `${product.title} | ${name}`,
       description: product.description,
       url: productUrl,
       type: "website",
+      siteName: name,
       images: [{ url: catalogImage(product.slug, product.imageUrl), width: 800, height: 800, alt: product.title }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${product.title} | SHOP`,
+      title: `${product.title} | ${name}`,
       description: product.description,
       images: [catalogImage(product.slug, product.imageUrl)],
     },

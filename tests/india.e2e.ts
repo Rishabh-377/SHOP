@@ -252,11 +252,22 @@ test("runs bounded editorial scrolling and retains a static mobile catalog", asy
     cards.every(card => !(card as HTMLElement).style.transform && !(card as HTMLElement).style.opacity))).toBe(true);
   await page.getByRole("button", { name: "Motion: reduced" }).click();
   await expect(stage).toHaveAttribute("data-enhanced", "true");
-  await page.goto("/faq");
-  await expect(page.getByRole("heading", { name: "Store information" })).toBeVisible();
-  await page.goto("/");
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(stage).not.toHaveAttribute("data-enhanced");
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(stage).toHaveAttribute("data-enhanced", "true");
-  expect(await stage.count()).toBe(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(stage).not.toHaveAttribute("data-enhanced");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(stage).toHaveAttribute("data-enhanced", "true");
+  for (const _ of [1, 2]) {
+    await page.locator("footer").getByRole("link", { name: "Store information" }).click();
+    await expect(page.getByRole("heading", { name: "Store information" })).toBeVisible();
+    await expect(stage).toHaveCount(0);
+    await page.getByRole("link", { name: / home$/ }).click();
+    await expect(stage).toHaveAttribute("data-enhanced", "true");
+    expect(await stage.count()).toBe(1);
+  }
   const mobile = await browser.newContext({ baseURL, reducedMotion: "reduce", hasTouch: true,
     viewport: { width: 320, height: 740 }, isMobile: true });
   try {

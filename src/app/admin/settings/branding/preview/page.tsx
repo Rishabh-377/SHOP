@@ -1,4 +1,6 @@
-import Image from "next/image";
+import { Navbar } from "@/components/Navbar";
+import { Catalog } from "@/components/storefront/Catalog";
+import { Footer } from "@/components/storefront/Footer";
 import { requireAdminPage } from "@/lib/auth";
 import { defaultStorefront, storefrontAssetUrl, storefrontStyle } from "@/lib/storefront-brand";
 import { getStorefrontWorkspace } from "@/lib/storefront-publication";
@@ -13,28 +15,23 @@ export default async function BrandingPreview({ searchParams }: { searchParams: 
     getStorefrontWorkspace(), defaultStorefront(), getCatalogCurrency(), getPublicStore(), searchParams,
   ]);
   const profile = readStorefrontProfile(workspace?.draft) ?? defaults;
-  const products = await prisma.product.findMany({ where: { currency, isActive: true, isFeatured: true,
-    ...(profile.collection.category ? { category: { slug: profile.collection.category } } : {}) },
-    take: 24, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    select: { id: true, slug: true, title: true, priceInCents: true, currency: true, imageUrl: true } });
-  return <main style={storefrontStyle(profile)} className="shop-public">
-    <p className="shop-announcement">Private draft preview · {profile.name}{store.demo && " · Sample data · Payments disabled"}</p>
-    {profile.announcement && <p className="shop-announcement">{profile.announcement}</p>}
-    <header className="shop-nav-wrap">
-      <div className="shop-nav">
-        <div className="shop-nav-left"><span className="px-2 text-sm font-semibold">Catalog</span></div>
-        <div className="shop-nav-brand">
-          {profile.logo ? <Image className="shop-nav-logo" src={storefrontAssetUrl(profile.logo.id, true)}
-            alt={profile.logo.alt} width={144} height={33} unoptimized /> : profile.name}
-        </div>
-        <div className="shop-nav-actions text-xs"><span className="px-2">Preview</span></div>
-      </div>
-    </header>
-    <Editorial profile={profile} products={products} demo={store.demo} reduced={params.motion === "reduced"} preview />
-    <section id="preview-catalog" className="shop-catalog"><h2 className="shop-catalog-title">Shop the collection</h2>
-      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {products.map(item => <li key={item.id}>{item.title}</li>)}</ul>
-    </section>
-    <footer className="shop-footer"><p>{profile.footer}</p><p className="shop-footer-wordmark">{profile.name}</p></footer>
-  </main>;
+  const [categories, products] = await Promise.all([
+    prisma.category.findMany({ orderBy: { name: "asc" }, select: { name: true, slug: true } }),
+    prisma.product.findMany({ omit: { reservedCount: true }, where: { currency, isActive: true },
+      orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }, { id: "asc" }], include: { category: true } }),
+  ]);
+  const featured = products.filter(product => product.isFeatured &&
+    (!profile.collection.category || product.category?.slug === profile.collection.category));
+  const reduced = params.motion === "reduced";
+  return <div style={storefrontStyle(profile)} className="shop-public" data-motion={reduced ? "reduced" : undefined}
+    data-accents={profile.motion.accents}>
+    <p className="shop-announcement">Private draft preview · {profile.name}</p>
+    <Navbar name={profile.name} announcement={profile.announcement} demo={store.demo} links={profile.navigation}
+      logo={profile.logo ? storefrontAssetUrl(profile.logo.id, true) : undefined} logoAlt={profile.logo?.alt} preview />
+    <main id="storefront-content" tabIndex={-1}>
+      <Editorial profile={profile} products={featured} demo={store.demo} reduced={reduced} preview />
+      <Catalog categories={categories} products={products} reduced={reduced} accents={profile.motion.accents} preview />
+    </main>
+    <Footer profile={profile} reduced={reduced} preview />
+  </div>;
 }

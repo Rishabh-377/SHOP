@@ -38,10 +38,10 @@ export default async function RootLayout({
   const [customer, branding, profile] = await Promise.all([getCurrentCustomer(), getPublicStore(), publishedStorefront()]);
   return (
     <html lang="en">
-      <body style={storefrontStyle(profile)} className="shop-public min-h-screen flex flex-col antialiased">
+      <body style={storefrontStyle(profile)} data-accents={profile.motion.accents} className="shop-public min-h-screen flex flex-col antialiased">
         <SavedWishlistProvider customerId={customer?.userId}>
         <Navbar name={profile.name} announcement={profile.announcement} demo={branding.demo} links={profile.navigation}
-          logo={profile.logo ? storefrontAssetUrl(profile.logo.id) : undefined} />
+          logoAlt={profile.logo?.alt} logo={profile.logo ? storefrontAssetUrl(profile.logo.id) : undefined} />
         <RouteFrame>{children}</RouteFrame>
         <Footer profile={profile} />
         <CartDrawer />

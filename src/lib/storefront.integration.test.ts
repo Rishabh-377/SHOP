@@ -10,7 +10,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import { createDatabaseAdapter } from "../../scripts/prisma-adapter.cjs";
 import { defaultStorefront, publishedStorefront } from "./storefront-brand";
 import { readStorefrontProfile, storefrontProfileSchema } from "./storefront-profile";
-import { decodeStorefrontImage, saveStorefrontAsset, storefrontImage } from "./storefront-assets";
+import { decodeStorefrontImage, reclaimStorefrontAsset, saveStorefrontAsset, storefrontImage } from "./storefront-assets";
 import { editStorefront, publishStorefront } from "./storefront-publication";
 import { staffMutationGuard } from "./staff-security";
 import { identityLink } from "./identity-mail";
@@ -124,4 +124,49 @@ it("restores a versioned profile after reset and refuses a revoked staff session
   expect(payload?.hero[0]?.id).toBe(imageId);
   expect(JSON.parse(restored.published!.payload)).not.toHaveProperty("authSecret");
   expect(await second.storefrontRevision.count()).toBe(3);
+});
+
+it("reclaims one unused private image, honoring permission, fresh approval and all stored references", async () => {
+  async function fixtureImage(background: string) {
+    const bytes = await sharp({ create: { width: 18, height: 18, channels: 3, background } }).png().toBuffer();
+    const asset = await saveStorefrontAsset(bytes, owner, allowed);
+    if (!asset) throw new Error("Could not save fixture");
+    return asset.id;
+  }
+  const unused = await fixtureImage("#843031");
+  const draftOnly = await fixtureImage("#9f6231");
+  const historicalOnly = await fixtureImage("#246430");
+  const baseline = await defaultStorefront();
+  const state = await second.storefrontWorkspace.findUniqueOrThrow({ where: { id: "store" } });
+  expect(await editStorefront(owner, state.version, { ...baseline, favicon: draftOnly }, allowed)).toHaveProperty("message");
+  const historical = await second.storefrontRevision.create({
+    data: { actor: owner, payload: JSON.stringify({ ...baseline, favicon: historicalOnly }) },
+  });
+  expect(await reclaimStorefrontAsset(unused, catalog, allowed)).toBe(false);
+  expect(await reclaimStorefrontAsset(unused, owner, denied)).toBe(false);
+  for (const protectedId of [draftOnly, historicalOnly, imageId]) {
+    expect(await reclaimStorefrontAsset(protectedId, owner, allowed)).toBe(false);
+    expect(await second.storefrontAsset.findUnique({ where: { id: protectedId } })).not.toBeNull();
+  }
+  expect(await reclaimStorefrontAsset(unused, owner, allowed)).toBe(true);
+  expect(await reclaimStorefrontAsset(unused, owner, allowed)).toBe(false);
+  expect(await second.storefrontAsset.findUnique({ where: { id: unused } })).toBeNull();
+  expect(await second.auditLog.count({ where: { action: "STOREFRONT_ASSET_RECLAIMED", targetId: unused, userId: owner } })).toBe(1);
+  expect(await second.storefrontRevision.findUnique({ where: { id: historical.id } })).toEqual(historical);
+
+  const contested = await fixtureImage("#888248");
+  const version = state.version + 1;
+  const [save, reclaim] = await Promise.allSettled([
+    editStorefront(owner, version, { ...baseline, favicon: contested }, allowed),
+    reclaimStorefrontAsset(contested, owner, allowed),
+  ]);
+  expect(reclaim.status).toBe("fulfilled");
+  if (save.status === "fulfilled" && "message" in save.value) {
+    expect(reclaim).toEqual({ status: "fulfilled", value: false });
+    expect(await second.storefrontAsset.findUnique({ where: { id: contested } })).not.toBeNull();
+  } else {
+    expect(reclaim).toEqual({ status: "fulfilled", value: true });
+    const current = await second.storefrontWorkspace.findUniqueOrThrow({ where: { id: "store" } });
+    expect(readStorefrontProfile(current.draft)?.favicon).toBe(draftOnly);
+  }
 });

@@ -31,13 +31,13 @@ export function Editorial({ profile, products, demo = false, preview = false, re
     src: item.src, alt: item.title, caption: item.title, type: "",
   }));
   const asset = profile.story.image && storefrontAssetUrl(profile.story.image.id, preview);
-  const catalog = preview ? "#preview-catalog" : "#catalog";
+  const catalog = "#catalog";
   return <MotionScene reduced={reduced} className="shop-editorial">
     <section className="shop-hero" data-hero aria-labelledby="hero-heading">
       <div className="shop-hero-inner">
         <div className="shop-hero-detail">
-          {demo && <p className="shop-kicker"><i aria-hidden="true" /> Everyday goods / SHOP</p>}
-          <h1 id="hero-heading" data-hero-copy>{profile.tagline}</h1>
+          {demo && <p className="shop-kicker"><i aria-hidden="true" /> Everyday goods / {profile.name}</p>}
+          <h1 id="hero-heading" data-hero-copy={profile.motion.hero ? "" : undefined}>{profile.tagline}</h1>
           {profile.description && <p className="shop-hero-description">{profile.description}</p>}
           <Link href={catalog} className="shop-cta">Explore the collection <ArrowDownRight size={19} aria-hidden="true" /></Link>
         </div>
@@ -56,10 +56,10 @@ export function Editorial({ profile, products, demo = false, preview = false, re
       <div className="shop-hero-foot"><span>{profile.name}</span><span>Scroll to explore <ArrowDownRight size={14} aria-hidden="true" /></span></div>
     </section>
     {gallery.length > 0 && <section className="shop-stage" data-stage aria-labelledby="featured-heading">
-      <div data-stage-wash className="shop-stage-wash" aria-hidden="true" />
+      <div data-stage-wash={profile.motion.accents ? "" : undefined} className="shop-stage-wash" aria-hidden="true" />
       <header className="shop-stage-intro">
         <p className="shop-kicker"><i aria-hidden="true" /> Featured collection</p>
-        <h2 id="featured-heading" data-reveal>{profile.collection.title}</h2>
+        <h2 id="featured-heading" data-reveal={profile.motion.accents ? "" : undefined}>{profile.collection.title}</h2>
         {profile.collection.description && <p>{profile.collection.description}</p>}
         <Link className="shop-text-link" href={catalog}>Skip to catalog <ArrowDownRight size={17} aria-hidden="true" /></Link>
       </header>
@@ -68,7 +68,7 @@ export function Editorial({ profile, products, demo = false, preview = false, re
           <div data-rail className="shop-showcase-rail">
             <div data-track className="shop-showcase-track">
               {gallery.map(item => <article key={item.id} className="shop-showcase-card">
-                <Link href={preview ? "#preview-catalog" : "/products/" + item.slug} aria-label={"Featured product: " + item.title} className="shop-showcase-link">
+                <Link href={preview ? catalog : "/products/" + item.slug} aria-label={"Featured product: " + item.title} className="shop-showcase-link">
                   <Image src={item.src} alt="" fill sizes="(min-width: 1024px) 33vw, 75vw" className="object-cover" />
                   <span className="shop-showcase-arrow"><ArrowUpRight size={20} aria-hidden="true" /></span>
                 </Link>
@@ -82,9 +82,9 @@ export function Editorial({ profile, products, demo = false, preview = false, re
     </section>}
     {profile.marquee && <MotionMarquee enabled={profile.motion.marquee && !reduced}>{profile.marquee}</MotionMarquee>}
     {profile.story.title && <section className="shop-story">
-      <div className="shop-story-copy"><h2 data-reveal>{profile.story.title}</h2><p>{profile.story.body}</p>
+      <div className="shop-story-copy"><h2 data-reveal={profile.motion.accents ? "" : undefined}>{profile.story.title}</h2><p>{profile.story.body}</p>
         <Link href={preview ? catalog : profile.story.link} className="shop-text-link">Browse products <ArrowUpRight size={17} aria-hidden="true" /></Link></div>
-      {(asset || demo) && <div className="shop-story-media" data-reveal>
+      {(asset || demo) && <div className="shop-story-media" data-reveal={profile.motion.accents ? "" : undefined}>
         <Image src={asset ?? "/demo/hero.webp"} alt={profile.story.image?.alt ?? "Everyday objects on sunlit limestone"}
           fill sizes="(min-width: 1024px) 48vw, 100vw" className="object-cover" unoptimized={preview} />
       </div>}
