@@ -73,3 +73,7 @@ Review localhost INR checkout, Razorpay evidence, stock release and refunds. Rea
 ## Phase 8D storefront review
 
 The editorial storefront and protected merchant studio are in independent review. Acceptance includes responsive and reduced-motion visual review, regression evidence, approval of merchant content and completion of payment and production release gates. See the [verification ledger](../engineering/TASKS.md#phase-8d-white-label-storefront).
+
+## Phase 8D.1 — Public interactive demo
+
+Prepare the free-tier deployment profile, isolated simulations and operator runbook. Independent review and explicit owner authorization remain required for deployment. See the [deployment guide](../guides/PUBLIC_DEMO_DEPLOYMENT.md).

@@ -26,6 +26,7 @@ export function identityLink(route: "/verify-email" | "/reset-password", token: 
 }
 
 export async function sendIdentityMail(to: string, subject: string, text: string) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") return false;
   try {
     if (process.env.SHOP_MAIL_TRANSPORT === "capture" && allowsCapture()) {
       const directory = process.env.SHOP_MAIL_CAPTURE_DIRECTORY;

@@ -49,6 +49,7 @@
 .shop-public :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .shop-public .shop-skip { position: fixed; z-index: 60; inset: .5rem auto auto .5rem; padding: .8rem 1rem; background: var(--shop-white); color: var(--shop-ink); transform: translateY(-150%); }
 .shop-public .shop-skip:focus { transform: none; }
+.shop-nav-demo-badge { border: 1px solid var(--shop-line); border-radius: var(--shop-pill); padding: 2px 7px; font-size: 11px; font-weight: 700; line-height: 1.4; }
 .shop-announcement { background: var(--shop-accent); color: var(--shop-ink); text-align: center; font-size: var(--shop-sm); padding: var(--shop-s4) var(--shop-gutter); }
 .shop-nav-wrap { position: sticky; top: 0; z-index: 40; height: 76px; padding: 9px clamp(8px, 2vw, 24px) 0; pointer-events: none; }
 .shop-nav { min-height: 58px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 5px 8px; position: relative; color: var(--shop-ink); background: var(--shop-paper); border: 1px solid var(--shop-line); border-radius: var(--shop-rmd); box-shadow: 0 6px 25px #00000010; pointer-events: auto; transition: box-shadow var(--shop-hover), border-radius var(--shop-hover); }

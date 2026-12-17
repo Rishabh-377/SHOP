@@ -23,7 +23,8 @@ export async function processRefundEvent(event: Stripe.Event) {
 }
 
 export function refundExecutionEnabled() {
-  return process.env.SHOP_ENABLE_STRIPE_TEST_REFUNDS === "1" &&
+  return process.env.SHOP_ENV !== "public-demo" && process.env.SHOP_PUBLIC_DEMO !== "1" &&
+    process.env.SHOP_ENABLE_STRIPE_TEST_REFUNDS === "1" &&
     /^(?:sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? "") &&
     process.env.SHOP_DISABLE_PAYMENTS !== "1" && process.env.SHOP_STAGING_FIXTURE !== "1";
 }

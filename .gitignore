@@ -104,3 +104,6 @@ playwright/.auth/
 
 !/prisma/payment_recovery_sqlite.sql
 !/prisma/storefront_brand_sqlite.sql
+
+# Public demo template contains placeholders only
+!.env.public-demo.example

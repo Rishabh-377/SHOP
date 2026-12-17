@@ -1,4 +1,7 @@
 import { headers } from "next/headers";
+import { publicDemoRequested } from "../../scripts/public-demo-config.cjs";
+import { currentDemoSession } from "@/lib/public-demo/session";
+import { demoProfile } from "@/lib/public-demo/branding";
 import type { Metadata } from "next";
 import "@fontsource-variable/dm-sans";
 import "./globals.css";
@@ -15,7 +18,7 @@ import { SavedWishlistProvider } from "@/components/SavedWishlist";
 
 export async function generateMetadata(): Promise<Metadata> {
   const [storeBrand, brand] = await Promise.all([getPublicStore(), publishedStorefront()]);
-  const noIndex = storeBrand.demo || !!process.env.SHOP_ENV?.match(/demo|sandbox|staging|fixture/);
+  const noIndex = publicDemoRequested() || storeBrand.demo || !!process.env.SHOP_ENV?.match(/demo|sandbox|staging|fixture/);
   return {
     title: { template: "%s | " + brand.name, default: brand.seo.title || brand.name + " | " + brand.tagline },
     description: brand.seo.description || brand.description,
@@ -35,15 +38,20 @@ export default async function RootLayout({
   if ((await headers()).get("x-shop-preview-document") === "1") {
     return <html lang="en"><body className="antialiased">{children}</body></html>;
   }
-  const [customer, branding, profile] = await Promise.all([getCurrentCustomer(), getPublicStore(), publishedStorefront()]);
+  const publicDemo = publicDemoRequested();
+  const [customer, branding, published, session] = await Promise.all([
+    publicDemo ? Promise.resolve(null) : getCurrentCustomer(), getPublicStore(), publishedStorefront(),
+    publicDemo ? currentDemoSession() : Promise.resolve(null),
+  ]);
+  const profile = demoProfile(published, session?.brand);
   return (
     <html lang="en">
       <body style={storefrontStyle(profile)} data-accents={profile.motion.accents} className="shop-public min-h-screen flex flex-col antialiased">
         <SavedWishlistProvider customerId={customer?.userId}>
-        <Navbar name={profile.name} announcement={profile.announcement} demo={branding.demo} links={profile.navigation}
+        <Navbar publicDemo={publicDemo} name={profile.name} announcement={profile.announcement} demo={branding.demo || publicDemo} links={profile.navigation}
           logoAlt={profile.logo?.alt} logo={profile.logo ? storefrontAssetUrl(profile.logo.id) : undefined} />
         <RouteFrame>{children}</RouteFrame>
-        <Footer profile={profile} />
+        <Footer publicDemo={publicDemo} profile={profile} />
         <CartDrawer />
         </SavedWishlistProvider>
       </body>

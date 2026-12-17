@@ -38,6 +38,7 @@ export function matchesOrder(order: ProviderOrder, entry: ProviderCheckout, tota
 }
 
 export async function prepareRazorpay(input: Checkout, userId: string | null, config: RazorpayConfig, client: RazorpayClient) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") throw new Error("Payments are disabled.");
   const id = createHmac("sha256", sessionSecret).update("shop-razorpay:").update(input.attemptId).digest("hex");
   const contactSnapshot = JSON.stringify({ address: input.address, email: input.email.toLowerCase() });
   const prepared = await stockTransaction(async tx => {
@@ -115,6 +116,7 @@ export async function prepareRazorpay(input: Checkout, userId: string | null, co
 
 export async function reconcileRazorpayPayment(config: RazorpayConfig, order: ProviderOrder, payment: ProviderPayment,
   guard?: (tx: Prisma.TransactionClient) => Promise<boolean>) {
+  if (process.env.SHOP_ENV === "public-demo" || process.env.SHOP_PUBLIC_DEMO === "1") throw new Error("Payments are disabled.");
   if (payment.order_id !== order.id) return "UNKNOWN";
   if (!payment.captured || !["captured", "refunded"].includes(payment.status)) {
     if (!payment.captured && ["authorized", "failed"].includes(payment.status) && payment.currency === "INR" &&

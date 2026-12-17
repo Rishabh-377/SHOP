@@ -1,3 +1,6 @@
+import { publicDemoRequested } from "../../scripts/public-demo-config.cjs";
+import { currentDemoSession } from "@/lib/public-demo/session";
+import { demoProfile } from "@/lib/public-demo/branding";
 import { Catalog } from "@/components/storefront/Catalog";
 import type { Prisma } from "@/generated/prisma/client";
 import { Editorial } from "@/components/storefront/Editorial";
@@ -31,15 +34,16 @@ export default async function HomePage({ searchParams }: {
     prisma.product.findMany({ omit: { reservedCount: true }, where, orderBy, include: { category: true } }),
     getPublicStore(), publishedStorefront(),
   ]);
+  const effectiveProfile = publicDemoRequested() ? demoProfile(profile, (await currentDemoSession())?.brand) : profile;
   const isFiltered = !!(category || query || collection || sort);
 
   const featured = products.filter(product => product.isFeatured &&
-    (!profile.collection.category || product.category?.slug === profile.collection.category));
+    (!effectiveProfile.collection.category || product.category?.slug === effectiveProfile.collection.category));
   return (
     <main id="content">
-      {!isFiltered && <Editorial profile={profile} products={featured} demo={storeBrand.demo} />}
+      {!isFiltered && <Editorial profile={effectiveProfile} products={featured} demo={storeBrand.demo} />}
       <Catalog categories={categories} products={products} category={category} sort={sort} query={query}
-        collection={collection} accents={profile.motion.accents} pointer={profile.motion.pointer} />
+        collection={collection} accents={effectiveProfile.motion.accents} pointer={effectiveProfile.motion.pointer} />
     </main>
   );
 }

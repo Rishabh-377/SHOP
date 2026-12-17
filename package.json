@@ -24,7 +24,8 @@
     "demo": "node scripts/run-local.cjs --demo",
     "demo:india": "node scripts/run-local.cjs --india-demo",
     "typecheck": "next typegen && tsc --noEmit --incremental false",
-    "lint:verify": "node scripts/check-lint-coverage.mjs"
+    "lint:verify": "node scripts/check-lint-coverage.mjs",
+    "start:public-demo": "node scripts/start-public-demo.cjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
@@ -42,6 +43,7 @@
     "lucide-react": "^1.34.0",
     "next": "16.5.1",
     "otpauth": "9.6.0",
+    "pg": "8.23.1",
     "postcss": "^8.5.26",
     "prisma": "7.10.1",
     "qrcode": "1.5.4",

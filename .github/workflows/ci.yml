@@ -116,3 +116,38 @@ jobs:
       - name: Audit all dependencies
         if: ${{ !cancelled() && steps.lockfile.outcome == 'success' }}
         run: npm audit --audit-level=low
+
+  public-demo:
+    name: Public demo isolation and browser verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: shop_public_demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d shop_public_demo"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm run security:lockfile
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Verify isolated public demo
+        env:
+          SHOP_PUBLIC_DEMO_LOCAL_TEST: '1'
+          SHOP_DEMO_DIRECT_DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/shop_public_demo'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: node scripts/run-public-demo-verification.cjs

@@ -26,3 +26,7 @@ Use the Node 24 LTS patch pinned in `.nvmrc`, as CI does. Run `npm run security:
 Run `npm run test:e2e` for the production-mode authentication journeys after installing Chromium with `npx playwright install chromium`. Set `SHOP_E2E_CHROME` to an installed Chrome executable when using system Chrome. The runner creates an isolated SQLite database and fixture identities, builds the app, and starts a loopback server. Admin pages must call `requireAdminPage` before querying protected data. Admin actions must verify the current database role through `getCurrentAdmin`. Keep staff provisioning operator-only.
 
 Storefront changes must consult [Design system](docs/design/DESIGN_SYSTEM.md) and [Motion system](docs/design/MOTION_SYSTEM.md). Use the local VS/Goods design-system skill when defining component or motion rules.
+
+## Public demo profile
+
+Read [public demo architecture](docs/engineering/PUBLIC_DEMO_ARCHITECTURE.md) and [threat model](docs/engineering/PUBLIC_DEMO_THREAT_MODEL.md) before changing public routes. Keep the public allowlist narrow, sessions isolated and database access read-only. Never provision cloud resources, deploy, or run operational transactions without explicit owner authorization.
