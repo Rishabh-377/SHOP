@@ -47,6 +47,21 @@ describe("public demo boundaries", () => {
     vi.stubEnv("AUTH_SECRET", randomBytes(48).toString("hex"));
     expect(await openDemoSession(token)).toBeNull();
   });
+  it("retains the newest orders when a session reaches its cookie limit", async () => {
+    vi.stubEnv("AUTH_SECRET", randomBytes(48).toString("hex"));
+    const session = newDemoSession();
+    const order = () => ({
+      id: crypto.randomUUID(), requestId: crypto.randomUUID(), createdAt: new Date().toISOString(),
+      lines: Array.from({ length: 8 }, () => ({ title: "Synthetic product ".repeat(6), quantity: 1, amount: 1000 })),
+      subtotal: 8000, shipping: 100, tax: 405, total: 8505, state: "27", postalCode: "400001",
+    });
+    session.orders = [order(), order(), order()];
+    const newest = session.orders[0].id;
+    const token = await sealDemoSession(session);
+    expect(token.length).toBeLessThanOrEqual(3600);
+    expect(session.orders.length).toBeLessThan(3);
+    expect((await openDemoSession(token))?.orders[0].id).toBe(newest);
+  });
   it("bounds per-client and aggregate work with expiry", () => {
     const limit = createDemoLimiter(2, 2, 100);
     expect(limit("a", 0)).toBe(true);

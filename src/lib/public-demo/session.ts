@@ -26,11 +26,18 @@ function key() {
   return createHash("sha256").update("shop-public-demo-session-v1\0").update(secret).digest();
 }
 export async function sealDemoSession(session: DemoSession) {
-  const token = await new EncryptJWT({ data: sessionSchema.parse(session) })
-    .setProtectedHeader({ alg: "dir", enc: "A256GCM" }).setIssuer("shop-public-demo")
-    .setIssuedAt().setExpirationTime(session.expiresAt).encrypt(key());
-  if (token.length > 3600) throw new Error("Demo session is full.");
-  return token;
+  const bounded = sessionSchema.parse(session);
+  while (true) {
+    const token = await new EncryptJWT({ data: bounded })
+      .setProtectedHeader({ alg: "dir", enc: "A256GCM" }).setIssuer("shop-public-demo")
+      .setIssuedAt().setExpirationTime(bounded.expiresAt).encrypt(key());
+    if (token.length <= 3600) {
+      session.orders = bounded.orders;
+      return token;
+    }
+    if (bounded.orders.length <= 1) throw new Error("Demo session is full.");
+    bounded.orders.pop();
+  }
 }
 export async function openDemoSession(token?: string): Promise<DemoSession | null> {
   if (!token || token.length > 3600) return null;
