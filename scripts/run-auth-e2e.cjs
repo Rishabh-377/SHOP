@@ -52,9 +52,9 @@ async function main() {
     const source = readFileSync("tests/auth.e2e.ts", "utf8");
     const identities = {};
     for (const test of source.matchAll(/^test\("([^"]+)"[\s\S]*?(?=^test\(|(?![\s\S]))/gm)) {
-      const roles = new Set([...test[0].matchAll(/(?:staffFixture\(|signInStaff\(page, )"(OWNER|FINANCE|MANAGER|ACTIVATE)"/g)].map(match => match[1]));
+      const roles = new Set([...test[0].matchAll(/(?:staffFixture\(|signInStaff\(page, )"(OWNER|OWNER_SECOND|FINANCE|MANAGER|ACTIVATE)"/g)].map(match => match[1]));
       for (const role of roles) {
-        const kind = role === "ACTIVATE" ? "OWNER" : role;
+        const kind = role === "ACTIVATE" || role === "OWNER_SECOND" ? "OWNER" : role;
         const email = `fixture-${randomBytes(8).toString("hex")}@example.test`;
         const password = randomBytes(24).toString("base64url");
         const user = await prisma.user.create({ data: { email, role: "ADMIN", staffRole: kind,
@@ -74,12 +74,16 @@ async function main() {
     await prisma.product.createMany({
       data: [
         { title: "Fixture Archive Item", slug: "fixture-archive", description: "A test archive item." },
-        { title: "Fixture Category Item", slug: "fixture-category-item", description: "A category and wishlist fixture." },
+        { title: "Fixture Category Item", slug: "fixture-category-item", description: "A category and wishlist fixture.",
+          galleryUrls: JSON.stringify(["/demo/umbrella.webp", "https://example.invalid/unsanctioned.jpg", "/demo/backpack.webp"]) },
         { title: "Fixture Cart Item", slug: "fixture-cart", description: "A test cart item." },
         { title: "Fixture Reserved Item", slug: "fixture-reserved", description: "A reserved fixture." },
       ].map((product) => ({
         ...product, priceInCents: 1200, inventoryCount: product.slug === "fixture-reserved" ? 0 : 3,
-        categoryId: product.slug === "fixture-category-item" ? category.id : null, imageUrl: "https://example.invalid/item.jpg",
+        categoryId: product.slug === "fixture-category-item" ? category.id : null,
+        imageUrl: ({ "fixture-category-item": "/demo/umbrella.webp", "fixture-cart": "/demo/backpack.webp",
+          "fixture-archive": "/demo/vase.webp", "fixture-reserved": "/demo/headphones.webp" })[product.slug] ?? "https://example.invalid/item.jpg",
+        isFeatured: ["fixture-cart", "fixture-archive", "fixture-reserved"].includes(product.slug),
       })),
     });
     const reservedProduct = await prisma.product.findUniqueOrThrow({ where: { slug: "fixture-reserved" } });

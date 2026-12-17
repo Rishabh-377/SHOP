@@ -23,3 +23,16 @@ export function catalogImage(slug: string, image: string) {
   if (!isTrustedCatalogImage(image) || (misleadingLegacyImages.has(slug) && !isCatalogAssetPath(image))) return catalogPlaceholder;
   return image;
 }
+
+
+export function catalogGallery(primary: string, galleryUrls?: string | null) {
+  if (!galleryUrls) return [primary];
+  try {
+    const parsed: unknown = JSON.parse(galleryUrls);
+    if (Array.isArray(parsed)) {
+      return [...new Set([primary, ...parsed.filter((entry): entry is string =>
+        typeof entry === "string" && isTrustedCatalogImage(entry))])];
+    }
+  } catch {}
+  return [primary];
+}

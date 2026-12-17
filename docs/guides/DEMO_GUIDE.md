@@ -68,3 +68,7 @@ A freshly created demo also contains delivered Maharashtra and Karnataka sample 
 ## Razorpay sandbox
 
 The [Razorpay sandbox](RAZORPAY_SETUP.md) uses a separate disposable project. The existing demo commands keep their synthetic checkout workflows.
+
+## White-label storefront rehearsal
+
+From the [merchant studio](http://127.0.0.1:3100/admin/settings/branding), save an unpublished change and inspect the desktop, mobile and reduced-motion previews. Confirm the public demo remains unchanged until you publish with fresh MFA. Export, import and restore a revision using the [merchant setup guide](MERCHANT_SETUP.md). Each demo database contains its own synthetic branding and asset history. Keep screenshots and recordings clear of sign-in fields, enrollment keys and recovery codes.

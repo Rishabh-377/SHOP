@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
-  const response = NextResponse.next();
-
   const path = request.nextUrl.pathname;
+  const brandPreview = path === "/admin/settings/branding/preview";
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("x-shop-preview-document");
+  if (brandPreview) requestHeaders.set("x-shop-preview-document", "1");
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
   if (["/account", "/orders", "/admin", "/checkout/success", "/verify-email", "/reset-password", "/forgot-password", "/wishlist"].some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   )) {
@@ -14,8 +17,10 @@ export function proxy(request: NextRequest) {
     response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   }
 
+  const adminDocument = path === "/admin" || path.startsWith("/admin/");
+
   // Existing security headers
-  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("X-Frame-Options", brandPreview ? "SAMEORIGIN" : "DENY");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set(
     "Permissions-Policy",
@@ -47,11 +52,11 @@ export function proxy(request: NextRequest) {
     `img-src 'self' data: blob: https: http:`,
     `font-src 'self' https://fonts.gstatic.com`,
     `connect-src 'self' https://api.stripe.com https://m.stripe.com https://m.stripe.network${razorpayApi}${razorpayHost}`,
-    `frame-src https://js.stripe.com https://hooks.stripe.com${razorpayHost}${razorpayApi}`,
+    `frame-src ${adminDocument ? "'self' " : ""}https://js.stripe.com https://hooks.stripe.com${razorpayHost}${razorpayApi}`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,
-    `frame-ancestors 'none'`,
+    `frame-ancestors ${brandPreview ? "'self'" : "'none'"}`,
   ].join("; ");
 
   response.headers.set("Content-Security-Policy", csp);

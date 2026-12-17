@@ -36,16 +36,16 @@ export function ProductReviewsSection({
               ))}
             </div>
             <span className="text-sm font-extrabold text-slate-900">{averageRating} out of 5</span>
-            <span className="text-xs text-slate-400">({reviews.length} reviews)</span>
+            <span className="text-xs text-slate-700">({reviews.length} reviews)</span>
           </div>
         </div>
       </div>
 
       {reviews.length === 0 ? (
-        <div className="py-12 text-center text-slate-400 space-y-2">
+        <div className="py-12 text-center text-slate-700 space-y-2">
           <MessageSquare className="w-10 h-10 mx-auto text-slate-300" />
           <p className="text-sm font-semibold text-slate-700">No reviews yet for this product</p>
-          <p className="text-xs text-slate-400">Be the first verified customer to leave feedback.</p>
+          <p className="text-xs text-slate-700">Be the first verified customer to leave feedback.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -77,7 +77,7 @@ export function ProductReviewsSection({
 
               <p className="text-xs text-slate-600 leading-relaxed">{rev.content}</p>
 
-              <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-200/40">
+              <div className="text-[10px] text-slate-700 pt-2 border-t border-slate-200/40">
                 Reviewed on{" "}
                 {new Date(rev.createdAt).toLocaleDateString("en-US", {
                   month: "short",

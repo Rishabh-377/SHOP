@@ -103,3 +103,4 @@ playwright/.auth/
 /src/generated/prisma/
 
 !/prisma/payment_recovery_sqlite.sql
+!/prisma/storefront_brand_sqlite.sql

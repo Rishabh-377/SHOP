@@ -70,10 +70,10 @@ export default function WishlistPage() {
             {items.map((product) => (
               <div
                 key={product.id}
-                className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                className="shop-wishlist-card rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-3">
-                  <div className="relative aspect-square w-full rounded-2xl bg-slate-100 overflow-hidden border border-slate-200/60">
+                  <div className="shop-wishlist-image relative aspect-square w-full rounded-2xl bg-slate-100 overflow-hidden border border-slate-200/60">
                     <Image
                       src={catalogImage("", product.imageUrl)}
                       alt={product.title}

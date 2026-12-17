@@ -1,0 +1,26 @@
+{
+  "desktop-home": {
+    "status": "complete",
+    "domContentLoadedMs": 48,
+    "loadMs": 107,
+    "lcpMs": 400
+  },
+  "desktop-product": {
+    "status": "complete",
+    "domContentLoadedMs": 24,
+    "loadMs": 35,
+    "lcpMs": 64
+  },
+  "mobile-home": {
+    "status": "complete",
+    "domContentLoadedMs": 47,
+    "loadMs": 84,
+    "lcpMs": 416
+  },
+  "mobile-product": {
+    "status": "complete",
+    "domContentLoadedMs": 18,
+    "loadMs": 28,
+    "lcpMs": 72
+  }
+}

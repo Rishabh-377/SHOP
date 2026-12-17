@@ -180,3 +180,7 @@ Preserve the provider ledger and reconcile pending records before rolling back. 
 ### Razorpay sandbox recovery
 
 Stop the sandbox before backup, preserve the original database and owner-only runtime metadata together, and keep the provider keys in their separate file. Verify open cases and pending refunds after resuming. See [Razorpay resume and rollback](RAZORPAY_SETUP.md#resume-backup-and-recovery).
+
+## White-label deployment and recovery
+
+Roll out the additive storefront migration before running the new application. Before rollout, verify a consistent database backup that includes the workspace, revisions and image bytes; keep service credentials and MFA encryption keys in the deployment’s secret store. Validate schema compatibility and repeat the restoration in isolation. Use the studio’s MFA-protected revision restore for public branding corrections. Application recovery must preserve financial and account writes made since the backup. See [white-label architecture](../engineering/WHITE_LABEL_ARCHITECTURE.md) and [merchant setup](MERCHANT_SETUP.md).

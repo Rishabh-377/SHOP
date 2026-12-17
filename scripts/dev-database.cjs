@@ -103,6 +103,7 @@ const commerceMigrations = [
     ["provider_checkouts", "poll_last_at", "poll_next_at", "poll_lease_until", "poll_stopped_at", "poll_failures", "poll_last_error"],
     ["provider_payment_issues", "resolution_actor", "resolution_reason", "resolution_evidence"],
   ]],
+  ["storefront_brand_sqlite.sql", ["storefront_revisions", "storefront_workspace", "storefront_assets", "storefront_revisions_created_at_idx"]],
 ];
 
 function commerceState(db, names, orderColumn) {

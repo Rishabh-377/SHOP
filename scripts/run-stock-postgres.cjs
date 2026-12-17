@@ -17,7 +17,7 @@ const schema = join(directory, "schema.prisma");
 const client = join(directory, "client", "client.ts");
 const config = join(directory, "prisma7.config.ts");
 const migrationDirectory = join(directory, "migrations");
-const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations", "20261209060000_staff", "20261209070000_inventory_ledger", "20261209080000_merchant_settings", "20261211010000_privileged_authentication", "20261211020000_staff_replacement_origin", "20261211030000_indian_currency", "20261211040000_indian_configuration", "20261211050000_indian_documents", "20261213010000_payment_provider", "20261216010000_payment_recovery"];
+const deferred = ["20261208010000_stock_reservations", "20261209010000_customer_identity", "20261209020000_refunds", "20261209030000_returns", "20261209040000_fulfillment", "20261209050000_operations", "20261209060000_staff", "20261209070000_inventory_ledger", "20261209080000_merchant_settings", "20261211010000_privileged_authentication", "20261211020000_staff_replacement_origin", "20261211030000_indian_currency", "20261211040000_indian_configuration", "20261211050000_indian_documents", "20261213010000_payment_provider", "20261216010000_payment_recovery", "20261216020000_storefront_brand"];
 
 function run(args, input) {
   const result = spawnSync(process.execPath, args, {
@@ -58,7 +58,7 @@ try {
   for (const migration of deferred) cpSync(join("prisma/migrations", migration), join(migrationDirectory, migration), { recursive: true });
   run([prisma, "migrate", "deploy", "--config", config]);
   run([prisma, "generate", "--config", config]);
-  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts", "src/lib/commerce.integration.test.ts", "src/lib/financial-integrity.integration.test.ts", "src/lib/razorpay.integration.test.ts", ...process.argv.slice(2)]);
+  run(["node_modules/vitest/vitest.mjs", "run", "src/lib/payment-reconciliation.test.ts", "src/lib/customer-identity.integration.test.ts", "src/lib/commerce.integration.test.ts", "src/lib/financial-integrity.integration.test.ts", "src/lib/razorpay.integration.test.ts", "src/lib/storefront.integration.test.ts", ...process.argv.slice(2)]);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

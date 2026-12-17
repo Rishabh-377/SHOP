@@ -236,3 +236,7 @@ USD remains the existing Stripe checkout currency. Phase 8B stores explicit cata
 ## Razorpay test payments
 
 See [payment architecture](PAYMENT_ARCHITECTURE.md) for checkout evidence, stock holds and the INR sandbox scope.
+
+## Storefront design and merchant branding
+
+The storefront combines App Router server content with a client GSAP enhancement. The admin branding namespace exposes a guarded studio and draft preview. Public metadata, policy routes, branding image routes and supported email subjects read the published profile. See [white-label architecture](WHITE_LABEL_ARCHITECTURE.md) for models, endpoints, isolation and backup, and the [motion system](../design/MOTION_SYSTEM.md) for responsive behavior and cleanup.

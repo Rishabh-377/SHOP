@@ -1,4 +1,5 @@
 import { readIndianCommerce } from "@/lib/indian-commerce";
+import { publishedStorefront } from "@/lib/storefront-brand";
 import { getCatalogCurrency } from "@/lib/merchant-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,6 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { generateProductJsonLd } from "@/lib/seo";
 import { AddToCartButton } from "@/components/AddToCartButton";
 import { ProductCard } from "@/components/ProductCard";
+import { MotionScene } from "@/components/motion/MotionScene";
 import { ProductImageGallery } from "@/components/ProductImageGallery";
 import { ProductReviewsSection } from "@/components/ProductReviewsSection";
 import { ArrowLeft } from "lucide-react";
@@ -34,6 +36,7 @@ export async function generateMetadata({
     return { title: "Product Not Found" };
   }
 
+  const { name } = await publishedStorefront();
   const baseUrl = env.NEXT_PUBLIC_APP_URL;
   const productUrl = `${baseUrl}/products/${product.slug}`;
 
@@ -44,15 +47,16 @@ export async function generateMetadata({
       canonical: productUrl,
     },
     openGraph: {
-      title: `${product.title} | SHOP`,
+      title: `${product.title} | ${name}`,
       description: product.description,
       url: productUrl,
       type: "website",
+      siteName: name,
       images: [{ url: catalogImage(product.slug, product.imageUrl), width: 800, height: 800, alt: product.title }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${product.title} | SHOP`,
+      title: `${product.title} | ${name}`,
       description: product.description,
       images: [catalogImage(product.slug, product.imageUrl)],
     },
@@ -82,6 +86,7 @@ export default async function ProductDetailPage({
 
   if (!product) notFound();
 
+  const { motion } = await publishedStorefront();
   const relatedProducts = await prisma.product.findMany({
     omit: { reservedCount: true },
     where: {
@@ -105,7 +110,7 @@ export default async function ProductDetailPage({
   } catch {}
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="shop-product-layout min-h-screen">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -150,10 +155,11 @@ export default async function ProductDetailPage({
             mainImage={catalogImage(product.slug, product.imageUrl)}
             galleryUrls={catalogImage(product.slug, product.imageUrl) === catalogPlaceholder ? null : product.galleryUrls}
             title={product.title}
+            pointer={motion.pointer}
           />
 
           {/* Right Column: Information & Checkout Box */}
-          <div className="flex flex-col bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
+          <div className="shop-product-description flex flex-col space-y-6">
             <div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
@@ -174,7 +180,7 @@ export default async function ProductDetailPage({
                 )}
               </div>
 
-              <h1 className="shop-display mt-2 text-3xl sm:text-5xl tracking-tight text-slate-900">
+              <h1 className="shop-display mt-2 text-[clamp(2.35rem,5vw,5.4rem)] leading-[.93] text-[var(--shop-ink)]">
                 {product.title}
               </h1>
 
@@ -191,7 +197,7 @@ export default async function ProductDetailPage({
                   {formatMoney(product.priceInCents, product.currency ?? "usd")}
                 </span>
                 {hasSavings && (
-                  <span className="text-lg text-slate-400 line-through">
+                  <span className="text-lg text-[var(--shop-ink)] line-through">
                     {formatMoney(product.compareAtCents!, product.currency ?? "usd")}
                   </span>
                 )}
@@ -262,15 +268,15 @@ export default async function ProductDetailPage({
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                 Frequently Paired Together
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-[var(--shop-ink)] mt-1">
                 Complementary essentials precision-engineered for seamless utility.
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+            <MotionScene pointer={motion.pointer} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
               {relatedProducts.map((rel) => (
                 <ProductCard key={rel.id} product={rel} />
               ))}
-            </div>
+            </MotionScene>
           </section>
         )}
       </main>

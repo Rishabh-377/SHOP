@@ -128,3 +128,23 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 - Persisted sandbox identity, staff MFA and pending payment recovery across restarts.
 - Added durable polling backoff and operator escalation, authenticated failed-refund recovery, and audited financial exception resolution.
 - Added deterministic browser restart and separate refund approval journeys.
+
+## Phase 8D storefront and branding
+
+- Added an editorial storefront with a responsive collection track, shared commerce layout and a persistent reduced-motion control.
+- Added a protected merchant studio, private previews, compatible image uploads, portable profiles and audited fresh-MFA revision publishing and restore.
+- Preserved payment and order authority and extended both isolated database workflows with additive branding migrations. See the [verification ledger](docs/engineering/TASKS.md#phase-8d-white-label-storefront).
+
+
+## Phase 8D independent review corrections
+
+Storefront Studio now preserves its acknowledged draft version across validation errors. Private previews share storefront presentation with visitor mutations disabled. Static marquees keep long copy readable, merchant and visitor motion controls apply consistently, and product share metadata uses the published brand. Operators can reclaim a single unused private image with fresh MFA and an audit record.
+
+
+## Phase 8D cursor and scroll refinement
+
+Added optional fine-pointer interactions, lazy approved gallery crossfades, layered hero velocity and parallax, scoped image and typography reveals, and short storefront route transitions. Earlier profiles inherit their existing decorative motion choice for the pointer setting.
+
+## Phase 8D global motion and visual QA
+
+Kept product details in normal document flow and measured the horizontal showcase against available space. Added shared overlay scroll locking and focus restoration, accessible image enlargement, restrained route feedback and original synthetic catalog illustrations. Added production-mode browser regression coverage and recorded desktop and mobile visual evidence.

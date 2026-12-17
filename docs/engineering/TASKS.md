@@ -503,3 +503,38 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 - P2-02 and P2-03. Verified failed refunds retain their original idempotency key. Fresh MFA and matching authenticated payment and complete refund history release the reconciliation block without duplicating the operation. A corrective refund after local expiry can resolve a case without a SHOP order only after full provider repayment. Case history includes original evidence, verified resolution, actor, reason and time. Partial, ambiguous, mismatched, revoked and unauthorized attempts leave the case open. Chrome verifies a separate requester and MFA approver, provider-confirmed fixture refund and the updated ledger.
 - Local verification. 219 automated cases, 109 PostgreSQL cases on each of three runs, SQLite upgrade from the reviewed head with pending provider evidence preserved, and PostgreSQL production build. Both schemas, strict installation, 737 registry entries with SHA-512 provenance, both npm audits with zero findings, ESLint, seven negative lint checks, five TypeScript diagnostics and type checking passed. Historical verification preserved all 35 reviewed SQL files, including the 33 integrated main files.
 - The documented owner-provisioned Razorpay test-account rehearsal remains open. [Sandbox restart and backup](../guides/RAZORPAY_SETUP.md#resume-backup-and-recovery)
+
+## Phase 8D white-label storefront
+
+- [x] Verified starting main `e68bbbe7586aff479027c8130d8704c5357f00d2` and audited the reference in desktop and mobile Chrome.
+- [x] Added the approved design system, motion, shared shopping UI and independent-deployment storefront settings.
+- [x] Implemented private preview, asset validation, optimistic editing, fresh-MFA publishing, revision restore and portable profiles.
+- [x] Ran isolated fresh SQLite initialization, verified that it refuses an existing database, and upgraded a disposable copy with backup verification. A historical USD order and open checkout attempt retained their integer amounts and state. A separate upgrade from starting main on both providers compared full rows across 11 representative tables, including merchant settings, staff MFA, USD and INR orders, GST documents, refunds, stock reservations and provider evidence. Compared all 37 historical SQL files byte-for-byte with starting main.
+- [x] Local verification passed with 223 automated tests, 25 authentication and storefront Chrome tests, 4 India Chrome tests, 4 Razorpay fixture Chrome tests and 113 real PostgreSQL integration tests. The focused Chrome publication scenario also rehearsed JSON export, import and an asset that remained private until publishing. No live payments were used.
+- [x] Both Prisma schema validations, both Turbopack production builds, strict locked installation, ESLint, lint acceptance (7 cases and 5 TypeScript diagnostics), TypeScript, npm registry integrity (739 packages), both npm audit scopes and repository documentation path checks passed.
+- [x] SQLite backup recovery verified the published workspace and revisions in one fixture and private image bytes and their release state in another. Each restored file passed `PRAGMA integrity_check`. Original databases were outside the test scope.
+- [x] Local lab comparison of production builds used four fresh Chrome contexts per viewport on 1440 × 900 desktop and 390 × 844 mobile with 4× CPU slowdown. Median homepage LCP changed from 88 ms to 162 ms desktop and 182 ms to 400 ms mobile. Desktop CLS went from 0 to 0.001; mobile stayed at 0. JavaScript transferred increased from 215,085 bytes to 265,218 bytes. Measurements were loopback-only with external requests blocked, so field INP and real network performance remain unmeasured.
+- [x] Chrome verified the motion toggle reverses scoped styles, no-JavaScript catalog navigation, keyboard search focus and Escape restoration. Axe reported zero violations on five storefront routes at desktop and mobile widths.
+- [ ] Independent CTO review and owner approval of the live browser evidence remain open.
+- [ ] Real payment verification remains a production gate.
+
+
+### Global motion and visual QA correction
+
+- [x] Removed whole-grid sticky positioning. The showcase measures content and falls back to native scrolling on short viewports and touch devices.
+- [x] Added shared overlay scroll locking, focus restoration, image enlargement and route feedback. Covered long product content, hit testing, keyboard, touch, reduced motion and script-free navigation in production-mode Chrome.
+- [x] Added 48 original catalog illustrations and preserved eight existing images. Confirm the licensing provenance of those eight before public distribution. See [image sources](../design/DEMO_IMAGE_SOURCES.md).
+- [x] Local verification passed with 226 automated tests, 38 authentication/storefront Chrome tests, 5 India Chrome tests, 4 Razorpay fixture Chrome tests and 115 PostgreSQL integration tests. Optional visual capture is skipped in the ordinary suite and passed separately on both revisions.
+- [x] Both production builds, both Prisma schema validations, locked installation, ESLint, lint acceptance, TypeScript, lockfile integrity and both npm audits passed. All 37 historical SQL files and both subsequent SQL files match the reviewed head.
+- [x] The India credit-note journey now waits for an unused TOTP time step with sufficient submission time. Replay protection remains enforced. The full India suite passed.
+- [x] [Visual evidence](../qa/phase8d-visual/README.md) includes desktop and mobile captures, interaction recordings and local production-build timing comparisons. Protected routes show their unauthenticated destination.
+- [ ] Independent CTO review, owner visual approval and public image provenance confirmation remain open. Real payment verification remains a release gate.
+
+### Independent CTO corrections
+
+- P2-01 retains the last version acknowledged by the draft save action. Separate staff sessions must reload after a conflict.
+- P2-02 shares the storefront preview presentation and preserves the private image and read-only action boundaries.
+- P2-03 wraps the original marquee text whenever animation is unavailable or disabled.
+- P2-04 applies independent motion controls and the same reduced-motion restrictions in storefront and preview.
+- P3-01 uses the published merchant identity in product share metadata and retains trusted origins.
+- P3-02 reclaims single never-published images under fresh MFA and protects every persisted reference. See the [scope reconciliation](../design/PHASE_8D_SCOPE.md).

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "./prisma";
 import { stockTransaction } from "./stock-transaction";
 import { identityLink, sendIdentityMail } from "./identity-mail";
+import { publishedStorefront } from "./storefront-brand";
 import { logAuditEvent } from "./audit";
 
 export const customerEmail = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -16,6 +17,12 @@ const titles = {
   RESET: "Reset your SHOP password",
   CHANGE_EMAIL: "Confirm your new SHOP email",
 };
+
+async function brandMailText(template: string) {
+  // The configured sender and trusted token origin are established by identity-mail.
+  const name = (await publishedStorefront()).name.replace(/[\r\n]+/g, " ");
+  return template.replace("SHOP", () => name);
+}
 
 function lifetime(purpose: Purpose) {
   const value = Number(purpose === "RESET" ? process.env.SHOP_RESET_MINUTES : process.env.SHOP_VERIFY_MINUTES);
@@ -50,7 +57,10 @@ export async function issueCustomerToken(userId: string, purpose: Purpose, targe
     } });
     return recipient;
   }, true);
-  if (recipient) await sendIdentityMail(recipient, titles[purpose], `${titles[purpose]}\n\n${link}\n\nIf you did not request this, ignore this message.`);
+  if (recipient) {
+    const subject = await brandMailText(titles[purpose]);
+    await sendIdentityMail(recipient, subject, `${subject}\n\n${link}\n\nIf you did not request this, ignore this message.`);
+  }
 }
 
 export async function redeemCustomerToken(token: string, mode: "verification" | "reset", password?: string) {
@@ -87,7 +97,7 @@ export async function redeemCustomerToken(token: string, mode: "verification" | 
     return { userId: user.id, action: "CUSTOMER_EMAIL_CHANGED", email: user.email, subject: "Your SHOP email changed" };
   });
   if (notification) await logAuditEvent({ userId: notification.userId, action: notification.action });
-  if (notification?.subject) await sendIdentityMail(notification.email, notification.subject,
-    "A security change was made to your SHOP account. If you did not request it, contact the store operator.");
+  if (notification?.subject) await sendIdentityMail(notification.email, await brandMailText(notification.subject),
+    await brandMailText("A security change was made to your SHOP account. If you did not request it, contact the store operator."));
   return !!notification;
 }

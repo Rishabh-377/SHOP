@@ -15,7 +15,7 @@ function RegisterForm() {
           Create an Account
         </h1>
         <p className="text-xs text-slate-500">
-          Join SHOP to manage your orders, track shipments, and save items.
+          Create an account to manage your orders, track shipments, and save items.
         </p>
       </div>
 

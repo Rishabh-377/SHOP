@@ -1,118 +1,74 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { StorefrontLink } from "@/components/storefront/StorefrontLink";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useCartStore } from "@/store/cartStore";
 import { useSavedWishlist } from "@/components/SavedWishlist";
 import { SearchModal } from "@/components/SearchModal";
-import { ShoppingBag, Heart, Search, User } from "lucide-react";
+import { ShoppingBag, Heart, Search, User, Menu } from "lucide-react";
 
-export function Navbar({ name, announcement, demo }: { name: string; announcement: string; demo: boolean }) {
+export function Navbar({ name, announcement, demo, logo, logoAlt, links, preview = false }: {
+  name: string; announcement: string; demo: boolean; logo?: string; logoAlt?: string; preview?: boolean; links: { href: string; label: string }[];
+}) {
   const pathname = usePathname();
-  const [isMounted, setIsMounted] = useState(false);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
   const { openCart, getTotalItems } = useCartStore();
-  const { items: wishlistItems } = useSavedWishlist();
-
+  const { items } = useSavedWishlist();
+  const closeSearch = useCallback(() => setSearch(false), []);
   useEffect(() => {
-    setIsMounted(true);
+    setMounted(true);
+    let previous: boolean | undefined;
+    const scroll = () => {
+      const next = window.scrollY > 64;
+      if (next !== previous) { previous = next; setCompact(next); }
+    };
+    scroll();
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => window.removeEventListener("scroll", scroll);
   }, []);
-
-  const totalCartItems = isMounted ? getTotalItems() : 0;
-  const totalWishlistItems = isMounted ? wishlistItems.length : 0;
-
-  if (pathname.startsWith("/admin")) return null;
-
-  return (
-    <>
-      {demo && <p className="bg-[#253f32] px-3 py-1.5 text-center text-xs font-medium text-white">Demo store · Sample data · Payments disabled</p>}
-      {announcement && <p className="bg-[#e9eadf] px-3 py-2 text-center text-sm">{announcement}</p>}
-      <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          {/* Brand Logo */}
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-white font-bold text-sm tracking-wider group-hover:bg-indigo-600 transition-colors">
-              {name.slice(0, 1)}
-            </div>
-            <span className="text-lg font-extrabold tracking-tight text-slate-900 group-hover:text-indigo-600 transition-colors">
-              {name}
-            </span>
-          </Link>
-
-          {/* Navigation Links */}
-          <nav className="hidden md:flex items-center space-x-8 text-sm font-medium text-slate-600">
-            <Link href="/" className="hover:text-slate-900 transition-colors">
-              Catalog
-            </Link>
-            <Link href="/faq" className="hover:text-slate-900 transition-colors">
-              FAQ
-            </Link>
-            <Link href="/contact" className="hover:text-slate-900 transition-colors">
-              Support
-            </Link>
-          </nav>
-
-          <details className="relative md:hidden">
-            <summary className="cursor-pointer rounded-md px-2 py-2 text-sm">Menu</summary>
-            <nav aria-label="Mobile navigation" className="absolute left-0 top-full z-50 grid w-40 gap-3 rounded-lg border bg-white p-4 shadow-lg">
-              <Link href="/#catalog">Catalog</Link><Link href="/faq">FAQ</Link><Link href="/contact">Support</Link>
+  useEffect(() => { if (menu.current) menu.current.open = false; }, [pathname]);
+  if (!preview && pathname.startsWith("/admin")) return null;
+  const cartCount = mounted && !preview ? getTotalItems() : 0;
+  const saved = mounted && !preview ? items.length : 0;
+  return <>
+    <a className="shop-skip" href="#storefront-content">Skip to content</a>
+    {demo && <p className="shop-announcement">Demo store · Sample data · Payments disabled</p>}
+    {announcement && <p className="shop-announcement">{announcement}</p>}
+    <header className="shop-nav-wrap">
+      <div className="shop-nav" data-compact={compact}>
+        <div className="shop-nav-left">
+          <details ref={menu} onKeyDown={event => {
+            if (event.key === "Escape" && menu.current?.open) {
+              menu.current.open = false;
+              menu.current.querySelector("summary")?.focus();
+            }
+          }}>
+            <summary className="shop-menu-toggle list-none"><Menu size={15} aria-hidden="true" />Menu</summary>
+            <nav className="shop-nav-menu" aria-label="Store navigation" onClick={() => { if (menu.current) menu.current.open = false; }}>
+              <StorefrontLink preview={preview} href="/#catalog">Catalog</StorefrontLink><StorefrontLink preview={preview} href="/faq">Store information</StorefrontLink><StorefrontLink preview={preview} href="/contact">Support</StorefrontLink>
+              <StorefrontLink preview={preview} href="/wishlist" className="sm:hidden">Wishlist</StorefrontLink><StorefrontLink preview={preview} href="/account" className="sm:hidden">Account</StorefrontLink>
+              {links.map((link) => <StorefrontLink preview={preview} key={link.href} href={link.href}>{link.label}</StorefrontLink>)}
             </nav>
           </details>
-          <div className="flex items-center space-x-1 sm:space-x-2">
-            {/* Search Trigger */}
-            <button
-              type="button"
-              onClick={() => setIsSearchOpen(true)}
-              className="p-2.5 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              aria-label="Search catalog"
-            >
-              <Search className="w-5 h-5" />
-            </button>
-
-            {/* Wishlist Link */}
-            <Link
-              href="/wishlist"
-              className="relative p-2.5 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              aria-label={`Saved Wishlist with ${totalWishlistItems} items`}
-            >
-              <Heart className="w-5 h-5" />
-              {isMounted && totalWishlistItems > 0 && (
-                <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white shadow-sm">
-                  {totalWishlistItems}
-                </span>
-              )}
-            </Link>
-
-            {/* Customer Account Link */}
-            <Link
-              href="/account"
-              className="p-2.5 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              aria-label="Customer Account"
-            >
-              <User className="w-5 h-5" />
-            </Link>
-
-            {/* Cart Trigger */}
-            <button
-              type="button"
-              onClick={openCart}
-              className="relative flex items-center justify-center rounded-xl p-2.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              aria-label={`Shopping cart with ${totalCartItems} items`}
-            >
-              <ShoppingBag className="w-5 h-5" />
-              {isMounted && totalCartItems > 0 && (
-                <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-bold text-white shadow-sm">
-                  {totalCartItems > 99 ? "99+" : totalCartItems}
-                </span>
-              )}
-            </button>
-          </div>
+          <StorefrontLink preview={preview} className="shop-nav-core px-3 text-sm font-semibold" href="/#catalog">Catalog</StorefrontLink>
         </div>
-      </header>
-
-      {/* Global Search Overlay Modal */}
-      <SearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
-    </>
-  );
+        <StorefrontLink preview={preview} className="shop-nav-brand" aria-label={name + " home"} href="/">
+          {logo ? <Image src={logo} alt={logoAlt || name} unoptimized={preview} width={120} height={35} className="shop-nav-logo" /> : name}
+        </StorefrontLink>
+        <div className="shop-nav-actions">
+          <button type="button" className="shop-nav-icon" aria-label="Search catalog" disabled={preview} onClick={preview ? undefined : () => setSearch(true)}><Search size={20} /></button>
+          <StorefrontLink preview={preview} href="/wishlist" className="shop-nav-icon" aria-label={`Saved Wishlist with ${saved} items`}><Heart size={20} />{saved > 0 && <span className="shop-nav-badge">{saved}</span>}</StorefrontLink>
+          <StorefrontLink preview={preview} href="/account" className="shop-nav-icon max-[365px]:hidden" aria-label="Customer Account"><User size={20} /></StorefrontLink>
+          <button type="button" className="shop-nav-icon" aria-label={`Shopping cart with ${cartCount} items`} disabled={preview} onClick={preview ? undefined : openCart}><ShoppingBag size={20} />
+            {cartCount > 0 && <span className="shop-nav-badge">{cartCount > 99 ? "99+" : cartCount}</span>}</button>
+        </div>
+      </div>
+    </header>
+    {!preview && <SearchModal isOpen={search} onClose={closeSearch} />}
+  </>;
 }

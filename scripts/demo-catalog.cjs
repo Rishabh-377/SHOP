@@ -65,10 +65,13 @@ module.exports = [
   ["Lifestyle Essentials", "lifestyle", "Small, considered items for daily routines.", [
     ["Pocket Umbrella", 2900, "Compact manual umbrella with a carry sleeve.", "umbrella"],
     ["Travel Grooming Case", 3500, "Water-resistant case with internal dividers."],
-    ["Insulated Travel Tumbler", 3200, "Double-wall tumbler with a spill-resistant lid."],
+    ["Insulated Travel Tumbler", 3200, "Double-wall tumbler with a spill-resistant lid.", "travel-tumbler"],
     ["Reusable Cutlery Kit", 2100, "Stainless utensils in a washable pouch."],
     ["Luggage Identification Tag", 1400, "Durable tag with an enclosed contact card."],
-    ["Lavender Eye Pillow", 2400, "Removable cotton cover over a softly weighted insert."],
-    ["Pocket Repair Kit", 1800, "Compact case with basic mending tools."],
+    ["Lavender Eye Pillow", 2400, "Removable cotton cover over a softly weighted insert.", "lavender-eye-pillow"],
+    ["Pocket Repair Kit", 1800, "Compact case with basic mending tools.", "pocket-repair-kit"],
   ]],
-];
+].map(([name, slug, description, entries]) => [name, slug, description,
+  entries.map(([title, price, details, image]) => [title, price, details,
+    image ?? title.toLowerCase().replace(/[^a-z0-9]+/g, "-")]),
+]);

@@ -69,3 +69,7 @@ The INR preview, domestic quotes, tax configuration and financial document rehea
 ## Phase 8C review checkpoint
 
 Review localhost INR checkout, Razorpay evidence, stock release and refunds. Real provider rehearsal and operational approval remain release gates. See [payment architecture](../engineering/PAYMENT_ARCHITECTURE.md).
+
+## Phase 8D storefront review
+
+The editorial storefront and protected merchant studio are in independent review. Acceptance includes responsive and reduced-motion visual review, regression evidence, approval of merchant content and completion of payment and production release gates. See the [verification ledger](../engineering/TASKS.md#phase-8d-white-label-storefront).

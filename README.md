@@ -4,7 +4,7 @@
 
 **A full-stack commerce platform for independent retailers.**
 
-Storefront · Customer accounts · Merchant operations · Inventory · Payments
+Storefront · Customer accounts · Merchant operations · Inventory · Payments · White-label storefront
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
@@ -28,6 +28,7 @@ SHOP combines a customer-facing storefront and a role-protected merchant workspa
 | --- | --- |
 | Catalog, search, filters and product pages | Product, category and coupon management |
 | Cart, wishlist and customer accounts | Inventory reservations and movement history |
+| Editorial storefront, motion preference and merchant policies | Brand studio, private preview and MFA-protected publishing |
 | Saved addresses and private order history | Fulfillment, manual tracking and returns |
 | Email verification and account recovery | Refund review and independent approval |
 | Stripe PaymentIntent checkout | Staff MFA, permission controls, customer directory and analytics |
@@ -81,7 +82,7 @@ public/       Storefront assets
 docs/         Engineering, operations, product and historical records
 ```
 
-Next.js 16 App Router and React render the storefront and merchant workspace. Server-side authorization, validation and transaction boundaries protect Prisma-backed data. PostgreSQL staging uses a separately selected client and schema. Stripe checkout and reconciliation remain subject to approved sandbox verification.
+Next.js 16 App Router and React render the storefront and merchant workspace. Server-side authorization, validation and transaction boundaries protect Prisma-backed data. PostgreSQL staging uses a separately selected client and schema. Stripe checkout and reconciliation remain subject to approved sandbox verification. The [merchant setup guide](docs/guides/MERCHANT_SETUP.md) covers storefront customization, and the [white-label architecture](docs/engineering/WHITE_LABEL_ARCHITECTURE.md) covers storage and publication.
 
 ## Verification
 
