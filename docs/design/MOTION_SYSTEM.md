@@ -51,7 +51,7 @@ The native rail and desktop horizontal bounds remain in place. Motion requires n
 
 The showcase measures its track, rail and content height. On a fine-pointer desktop it uses the measured horizontal travel as the sticky section's scroll distance, provided the content fits below navigation. Resize observation recalculates the bounds. Short viewports and touch use the native horizontal rail. Focused cards are brought into view. The product information grid stays in normal flow.
 
-Search, cart and the image viewer share a reference-counted document lock. The lock preserves the page position, contains overlay scrolling and makes storefront content inert. Escape, backdrop dismissal and route changes release it. Focus returns to the opening control when it still exists. Decorative scenes are suspended while a blocking overlay is open.
+Search, cart and the image viewer share a reference-counted document lock. The lock preserves the page position, contains overlay scrolling and makes storefront content inert. Escape, backdrop dismissal and route changes release it. Focus returns to the opening control when it still exists. Pointer effects pause while a blocking overlay is open. The showcase stays mounted so its measured geometry and scroll progress remain stable.
 
 The gallery supports keyboard navigation, touch enlargement and a fallback for unavailable images. Pointer magnification requires a sufficiently large decoded image. Utility routes use short opacity feedback and immediate form focus styles. Payment handling and status remain independent of animation.
 

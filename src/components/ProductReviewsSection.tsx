@@ -10,6 +10,18 @@ interface ReviewItem {
   createdAt: Date;
 }
 
+function RatingStars({ rating }: { rating: number }) {
+  const safe = Math.max(0, Math.min(5, Number.isFinite(rating) ? rating : 0));
+  return <span aria-hidden="true" className="inline-flex gap-0.5 text-amber-500">
+    {Array.from({ length: 5 }, (_, index) => <span key={index} className="relative inline-flex">
+      <Star className="h-4 w-4 text-slate-400" />
+      <span className="absolute inset-0 overflow-hidden" style={{ width: `${Math.max(0, Math.min(1, safe - index)) * 100}%` }}>
+        <Star className="h-4 w-4 fill-amber-500 text-amber-500" />
+      </span>
+    </span>)}
+  </span>;
+}
+
 export function ProductReviewsSection({
   reviews,
   productId,
@@ -17,27 +29,22 @@ export function ProductReviewsSection({
   reviews: ReviewItem[];
   productId: string;
 }) {
-  const averageRating =
-    reviews.length > 0
-      ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1)
-      : "5.0";
+  const averageRating = reviews.length > 0
+    ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length
+    : null;
 
   return (
     <section className="rounded-3xl bg-white border border-slate-200/80 p-6 sm:p-10 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Verified Customer Reviews
+            Customer reviews
           </h2>
-          <div className="flex items-center gap-2 mt-1">
-            <div className="flex items-center text-amber-400">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-              ))}
-            </div>
-            <span className="text-sm font-extrabold text-slate-900">{averageRating} out of 5</span>
-            <span className="text-xs text-slate-700">({reviews.length} reviews)</span>
-          </div>
+          {averageRating !== null && <div className="flex items-center gap-2 mt-1">
+            <RatingStars rating={Number(averageRating.toFixed(1))} />
+            <span className="text-sm font-extrabold text-slate-900">{averageRating.toFixed(1)} out of 5</span>
+            <span className="text-xs text-slate-700">({reviews.length} {reviews.length === 1 ? "review" : "reviews"})</span>
+          </div>}
         </div>
       </div>
 
@@ -64,11 +71,7 @@ export function ProductReviewsSection({
                     </span>
                   )}
                 </div>
-                <div className="flex text-amber-400">
-                  {[...Array(rev.rating)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
+                <span><RatingStars rating={rev.rating} /><span className="sr-only">{rev.rating} out of 5</span></span>
               </div>
 
               {rev.title && (

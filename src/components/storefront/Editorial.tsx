@@ -95,7 +95,7 @@ export function Editorial({ profile, products, demo = false, preview = false, re
       {(asset || demo) && <div className="shop-story-media" data-story-image={profile.motion.accents ? "" : undefined}
         data-pointer-surface="media" data-cursor-follow>
         <div className="shop-story-photo" data-story-photo>
-        <Image src={asset ?? "/demo/hero.webp"} alt={profile.story.image?.alt ?? "Everyday objects on sunlit limestone"}
+        <Image src={asset ?? "/demo/hero.webp"} alt={profile.story.image?.alt ?? "Illustration of a kettle, vase and mugs on a table"}
           fill sizes="(min-width: 1024px) 48vw, 100vw" className="object-cover" unoptimized={preview} />
         </div>
         <i className="shop-cursor-ring" aria-hidden="true" />

@@ -1,26 +1,26 @@
 {
   "desktop-home": {
     "status": "complete",
-    "domContentLoadedMs": 48,
-    "loadMs": 107,
-    "lcpMs": 400
+    "domContentLoadedMs": 86,
+    "loadMs": 124,
+    "lcpMs": 440
   },
   "desktop-product": {
     "status": "complete",
-    "domContentLoadedMs": 24,
-    "loadMs": 35,
-    "lcpMs": 64
+    "domContentLoadedMs": 25,
+    "loadMs": 123,
+    "lcpMs": 152
   },
   "mobile-home": {
     "status": "complete",
-    "domContentLoadedMs": 47,
-    "loadMs": 84,
-    "lcpMs": 416
+    "domContentLoadedMs": 55,
+    "loadMs": 108,
+    "lcpMs": 412
   },
   "mobile-product": {
     "status": "complete",
     "domContentLoadedMs": 18,
-    "loadMs": 28,
-    "lcpMs": 72
+    "loadMs": 61,
+    "lcpMs": 112
   }
 }

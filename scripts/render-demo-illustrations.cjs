@@ -55,8 +55,7 @@ async function main() {
   const categories = require("./demo-catalog.cjs");
   const catalog = categories.flatMap(category => category[3]);
   for (const [, , , image] of catalog) {
-    if (!drawings[image] && !require("node:fs").existsSync(join(__dirname, "..", "public", "demo", image + ".webp")))
-      throw new Error("Missing original illustration or existing asset: " + image);
+    if (!drawings[image]) throw new Error("Missing original illustration: " + image);
   }
   for (const [name, drawing] of Object.entries(drawings)) {
     const category = categories.find(entry => entry[3].some(item => item[3] === name))?.[1];
@@ -69,6 +68,30 @@ async function main() {
       <ellipse cx="413" cy="${studies[name] ? 567 : 627}" rx="205" ry="32" fill="#685747" opacity=".24" filter="url(#shadow)"/>
       ${drawing}</svg>`;
     await sharp(Buffer.from(svg), { density: 144 }).webp({ quality: 86 }).toFile(join(__dirname, "..", "public", "demo", name + ".webp"));
+  }
+  const hero = `<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="867" viewBox="0 0 1300 867">
+    ${defs}<defs>
+      <linearGradient id="wall" x2=".8" y2="1"><stop stop-color="#f5e8d5"/><stop offset="1" stop-color="#bdab91"/></linearGradient>
+      <linearGradient id="table" x2=".5" y2="1"><stop stop-color="#dfcbb0"/><stop offset="1" stop-color="#ab957a"/></linearGradient>
+    </defs>
+    <path fill="url(#wall)" d="M0 0 H1300 V867 H0Z"/>
+    <path fill="#fff4dc" opacity=".28" d="M0 0 H360 L880 580 H570Z M425 0 H490 L1010 580 H944Z"/>
+    <path fill="url(#table)" d="M0 563 Q650 535 1300 570 V867 H0Z"/>
+    <path fill="#927a61" opacity=".22" d="M0 751 Q600 730 1300 758 V867 H0Z"/>
+    <g opacity=".28" fill="#655440" filter="url(#shadow)">
+      <ellipse cx="390" cy="652" rx="240" ry="34"/><ellipse cx="818" cy="635" rx="185" ry="31"/>
+      <ellipse cx="1080" cy="723" rx="128" ry="24"/>
+    </g>
+    <g transform="translate(-32 -20) scale(1.05)">${drawings.kettle}</g>
+    <g transform="translate(505 -45) scale(1.14)">${drawings.vase}</g>
+    <g transform="translate(850 280) scale(.73)">${studies["stacking-stoneware-mugs"]}</g>
+  </svg>`;
+  const placeholder = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320">
+    <rect width="320" height="320" fill="#e8e2d9"/><rect x="100" y="112" width="120" height="96" rx="12" fill="none" stroke="#847a6b" stroke-width="5"/>
+    <circle cx="134" cy="140" r="10" fill="#847a6b"/><path d="M105 192 L143 158 166 179 189 153 215 190" fill="none" stroke="#847a6b" stroke-width="5" stroke-linejoin="round"/>
+  </svg>`;
+  for (const [name, svg] of [["hero", hero], ["image-unavailable", placeholder]]) {
+    await sharp(Buffer.from(svg)).webp({ quality: 86 }).toFile(join(__dirname, "..", "public", "demo", name + ".webp"));
   }
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });
