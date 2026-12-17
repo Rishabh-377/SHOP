@@ -5,10 +5,10 @@ import { StorefrontLink } from "./StorefrontLink";
 import type { ReactNode } from "react";
 
 export function Catalog({ categories, products, category = "", sort = "", query = "", collection = "", preview = false,
-  reduced = false, accents = true }: {
+  reduced = false, accents = true, pointer = true }: {
   categories: { name: string; slug: string }[];
   products: Parameters<typeof ProductCard>[0]["product"][];
-  category?: string; sort?: string; query?: string; collection?: string; preview?: boolean; reduced?: boolean; accents?: boolean;
+  category?: string; sort?: string; query?: string; collection?: string; preview?: boolean; reduced?: boolean; accents?: boolean; pointer?: boolean;
 }) {
   const filters = (updates: Record<string, string>) => {
     const search = new URLSearchParams({ category, q: query, sort, collection, ...updates });
@@ -21,12 +21,12 @@ export function Catalog({ categories, products, category = "", sort = "", query 
   }
 
   return (
-    <MotionScene className="shop-catalog" reduced={reduced || isFiltered}>
+    <MotionScene className="shop-catalog" reduced={reduced} pointer={pointer}>
         <section id="catalog" className="mx-auto max-w-[1660px] scroll-mt-24">
         <div className="flex flex-wrap items-end justify-between gap-5 border-b pb-5">
           <div>
             {isFiltered ? <h1 className="shop-catalog-title">Shop the collection</h1> :
-              <h2 className="shop-catalog-title">Shop the collection</h2>}
+              <h2 className="shop-catalog-title" data-type-reveal={accents ? "" : undefined}>Shop the collection</h2>}
           </div>
           <SearchLayout className="flex w-full max-w-sm items-center gap-2 rounded-full border border-current bg-white pl-4 pr-1">
             {category && <input type="hidden" name="category" value={category} />}
@@ -54,7 +54,7 @@ export function Catalog({ categories, products, category = "", sort = "", query 
         {products.length === 0 ? <div className="rounded-2xl border bg-white p-12 text-center">
           <p>No products match those filters.</p><StorefrontLink preview={preview} href="/#catalog" className="mt-3 inline-block underline">Reset filters</StorefrontLink>
         </div> : <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-          {products.map((product, index) => <div key={product.id} data-reveal={accents && index < 12 ? "" : undefined}><ProductCard product={product} preview={preview} /></div>)}
+          {products.map((product, index) => <div key={product.id} data-reveal={accents && !isFiltered && index < 16 ? "" : undefined}><ProductCard product={product} preview={preview} /></div>)}
         </div>}
         </section>
       </MotionScene>

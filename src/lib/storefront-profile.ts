@@ -42,7 +42,8 @@ export const storefrontProfileSchema = z.object({
   contact: text(400), address: text(450),
   policies: z.object({ shipping: text(4000), returns: text(4000), privacy: text(4000), terms: text(4000) }).strict(),
   seo: z.object({ title: text(100), description: text(180) }).strict(),
-  motion: z.object({ hero: z.boolean(), horizontal: z.boolean(), marquee: z.boolean(), accents: z.boolean() }).strict(),
+  motion: z.object({ hero: z.boolean(), horizontal: z.boolean(), marquee: z.boolean(), accents: z.boolean(), pointer: z.boolean().optional() }).strict()
+    .transform(motion => ({ ...motion, pointer: motion.pointer ?? motion.accents })),
 }).strict().superRefine(({ colors }, context) => {
   if (contrast(colors.ink, "#ffffff") < 4.5 || contrast(colors.ink, "#e8e2d9") < 4.5) {
     context.addIssue({ code: "custom", path: ["colors", "ink"], message: "Ink must remain legible on neutral cards and controls." });

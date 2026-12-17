@@ -15,7 +15,7 @@ export const defaultStorefront = cache(async (): Promise<StorefrontProfile> => {
     announcement: shop.announcement, marquee: "Good things for everyday",
     navigation: [], social: [], supportEmail: shop.supportEmail, contact: shop.contact, address: shop.businessAddress,
     policies: { shipping: shop.shippingPolicy, returns: shop.returnPolicy, privacy: "", terms: "" },
-    seo: { title: "", description: "" }, motion: { hero: true, horizontal: true, marquee: true, accents: true },
+    seo: { title: "", description: "" }, motion: { hero: true, horizontal: true, marquee: true, accents: true, pointer: true },
   };
 });
 

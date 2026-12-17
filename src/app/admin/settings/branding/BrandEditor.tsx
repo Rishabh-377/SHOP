@@ -12,6 +12,7 @@ const motionLabels = {
   horizontal: "Scroll-driven collection",
   marquee: "Moving marquee",
   accents: "Decorative accents and reveals",
+  pointer: "Pointer effects on fine pointers",
 } as const;
 const assetUrl = (id: string) => "/admin/settings/branding/assets/" + id;
 
@@ -100,7 +101,7 @@ export function BrandEditor({ initial, version, initialAssets }: { initial: Stor
             <input type="color" value={profile.colors[key]} onChange={event => set("colors", { ...profile.colors, [key]: event.target.value })} />
           </label>)}</div>
         <fieldset className="space-y-2"><legend className="text-sm font-semibold">Decorative motion</legend>
-          {(["hero", "horizontal", "marquee", "accents"] as const).map(key => <label className="flex items-center gap-2 capitalize" key={key}>
+          {(["hero", "horizontal", "marquee", "accents", "pointer"] as const).map(key => <label className="flex items-center gap-2 capitalize" key={key}>
             <input type="checkbox" checked={profile.motion[key]} onChange={event => set("motion", { ...profile.motion, [key]: event.target.checked })} />{motionLabels[key]}
           </label>)}
         </fieldset>

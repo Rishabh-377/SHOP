@@ -36,10 +36,10 @@ export default async function HomePage({ searchParams }: {
   const featured = products.filter(product => product.isFeatured &&
     (!profile.collection.category || product.category?.slug === profile.collection.category));
   return (
-    <main id="content" className="shop-page-enter">
+    <main id="content">
       {!isFiltered && <Editorial profile={profile} products={featured} demo={storeBrand.demo} />}
       <Catalog categories={categories} products={products} category={category} sort={sort} query={query}
-        collection={collection} accents={profile.motion.accents} />
+        collection={collection} accents={profile.motion.accents} pointer={profile.motion.pointer} />
     </main>
   );
 }

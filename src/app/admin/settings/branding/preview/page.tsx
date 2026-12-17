@@ -30,7 +30,7 @@ export default async function BrandingPreview({ searchParams }: { searchParams: 
       logo={profile.logo ? storefrontAssetUrl(profile.logo.id, true) : undefined} logoAlt={profile.logo?.alt} preview />
     <main id="storefront-content" tabIndex={-1}>
       <Editorial profile={profile} products={featured} demo={store.demo} reduced={reduced} preview />
-      <Catalog categories={categories} products={products} reduced={reduced} accents={profile.motion.accents} preview />
+      <Catalog categories={categories} products={products} reduced={reduced} accents={profile.motion.accents} pointer={profile.motion.pointer} preview />
     </main>
     <Footer profile={profile} reduced={reduced} preview />
   </div>;

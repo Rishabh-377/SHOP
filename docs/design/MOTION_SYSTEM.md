@@ -25,3 +25,24 @@ QA must check keyboard focus through the horizontal scene, the system preference
 - Decorative accents and reveals toggles the wash, stamp, dial, card/content reveals and decorative hover motion. Form and status feedback must remain usable.
 
 Visitor and system reduced-motion preferences take precedence. Explicit reduced-motion preview uses the same CSS rules and must keep private interactions read-only.
+
+
+## Pointer refinement
+
+Pointer effects are a separate Studio setting. Saved profiles without the setting inherit their existing decorative accents preference when loaded. Visitors can override all decorative effects with reduced motion. Pointer effects must require a primary hover-capable fine pointer and mouse or pen input.
+
+| Surface | Behavior and limit |
+| --- | --- |
+| Hero and story CTAs | A visual face moves up to about 9px horizontally and 6px vertically. The link hit area and keyboard focus stay fixed. |
+| Hero cards | The composition applies up to 23px of depth motion. Individual cards tilt within a nominal 9° yaw and 7° pitch. Outer scroll, velocity, entrance and pointer transforms use separate elements. |
+| Featured and story imagery | A small decorative ring tracks the pointer within the image while the native cursor stays visible. A localized wash follows the pointer in the dark collection. |
+| Product imagery | The image shifts a few pixels by direction. One approved alternate image can load on first fine-pointer entry. The primary image remains the fallback. |
+| Stamp and dial | Scroll rotation and pointer response compose on separate elements. These controls remain decorative. |
+
+The pointer engine delegates input at scene boundaries. It reads current hit geometry once per animation frame and runs a damped spring only while a surface is moving. A hidden document, pointer loss, viewport changes or scene teardown must clear frames and styles. Loading, touch and reduced-motion states must remain usable with static content.
+
+### Scroll refinement
+
+Hero scroll velocity adds a short, bounded 13px response that settles independently. The story uses a small viewport-linked mask and desktop parallax. Headings reveal through a clip and short translation, while the first 16 unfiltered catalog entries use batched entrances. The stage darkens progressively and the footer dial and stamp rotate with their sections. Navigation between storefront paths uses a short incoming CSS transition on the homepage and product detail. Checkout, staff and identity routes use their existing restrained behavior.
+
+The native rail and desktop horizontal bounds remain in place. Motion requires no extra runtime dependency, decorative WebGL or continuous idle loop. QA should verify both pointer directions, natural return, touch and system/visitor overrides, resizing, route entries, thumbnail fallback and visibility after a failed script load.

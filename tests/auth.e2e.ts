@@ -956,10 +956,13 @@ test("preserves acknowledged draft versions across invalid saves and rejects a s
     await other.getByLabel("Moving marquee").check();
     await other.getByLabel("Scroll-driven collection").uncheck();
     await other.getByLabel("Decorative accents and reveals").uncheck();
+    await other.getByLabel("Pointer effects on fine pointers").uncheck();
     await other.getByRole("button", { name: "Save draft" }).click();
     await expect(other.getByRole("status").filter({ hasText: "Draft saved." })).toBeVisible();
     await other.goto("/admin/settings/branding/preview");
     await expect(other.locator("[data-hero-copy]")).toHaveCount(1);
+    await other.getByRole("link", { name: "Explore the collection", exact: true }).hover();
+    await expect(other.locator("[data-pointer-ready],[data-pointer-live]")).toHaveCount(0);
     await expect(other.locator("[data-horizontal],[data-reveal],[data-stage-wash],.shop-stamp,.shop-dial")).toHaveCount(0);
     await expect(other.locator(".shop-marquee")).toHaveAttribute("data-ready", "true");
   } finally { await second.close(); }
@@ -982,4 +985,22 @@ test("reclaims an unused private storefront image with fresh MFA", async ({ page
   await freshCredentials(reclamation, staffFixture("OWNER"));
   await reclamation.getByRole("button", { name: "Reclaim selected image" }).click();
   await expect.poll(async () => (await page.request.get(`/admin/settings/branding/assets/${id}`)).status()).toBe(404);
+});
+
+test("crossfades only an approved catalog alternate after fine-pointer entry", async ({ page }) => {
+  await page.route("**/_next/image?*", route => route.continue());
+  await page.goto("/?category=fixture-category#catalog");
+  const card = page.getByRole("link", { name: "View details for Fixture Category Item" });
+  await expect(page.locator(".shop-catalog")).toHaveAttribute("data-pointer-ready", "true");
+  await expect(card.locator(".shop-card-alternate")).toHaveCount(0);
+  await card.hover({ position: { x: 12, y: 30 } });
+  const alternate = card.locator(".shop-card-alternate");
+  await expect(alternate).toHaveAttribute("src", /backpack\.webp/);
+  await expect(alternate).toHaveAttribute("data-ready", "true");
+  await expect(alternate).toHaveCSS("opacity", "1");
+  await expect(card.locator(".shop-card-visual")).not.toHaveCSS("transform", "none");
+  await page.mouse.move(2, 2);
+  await expect(card).not.toHaveAttribute("data-pointer-live");
+  await expect(alternate).toHaveCSS("opacity", "0");
+  await expect(card.locator(".shop-card-visual")).toHaveCSS("transform", "none");
 });

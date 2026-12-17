@@ -10,7 +10,7 @@ export function Footer({ profile, preview = false, reduced = false }: { profile:
   const path = usePathname();
   if (!preview && path.startsWith("/admin")) return null;
   return <footer className="shop-footer">
-    <MotionScene reduced={reduced || !(preview || path === "/" || path.startsWith("/products/")) || !profile.motion.accents}>
+    <MotionScene reduced={reduced || !(preview || path === "/" || path.startsWith("/products/")) || !profile.motion.accents} pointer={profile.motion.pointer && profile.motion.accents}>
       <div className="shop-footer-top">
         <section><h2>{profile.name}</h2>{profile.footer && <p>{profile.footer}</p>}<StorefrontLink preview={preview} href="/contact">Contact</StorefrontLink></section>
         <section><h2>Explore</h2><div className="grid">
@@ -21,9 +21,9 @@ export function Footer({ profile, preview = false, reduced = false }: { profile:
           <StorefrontLink preview={preview} href="/policies/shipping">Shipping</StorefrontLink><StorefrontLink preview={preview} href="/policies/returns">Returns and refunds</StorefrontLink>
           <StorefrontLink preview={preview} href="/policies/privacy">Privacy</StorefrontLink><StorefrontLink preview={preview} href="/policies/terms">Terms</StorefrontLink>
         </div></section>
-        {profile.motion.accents && <div aria-hidden="true" className="shop-dial"><span>✳</span></div>}
+        {profile.motion.accents && <div aria-hidden="true" className="shop-dial" data-pointer-surface="dial"><span data-scroll-accent><span>✳</span></span></div>}
       </div>
-      <p aria-hidden="true" className="shop-footer-wordmark" data-reveal={profile.motion.accents ? "" : undefined} data-long={profile.name.length > 7}>{profile.name}</p>
+      <p aria-hidden="true" className="shop-footer-wordmark" data-type-reveal={profile.motion.accents ? "" : undefined} data-long={profile.name.length > 7}>{profile.name}</p>
       <div className="shop-footer-note"><span>© {profile.name}</span>{preview ? <span className="shop-motion-control inline-flex items-center">Motion: {reduced ? "reduced" : "preview"}</span> : <MotionPreference />}</div>
     </MotionScene>
   </footer>;

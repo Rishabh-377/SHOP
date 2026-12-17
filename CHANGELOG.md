@@ -139,3 +139,8 @@ This log starts with the Codex documentation handoff. Earlier project reports co
 ## Phase 8D independent review corrections
 
 Storefront Studio now preserves its acknowledged draft version across validation errors. Private previews share storefront presentation with visitor mutations disabled. Static marquees keep long copy readable, merchant and visitor motion controls apply consistently, and product share metadata uses the published brand. Operators can reclaim a single unused private image with fresh MFA and an audit record.
+
+
+## Phase 8D cursor and scroll refinement
+
+Added optional fine-pointer interactions, lazy approved gallery crossfades, layered hero velocity and parallax, scoped image and typography reveals, and short storefront route transitions. Earlier profiles inherit their existing decorative motion choice for the pointer setting.

@@ -87,6 +87,15 @@ it("decodes genuine raster bytes, strips metadata and keeps the uploaded image p
   expect(decoded.exif).toBeUndefined();
 });
 
+it("keeps earlier profile revisions readable with a default pointer preference", async () => {
+  const current = await defaultStorefront();
+  const { pointer, ...oldMotion } = current.motion;
+  expect(pointer).toBe(true);
+  expect(readStorefrontProfile(JSON.stringify({ ...current, motion: oldMotion }))?.motion.pointer).toBe(true);
+  expect(readStorefrontProfile(JSON.stringify({ ...current, motion: { ...oldMotion, accents: false } }))?.motion.pointer).toBe(false);
+  expect(readStorefrontProfile(JSON.stringify({ ...current, motion: { ...oldMotion, pointer: false } }))?.motion.pointer).toBe(false);
+});
+
 it("protects the draft from concurrent writes and atomically releases only the published revision's assets", async () => {
   const baseline = await defaultStorefront();
   const one = { ...baseline, name: "Fixture Studio", hero: [{ id: imageId, alt: "Fixture canvas" }] };

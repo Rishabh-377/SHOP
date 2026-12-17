@@ -280,3 +280,80 @@ test("runs bounded editorial scrolling and retains a static mobile catalog", asy
     await expect(small.getByRole("heading", { name: "Shop the collection" })).toBeVisible();
   } finally { await mobile.close(); }
 });
+
+test("responds to mouse direction and restores static motion on touch and reduced motion", async ({ page, browser, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const editorial = page.locator(".shop-editorial");
+  await expect(editorial).toHaveAttribute("data-pointer-ready", "true");
+  const hero = page.locator(".shop-hero");
+  const cta = page.getByRole("link", { name: "Explore the collection", exact: true });
+  const face = cta.locator(".shop-cta");
+  await cta.hover({ position: { x: 15, y: 12 } });
+  await expect(cta).toHaveAttribute("data-pointer-live", "true");
+  await expect(face).not.toHaveCSS("translate", "none");
+  const readX = () => cta.evaluate(node => Number((node as HTMLElement).style.getPropertyValue("--pointer-x")));
+  await expect.poll(readX).toBeLessThan(0);
+  const bounds = await cta.boundingBox();
+  if (!bounds) throw new Error("Hero CTA unavailable");
+  await cta.hover({ position: { x: bounds.width - 15, y: 12 } });
+  await expect.poll(readX).toBeGreaterThan(0);
+  await expect(hero).toHaveAttribute("data-pointer-live", "true");
+  const card = hero.locator(".shop-hero-card-2");
+  await card.hover({ position: { x: 75, y: 50 } });
+  await expect(card.locator(".shop-polaroid")).not.toHaveCSS("transform", "none");
+  await expect(card.locator(".shop-hero-depth")).not.toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await page.mouse.move(3, 2);
+  await expect(card).not.toHaveAttribute("data-pointer-live");
+  await expect(card.locator(".shop-polaroid")).toHaveCSS("transform", "none");
+  await expect(face).toHaveCSS("translate", "none");
+
+  const velocity = hero.locator("[data-card-velocity]").last();
+  await page.mouse.wheel(0, 290);
+  await expect.poll(() => velocity.evaluate(node => {
+    const matrix = getComputedStyle(node).transform;
+    return matrix === "none" ? 0 : Math.abs(new DOMMatrixReadOnly(matrix).m42);
+  })).toBeGreaterThan(.1);
+  await expect.poll(() => velocity.evaluate(node => {
+    const matrix = getComputedStyle(node).transform;
+    return matrix === "none" ? 0 : Math.abs(new DOMMatrixReadOnly(matrix).m42);
+  })).toBeLessThan(.1);
+
+  const story = page.locator(".shop-story-media");
+  await story.scrollIntoViewIfNeeded();
+  await story.hover();
+  await expect(story.locator(".shop-cursor-ring")).toHaveCSS("opacity", "0.6");
+  await expect(story.locator(".shop-story-photo")).not.toHaveCSS("transform", "none");
+  await expect(story).not.toHaveCSS("clip-path", "none");
+
+  const spotlight = page.locator(".shop-stage");
+  await spotlight.locator("h2").hover();
+  await expect(spotlight).toHaveAttribute("data-pointer-live", "true");
+  await expect(spotlight.locator(".shop-spotlight i")).toHaveCSS("opacity", "1");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("[data-pointer-ready],[data-pointer-live],[data-enhanced]")).toHaveCount(0);
+  await expect(story).toHaveCSS("clip-path", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(editorial).toHaveAttribute("data-pointer-ready", "true");
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(page.locator("[data-enhanced]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Motion: full" }).click();
+  await expect(page.locator("[data-pointer-ready],[data-pointer-live]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Motion: reduced" }).click();
+  await expect(editorial).toHaveAttribute("data-pointer-ready", "true");
+  await page.locator("footer").getByRole("link", { name: "Store information" }).click();
+  await expect(page.locator("[data-pointer-ready],[data-pointer-live],.shop-route-enter")).toHaveCount(0);
+  await page.getByRole("link", { name: / home$/ }).click();
+  await expect(page.locator(".shop-route-enter")).toHaveCount(1);
+  await expect(editorial).toHaveAttribute("data-pointer-ready", "true");
+
+  const touch = await browser.newContext({ baseURL, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  try {
+    const small = await touch.newPage();
+    await small.goto("/");
+    await expect(small.locator("[data-pointer-ready],[data-enhanced]")).toHaveCount(0);
+    await small.getByRole("link", { name: "Explore the collection", exact: true }).tap();
+    await expect(small).toHaveURL(/#catalog$/);
+    await expect(small.locator("[data-pointer-live]")).toHaveCount(0);
+  } finally { await touch.close(); }
+});

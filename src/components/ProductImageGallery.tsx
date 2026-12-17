@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { catalogPlaceholder, isTrustedCatalogImage } from "@/lib/catalog-images";
+import { catalogGallery, catalogPlaceholder } from "@/lib/catalog-images";
 
 export function ProductImageGallery({
   mainImage,
@@ -13,16 +13,7 @@ export function ProductImageGallery({
   galleryUrls?: string | null;
   title: string;
 }) {
-  let images: string[] = [mainImage];
-  try {
-    if (galleryUrls) {
-      const parsed = JSON.parse(galleryUrls);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        images = [...new Set([mainImage, ...parsed.filter((entry): entry is string =>
-          typeof entry === "string" && isTrustedCatalogImage(entry))])];
-      }
-    }
-  } catch {}
+  const images = catalogGallery(mainImage, galleryUrls);
 
   const [activeImage, setActiveImage] = useState(images[0]);
 

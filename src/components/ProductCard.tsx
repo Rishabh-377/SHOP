@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { catalogImage, catalogPlaceholder } from "@/lib/catalog-images";
+import { catalogGallery, catalogImage, catalogPlaceholder } from "@/lib/catalog-images";
 import { StorefrontLink } from "@/components/storefront/StorefrontLink";
 import { formatMoney } from "@/lib/money";
 import { useSavedWishlist } from "@/components/SavedWishlist";
@@ -18,6 +18,7 @@ interface ProductCardProps {
     currency?: string;
     compareAtCents?: number | null;
     imageUrl: string;
+    galleryUrls?: string | null;
     inventoryCount?: number;
     category?: { name: string } | null;
   };
@@ -51,16 +52,25 @@ export function ProductCard({ product, preview = false }: ProductCardProps) {
 
   const [imageFailed, setImageFailed] = useState(false);
   const photo = imageFailed ? catalogPlaceholder : catalogImage(product.slug ?? "", product.imageUrl);
+  const [alternate, setAlternate] = useState<{ src: string; ready: boolean } | null>(null);
+
+  function requestAlternate(event: React.PointerEvent<HTMLElement>) {
+    if (alternate || photo === catalogPlaceholder || !event.currentTarget.closest("[data-pointer-ready]") ||
+        (event.pointerType !== "mouse" && event.pointerType !== "pen")) return;
+    const src = catalogGallery(photo, product.galleryUrls).find(url => url !== photo &&
+      catalogImage(product.slug ?? "", url) !== catalogPlaceholder);
+    if (src) setAlternate({ src, ready: false });
+  }
 
   return (
     <div className="shop-product-card group relative flex h-full flex-col">
       {/* Product Image Link Container */}
       <StorefrontLink preview={preview}
         href={`/products/${product.slug || product.id}`}
-        className="shop-card-link"
+        className="shop-card-link" data-pointer-surface="product" onPointerEnter={requestAlternate}
         aria-label={`View details for ${product.title}`}
       >
-        <Image
+        <div className="shop-card-visual"><Image
           src={photo}
           alt=""
           onError={() => setImageFailed(true)}
@@ -68,6 +78,11 @@ export function ProductCard({ product, preview = false }: ProductCardProps) {
           sizes="(max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
           className="object-cover object-center"
         />
+        {alternate && photo !== catalogPlaceholder && <Image src={alternate.src} alt="" fill
+          sizes="(max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+          className="shop-card-alternate object-cover object-center" data-ready={alternate.ready}
+          onLoad={() => setAlternate({ ...alternate, ready: true })} />}
+        </div>
 
         <span className="shop-card-hover-arrow" aria-hidden="true"><ArrowUpRight size={16} /></span>
       </StorefrontLink>

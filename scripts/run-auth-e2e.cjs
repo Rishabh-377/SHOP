@@ -74,12 +74,14 @@ async function main() {
     await prisma.product.createMany({
       data: [
         { title: "Fixture Archive Item", slug: "fixture-archive", description: "A test archive item." },
-        { title: "Fixture Category Item", slug: "fixture-category-item", description: "A category and wishlist fixture." },
+        { title: "Fixture Category Item", slug: "fixture-category-item", description: "A category and wishlist fixture.",
+          galleryUrls: JSON.stringify(["/demo/umbrella.webp", "https://example.invalid/unsanctioned.jpg", "/demo/backpack.webp"]) },
         { title: "Fixture Cart Item", slug: "fixture-cart", description: "A test cart item." },
         { title: "Fixture Reserved Item", slug: "fixture-reserved", description: "A reserved fixture." },
       ].map((product) => ({
         ...product, priceInCents: 1200, inventoryCount: product.slug === "fixture-reserved" ? 0 : 3,
-        categoryId: product.slug === "fixture-category-item" ? category.id : null, imageUrl: "https://example.invalid/item.jpg",
+        categoryId: product.slug === "fixture-category-item" ? category.id : null,
+        imageUrl: product.slug === "fixture-category-item" ? "/demo/umbrella.webp" : "https://example.invalid/item.jpg",
       })),
     });
     const reservedProduct = await prisma.product.findUniqueOrThrow({ where: { slug: "fixture-reserved" } });
