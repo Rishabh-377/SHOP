@@ -21,6 +21,8 @@ module.exports = async function seedIndiaDemo(tx, legacy) {
   for (const [index, price] of [69900, 109900, 169900, 199900, 219900, 79900, 94900, 149900].entries()) {
     const sample = legacy[index * 7];
     const slug = `india-${sample.slug}`;
+    await tx.product.updateMany({ where: { slug, sku: `IN-DEMO-${index + 1}`, title: sample.title,
+      imageUrl: "/demo/image-unavailable.webp" }, data: { imageUrl: sample.imageUrl } });
     const product = await tx.product.upsert({ where: { slug }, update: {}, create: {
       title: sample.title, slug, sku: `IN-DEMO-${index + 1}`, description: sample.description, currency: "inr",
       priceInCents: price, categoryId: sample.categoryId, imageUrl: sample.imageUrl, isFeatured: index < 4, inventoryCount: 20,

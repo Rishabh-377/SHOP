@@ -519,6 +519,17 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 - [ ] Real payment verification remains a production gate.
 
 
+### Global motion and visual QA correction
+
+- [x] Removed whole-grid sticky positioning. The showcase measures content and falls back to native scrolling on short viewports and touch devices.
+- [x] Added shared overlay scroll locking, focus restoration, image enlargement and route feedback. Covered long product content, hit testing, keyboard, touch, reduced motion and script-free navigation in production-mode Chrome.
+- [x] Added 48 original catalog illustrations and preserved eight existing images. Confirm the licensing provenance of those eight before public distribution. See [image sources](../design/DEMO_IMAGE_SOURCES.md).
+- [x] Local verification passed with 226 automated tests, 38 authentication/storefront Chrome tests, 5 India Chrome tests, 4 Razorpay fixture Chrome tests and 115 PostgreSQL integration tests. Optional visual capture is skipped in the ordinary suite and passed separately on both revisions.
+- [x] Both production builds, both Prisma schema validations, locked installation, ESLint, lint acceptance, TypeScript, lockfile integrity and both npm audits passed. All 37 historical SQL files and both subsequent SQL files match the reviewed head.
+- [x] The India credit-note journey now waits for an unused TOTP time step with sufficient submission time. Replay protection remains enforced. The full India suite passed.
+- [x] [Visual evidence](../qa/phase8d-visual/README.md) includes desktop and mobile captures, interaction recordings and local production-build timing comparisons. Protected routes show their unauthenticated destination.
+- [ ] Independent CTO review, owner visual approval and public image provenance confirmation remain open. Real payment verification remains a release gate.
+
 ### Independent CTO corrections
 
 - P2-01 retains the last version acknowledged by the draft save action. Separate staff sessions must reload after a conflict.

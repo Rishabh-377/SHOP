@@ -45,6 +45,15 @@ function codeFor(seed: string, step: number) {
   return new TOTP({ secret: Secret.fromBase32(seed) }).generate({ timestamp: step * 30_000 });
 }
 
+async function freshCodeAfter(seed: string, previousStep = -1) {
+  const now = Date.now();
+  const current = Math.floor(now / 30_000);
+  const next = Math.max(current + (30_000 - now % 30_000 < 5_000 ? 1 : 0), previousStep + 1);
+  if (next > current) await new Promise(resolve => setTimeout(resolve, next * 30_000 - now + 100));
+  const step = Math.floor(Date.now() / 30_000);
+  return { step, code: codeFor(seed, step) };
+}
+
 async function enrollStaff(page: Page, role = "administrator") {
   const owner = role === "administrator" ? await credentials(role) :
     JSON.parse(await readFile(join(credentialDirectory(), "india-demo-staff.json"), "utf8"))[role] as Awaited<ReturnType<typeof credentials>>;
@@ -141,8 +150,8 @@ test("rehearses Indian checkout, protected invoice, settings, refund and credit 
     config.shipping.zones[0].estimatedDays = [3, 4];
     await input.fill(JSON.stringify(config));
     await portal.getByLabel("Your current password").first().fill(owner.password);
-    const settingsStep = Math.floor(Date.now() / 30_000);
-    await portal.getByLabel("Authenticator code").first().fill(codeFor(owner.seed, settingsStep));
+    const settingsCode = await freshCodeAfter(owner.seed);
+    await portal.getByLabel("Authenticator code").first().fill(settingsCode.code);
     await portal.getByRole("button", { name: "Save Indian commerce settings" }).click();
     await expect(portal.getByText("Indian commerce configuration saved.", { exact: true })).toBeVisible();
     const orderId = new URL(orderUrl).pathname.split("/").at(-1);
@@ -203,8 +212,8 @@ test("rehearses Indian checkout, protected invoice, settings, refund and credit 
     await portal.getByLabel("Return reference").fill(returnId);
     await portal.getByLabel("Refund reference").fill(refundId);
     await portal.getByLabel("Your current password").fill(owner.password);
-    while (Math.floor(Date.now() / 30_000) <= settingsStep) await new Promise(resolve => setTimeout(resolve, 300));
-    await portal.getByLabel("Authenticator code").fill(codeFor(owner.seed, Math.floor(Date.now() / 30_000)));
+    const creditCode = await freshCodeAfter(owner.seed, settingsCode.step);
+    await portal.getByLabel("Authenticator code").fill(creditCode.code);
     await portal.getByRole("button", { name: "Issue synthetic credit note" }).click();
     await expect(portal.getByText("Synthetic credit note issued.")).toBeVisible();
     await page.goto(orderUrl);
@@ -342,7 +351,8 @@ test("responds to mouse direction and restores static motion on touch and reduce
   await page.getByRole("button", { name: "Motion: reduced" }).click();
   await expect(editorial).toHaveAttribute("data-pointer-ready", "true");
   await page.locator("footer").getByRole("link", { name: "Store information" }).click();
-  await expect(page.locator("[data-pointer-ready],[data-pointer-live],.shop-route-enter")).toHaveCount(0);
+  await expect(page.locator("[data-pointer-ready],[data-pointer-live]")).toHaveCount(0);
+  await expect(page.locator(".shop-route-utility")).toHaveCount(1);
   await page.getByRole("link", { name: / home$/ }).click();
   await expect(page.locator(".shop-route-enter")).toHaveCount(1);
   await expect(editorial).toHaveAttribute("data-pointer-ready", "true");

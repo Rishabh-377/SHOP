@@ -9,7 +9,7 @@ const fixturePreload = india ? process.env.SHOP_INDIA_E2E_PRELOAD : undefined;
 
 export default defineConfig({
   testDir: "./tests",
-  testMatch: razorpay ? "**/razorpay.e2e.ts" : india ? "**/india.e2e.ts" : "**/auth.e2e.ts",
+  testMatch: razorpay ? "**/razorpay.e2e.ts" : india ? "**/india.e2e.ts" : ["**/auth.e2e.ts", "**/00-motion.e2e.ts"],
   outputDir: "./test-results",
   use: {
     baseURL: origin,
@@ -17,7 +17,8 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.SHOP_E2E_CHROME },
     serviceWorkers: "block",
   },
-  ...(razorpay ? { workers: 1 } : { webServer: {
+  workers: 1,
+  ...(razorpay ? {} : { webServer: {
     command: india ? "npm run demo:india" : "next start --hostname 127.0.0.1 --port 38547",
     timeout: 180_000,
     ...(fixturePreload ? { env: { NODE_OPTIONS: `--require=${JSON.stringify(fixturePreload)}` } } : {}),

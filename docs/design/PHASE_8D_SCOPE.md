@@ -12,4 +12,14 @@
 
 See the [merchant guide](../guides/MERCHANT_SETUP.md), [design system](DESIGN_SYSTEM.md) and [motion rules](MOTION_SYSTEM.md).
 
-The storefront route transition is an incoming CSS reveal for home and product details. Motion controls in Studio include a separate pointer setting; earlier profiles retain their decorative motion choice on load.
+Storefront routes use an incoming CSS transition. Utility routes use opacity feedback without moving form controls. Motion controls in Studio include a separate pointer setting. Earlier profiles retain their decorative motion choice on load.
+
+## Global motion and visual QA correction
+
+- Product information stays in document flow. The desktop showcase measures its content and falls back to a native rail when it cannot fit.
+- Search, cart and image overlays share scroll locking and focus handling. Product images support a keyboard-accessible viewer and resolution-aware pointer magnification.
+- Storefront routes share incoming transitions. Transactional and identity routes retain restrained feedback.
+- The synthetic catalog includes original illustrated assets for the travel tumbler, eye pillow and repair kit. Merchant records are outside demo provisioning. See [demo illustration provenance](DEMO_IMAGE_SOURCES.md).
+- The optional visual capture uses isolated synthetic browser fixtures. Protected routes show their unauthenticated destination unless a separate authenticated journey is exercised.
+
+See the [before and after visual evidence](../qa/phase8d-visual/README.md) for viewport captures, recordings and local timing comparisons.

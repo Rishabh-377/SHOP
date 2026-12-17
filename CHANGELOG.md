@@ -144,3 +144,7 @@ Storefront Studio now preserves its acknowledged draft version across validation
 ## Phase 8D cursor and scroll refinement
 
 Added optional fine-pointer interactions, lazy approved gallery crossfades, layered hero velocity and parallax, scoped image and typography reveals, and short storefront route transitions. Earlier profiles inherit their existing decorative motion choice for the pointer setting.
+
+## Phase 8D global motion and visual QA
+
+Kept product details in normal document flow and measured the horizontal showcase against available space. Added shared overlay scroll locking and focus restoration, accessible image enlargement, restrained route feedback and original synthetic catalog illustrations. Added production-mode browser regression coverage and recorded desktop and mobile visual evidence.

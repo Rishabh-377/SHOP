@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { bindPointerMotion } from "./pointerMotion";
+import { enhanceShowcase } from "./horizontalShowcase";
+import { overlayEvent } from "@/components/storefront/useModalFocus";
 
 const desktop = "(min-width: 1024px) and (min-height: 630px) and (pointer: fine)";
 export const motionPreferenceEvent = "shop-motion-preference";
@@ -21,35 +23,32 @@ export function MotionScene({ children, className, reduced = false, pointer = fa
     const wide = window.matchMedia(desktop);
     let cleanup = () => {};
     let revision = 0;
+    let entered = false;
 
     function activate() {
       cleanup();
       const attempt = ++revision;
-      if (reduced || preference.matches || root.closest('[data-motion="reduced"]') ||
+      if (reduced || preference.matches || document.documentElement.dataset.overlay || root.closest('[data-motion="reduced"]') ||
           !root.querySelector("[data-hero-copy],[data-assembly],[data-hero-card],[data-reveal],[data-type-reveal],[data-story-image],[data-scroll-accent],[data-stage-wash],[data-horizontal]")) return;
       void Promise.all([import("gsap"), import("gsap/ScrollTrigger")]).then(([{ gsap }, { ScrollTrigger }]) => {
         if (attempt !== revision) return;
         gsap.registerPlugin(ScrollTrigger);
         const featured = root.querySelector<HTMLElement>("[data-horizontal]");
-        const track = featured?.querySelector<HTMLElement>("[data-track]");
-        const rail = featured?.querySelector<HTMLElement>("[data-rail]");
-        const progress = featured?.querySelector<HTMLElement>("[data-progress]");
-        let focusListener: ((event: FocusEvent) => void) | undefined;
+        let stopShowcase = () => {};
         const context = gsap.context(() => {}, root);
         cleanup = () => {
-          if (focusListener) track?.removeEventListener("focusin", focusListener);
+          stopShowcase();
           context.revert();
-          if (featured) delete featured.dataset.enhanced;
-          progress?.style.removeProperty("--progress");
         };
         context.add(scope => {
           const heroCopy = root.querySelector("[data-hero-copy]");
           const assembly = root.querySelectorAll("[data-assembly]");
           const cards = root.querySelectorAll("[data-hero-card]");
-          if (heroCopy) gsap.fromTo(heroCopy, { y: 24, clipPath: "inset(0 0 22% 0)" },
+          if (heroCopy && !entered) gsap.fromTo(heroCopy, { y: 24, clipPath: "inset(0 0 22% 0)" },
             { y: 0, clipPath: "inset(0 0 0% 0)", duration: .8, ease: "power3.out", clearProps: "transform,clipPath" });
-          if (assembly.length) gsap.fromTo(assembly, { y: 28, opacity: .45 }, { y: 0, opacity: 1, duration: .8, stagger: .1, ease: "power3.out",
+          if (assembly.length && !entered) gsap.fromTo(assembly, { y: 28, opacity: .45 }, { y: 0, opacity: 1, duration: .8, stagger: .1, ease: "power3.out",
             clearProps: "transform,opacity" });
+          entered = true;
           const hero = root.querySelector("[data-hero]");
           if (hero && cards.length && wide.matches) {
             const layers = Array.from(hero.querySelectorAll("[data-card-velocity]"));
@@ -110,26 +109,7 @@ export function MotionScene({ children, className, reduced = false, pointer = fa
           if (stage) gsap.fromTo("[data-stage-wash]", { opacity: .12 }, { opacity: 1, ease: "none", immediateRender: false,
             scrollTrigger: { trigger: stage, start: "top bottom", end: "top 24%", scrub: .62 } });
 
-          if (wide.matches && featured && track && rail && progress && track.children.length > 2) {
-            featured.dataset.enhanced = "true";
-            const distance = () => Math.max(0, track.scrollWidth - rail.clientWidth);
-            const shift = gsap.to(track, { x: () => -distance(), ease: "none",
-              scrollTrigger: { trigger: featured, start: "top top", end: "bottom bottom",
-                scrub: .55, invalidateOnRefresh: true, onUpdate: state => progress.style.setProperty("--progress", String(state.progress)) } });
-            focusListener = (event: FocusEvent) => {
-              const focused = event.target;
-              if (!(focused instanceof HTMLElement) || !shift.scrollTrigger || !distance()) return;
-              const box = focused.getBoundingClientRect();
-              const boundary = rail.getBoundingClientRect();
-              if (box.right <= boundary.right && box.left >= boundary.left) return;
-              const offset = focused.closest<HTMLElement>("article")?.offsetLeft ?? 0;
-              const scroll = shift.scrollTrigger.start + (Math.min(distance(), offset) / distance()) *
-                (shift.scrollTrigger.end - shift.scrollTrigger.start);
-              window.scrollTo({ top: scroll });
-              shift.progress(Math.min(distance(), offset) / distance());
-            };
-            track.addEventListener("focusin", focusListener);
-          }
+          if (featured && wide.matches) stopShowcase = enhanceShowcase(featured, gsap, ScrollTrigger);
         });
       }).catch(() => { if (attempt === revision) cleanup(); });
     }
@@ -137,12 +117,14 @@ export function MotionScene({ children, className, reduced = false, pointer = fa
     wide.addEventListener("change", activate);
     preference.addEventListener("change", activate);
     window.addEventListener(motionPreferenceEvent, activate);
+    window.addEventListener(overlayEvent, activate);
     return () => {
       revision++;
       cleanup();
       wide.removeEventListener("change", activate);
       preference.removeEventListener("change", activate);
       window.removeEventListener(motionPreferenceEvent, activate);
+      window.removeEventListener(overlayEvent, activate);
     };
   }, [reduced]);
   return <div className={className} ref={target}>{children}</div>;

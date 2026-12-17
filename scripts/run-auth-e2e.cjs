@@ -81,7 +81,9 @@ async function main() {
       ].map((product) => ({
         ...product, priceInCents: 1200, inventoryCount: product.slug === "fixture-reserved" ? 0 : 3,
         categoryId: product.slug === "fixture-category-item" ? category.id : null,
-        imageUrl: product.slug === "fixture-category-item" ? "/demo/umbrella.webp" : "https://example.invalid/item.jpg",
+        imageUrl: ({ "fixture-category-item": "/demo/umbrella.webp", "fixture-cart": "/demo/backpack.webp",
+          "fixture-archive": "/demo/vase.webp", "fixture-reserved": "/demo/headphones.webp" })[product.slug] ?? "https://example.invalid/item.jpg",
+        isFeatured: ["fixture-cart", "fixture-archive", "fixture-reserved"].includes(product.slug),
       })),
     });
     const reservedProduct = await prisma.product.findUniqueOrThrow({ where: { slug: "fixture-reserved" } });

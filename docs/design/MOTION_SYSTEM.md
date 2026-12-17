@@ -6,7 +6,7 @@ Motion should explain navigation, depth and progression. Core durations are 200m
 | --- | --- |
 | Homepage | Short hero mask and card assembly, bounded scroll transforms, contrast-safe stage, one desktop sticky horizontal scene, batched image reveals and footer title |
 | Catalog | Lightweight image reveals and fine-pointer image zoom |
-| Product detail | Gallery crossfade, optional desktop stickiness and still mobile fallback |
+| Product detail | Normal document flow, image enlargement and fine-pointer magnification when the image has sufficient resolution |
 | Cart | Short slide. Focus, Escape and backdrop dismissal must work independently |
 | Sensitive routes | Standard form and status feedback. Cinematic motion must stay off checkout, payment status, identity verification and admin security |
 
@@ -43,6 +43,16 @@ The pointer engine delegates input at scene boundaries. It reads current hit geo
 
 ### Scroll refinement
 
-Hero scroll velocity adds a short, bounded 13px response that settles independently. The story uses a small viewport-linked mask and desktop parallax. Headings reveal through a clip and short translation, while the first 16 unfiltered catalog entries use batched entrances. The stage darkens progressively and the footer dial and stamp rotate with their sections. Navigation between storefront paths uses a short incoming CSS transition on the homepage and product detail. Checkout, staff and identity routes use their existing restrained behavior.
+Hero scroll velocity adds a short, bounded 13px response that settles independently. The story uses a small viewport-linked mask and desktop parallax. Headings reveal through a clip and short translation, while the first 16 unfiltered catalog entries use batched entrances. The stage darkens progressively and the footer dial and stamp rotate with their sections. Customer routes share a short incoming CSS transition, with opacity-only feedback on utility routes. Checkout, staff and identity controls retain their restrained behavior.
 
 The native rail and desktop horizontal bounds remain in place. Motion requires no extra runtime dependency, decorative WebGL or continuous idle loop. QA should verify both pointer directions, natural return, touch and system/visitor overrides, resizing, route entries, thumbnail fallback and visibility after a failed script load.
+
+### Scroll architecture and overlays
+
+The showcase measures its track, rail and content height. On a fine-pointer desktop it uses the measured horizontal travel as the sticky section's scroll distance, provided the content fits below navigation. Resize observation recalculates the bounds. Short viewports and touch use the native horizontal rail. Focused cards are brought into view. The product information grid stays in normal flow.
+
+Search, cart and the image viewer share a reference-counted document lock. The lock preserves the page position, contains overlay scrolling and makes storefront content inert. Escape, backdrop dismissal and route changes release it. Focus returns to the opening control when it still exists. Decorative scenes are suspended while a blocking overlay is open.
+
+The gallery supports keyboard navigation, touch enlargement and a fallback for unavailable images. Pointer magnification requires a sufficiently large decoded image. Utility routes use short opacity feedback and immediate form focus styles. Payment handling and status remain independent of animation.
+
+Run `npm run test:e2e` for the production-mode motion and overlay regressions. Set `SHOP_VISUAL_EVIDENCE` to a private output directory and run the test named “capture optional local visual evidence” to produce synthetic fixture screenshots, recordings and navigation timing measurements. These are local lab measurements.

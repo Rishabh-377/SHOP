@@ -186,7 +186,7 @@ export function CartDrawer() {
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="w-7 text-center text-xs font-bold text-slate-900">
+                        <span key={quantity} className="shop-quantity w-7 text-center text-xs font-bold text-slate-900" aria-live="polite">
                           {quantity}
                         </span>
                         <button

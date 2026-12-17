@@ -420,7 +420,7 @@ export default function CheckoutPage() {
                 )}
                 <div className="pt-3 border-t border-slate-100 flex justify-between text-base font-extrabold text-slate-900">
                   <span>{india && !quote ? "Estimated subtotal" : "Total due"}</span>
-                  <span className="text-xl text-indigo-600">
+                  <span key={total} className="shop-summary-amount text-xl text-indigo-600" aria-live="polite">
                     {summaryPrice(total)}
                   </span>
                 </div>

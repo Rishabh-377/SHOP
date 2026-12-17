@@ -35,7 +35,8 @@ export function bindPointerMotion(root: HTMLElement) {
 
   function sync() {
     reset();
-    const enabled = fine.matches && !reduced.matches && !document.hidden && !root.closest('[data-motion="reduced"]');
+    const enabled = fine.matches && !reduced.matches && !document.hidden && !document.documentElement.dataset.overlay &&
+      !root.closest('[data-motion="reduced"]');
     if (enabled) root.dataset.pointerReady = "true";
     else delete root.dataset.pointerReady;
   }
@@ -123,6 +124,7 @@ export function bindPointerMotion(root: HTMLElement) {
   window.addEventListener("blur", reset);
   window.addEventListener("resize", reset, { passive: true });
   window.addEventListener("shop-motion-preference", sync);
+  window.addEventListener("shop-overlay-change", sync);
   document.addEventListener("visibilitychange", sync);
   fine.addEventListener("change", sync);
   reduced.addEventListener("change", sync);
@@ -137,6 +139,7 @@ export function bindPointerMotion(root: HTMLElement) {
     window.removeEventListener("blur", reset);
     window.removeEventListener("resize", reset);
     window.removeEventListener("shop-motion-preference", sync);
+    window.removeEventListener("shop-overlay-change", sync);
     document.removeEventListener("visibilitychange", sync);
     fine.removeEventListener("change", sync);
     reduced.removeEventListener("change", sync);

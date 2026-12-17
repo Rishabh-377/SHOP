@@ -149,12 +149,13 @@ export default async function ProductDetailPage({
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-16 space-y-16">
-        <div className="lg:sticky lg:top-24 grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-start">
           {/* Left Column: Image Gallery */}
           <ProductImageGallery
             mainImage={catalogImage(product.slug, product.imageUrl)}
             galleryUrls={catalogImage(product.slug, product.imageUrl) === catalogPlaceholder ? null : product.galleryUrls}
             title={product.title}
+            pointer={motion.pointer}
           />
 
           {/* Right Column: Information & Checkout Box */}
