@@ -4,7 +4,9 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 const nextConfig = {
   ...(process.env.SHOP_ENV === "commercial-demo" ? { distDir: ".next-demo" } : {}),
   productionBrowserSourceMaps: false,
+  env: { NEXT_PUBLIC_SHOP_PUBLIC_DEMO: process.env.SHOP_ENV === "public-demo" ? "1" : "0" },
   images: process.env.SHOP_ENV === "public-demo" ? {
+    unoptimized: true,
     remotePatterns: [],
     localPatterns: [{ pathname: "/demo/**" }, { pathname: "/_next/static/**" }],
     qualities: [75],

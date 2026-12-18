@@ -25,7 +25,17 @@ function createDatabaseAdapter(connectionString) {
     if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(schema)) throw new Error("Invalid PostgreSQL schema.");
     if (url.searchParams.has("options")) throw new Error("PostgreSQL URL options cannot override SHOP connection settings.");
     url.searchParams.delete("schema");
-    return new PrismaPg({ connectionString: url.href, max: process.env.SHOP_ENV === "public-demo" ? 3 : 10, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, options: process.env.SHOP_ENV === "public-demo" ? "-c default_transaction_read_only=on -c timezone=UTC" : `-c search_path="${schema}",pg_catalog -c timezone=UTC` }, { schema });
+    if (process.env.SHOP_ENV === "public-demo") {
+      const { Pool } = require("pg");
+      const { createWorkGate } = require("./public-demo-work.cjs");
+      const pool = new Pool({ connectionString: url.href, max: 3, connectionTimeoutMillis: 4000,
+        query_timeout: 5000, idleTimeoutMillis: 1000 });
+      const query = pool.query.bind(pool);
+      const work = createWorkGate(3, 128, 2500);
+      pool.query = (...args) => work(() => query(...args));
+      return new PrismaPg(pool, { schema, disposeExternalPool: true });
+    }
+    return new PrismaPg({ connectionString: url.href, max: 10, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000, options: `-c search_path="${schema}",pg_catalog -c timezone=UTC` }, { schema });
   }
   throw new Error("Configure a supported SQLite or PostgreSQL database URL.");
 }

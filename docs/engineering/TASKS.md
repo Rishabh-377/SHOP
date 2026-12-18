@@ -561,3 +561,13 @@ Review [compatibility and measured performance](DEPENDENCY_MAINTENANCE.md#phase-
 The isolated production-mode public demo passed its Chrome journey, including search, filtering, wishlist, cart, illustrative GST, simulated confirmation, private tracking, branding isolation, route denial and CSRF checks. Provisioning passed twice on the same disposable database. A separate unmarked nonempty database was refused and its fixture record remained intact.
 
 The complete local regression run passed 237 automated tests, 48 Chrome tests and 115 PostgreSQL integration tests. Both schema validations, both production builds, locked installation, TypeScript, ESLint, seven negative ESLint cases, five TypeScript diagnostic checks, lockfile provenance and both npm audit scopes passed. The browser suite skipped two optional visual-evidence capture tests. The 39 historical SQL files are unchanged. See the [local screenshots and resource measurements](../evidence/phase8d1/). Hosted CI and provider-specific verification remain separate gates.
+
+## Phase 8D.1 deployment hardening — Issue #39
+
+- [x] Separate operator provisioning from the audited restricted runtime role. Verify effective grants and pooled connections with negative privilege tests.
+- [x] Require an explicit database fingerprint and audit schemas, objects, migration history and synthetic records before provisioning. Test interrupted initialization.
+- [x] Separate process liveness from on-demand readiness. Bound dynamic requests, body reads and database work. Serve bundled images without the optimizer.
+- [x] Pin the PostgreSQL CI image and preserve all 39 historical SQL files.
+- [x] Local verification passed 242 automated tests, 48 Chrome tests and 115 PostgreSQL integration tests. Two optional visual evidence tests were skipped. Both builds and schemas, lint, TypeScript, lockfile provenance and both npm audits passed.
+- [x] The isolated public browser journey passed with a restricted role through PgBouncer transaction pooling. See [local measurements](../evidence/phase8d1-hardening/local-metrics.json) and [resource experiment](../evidence/phase8d1-hardening/simulated-limits.json).
+- [ ] Independent CTO re-review and owner approval remain pending. Hosted provider privilege support, cold starts and resource limits require authorized verification. The simulated build exceeded its sampled RSS watchdog threshold. Normal production builds passed.

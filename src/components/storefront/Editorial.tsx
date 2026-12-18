@@ -39,7 +39,7 @@ export function Editorial({ profile, products, demo = false, preview = false, re
           {demo && <p className="shop-kicker"><i aria-hidden="true" /> Everyday goods / {profile.name}</p>}
           <h1 id="hero-heading" data-hero-copy={profile.motion.hero ? "" : undefined}>{profile.tagline}</h1>
           {profile.description && <p className="shop-hero-description">{profile.description}</p>}
-          <Link href={catalog} className="shop-magnetic-hit" data-pointer-surface="magnet"><span className="shop-cta">Explore the collection <ArrowDownRight size={19} aria-hidden="true" /></span></Link>
+          <Link prefetch={process.env.NEXT_PUBLIC_SHOP_PUBLIC_DEMO === "1" ? false : undefined} href={catalog} className="shop-magnetic-hit" data-pointer-surface="magnet"><span className="shop-cta">Explore the collection <ArrowDownRight size={19} aria-hidden="true" /></span></Link>
         </div>
         {cards.length > 0 && <div className="shop-composition" aria-label="Selected merchandise">
           {cards.map((item, index) => <figure key={item.src} data-hero-card={profile.motion.hero ? index : undefined} data-pointer-surface="tilt"
@@ -68,14 +68,14 @@ export function Editorial({ profile, products, demo = false, preview = false, re
         <p className="shop-kicker"><i aria-hidden="true" /> Featured collection</p>
         <h2 id="featured-heading" data-type-reveal={profile.motion.accents ? "" : undefined}>{profile.collection.title}</h2>
         {profile.collection.description && <p>{profile.collection.description}</p>}
-        <Link className="shop-text-link" href={catalog}>Skip to catalog <ArrowDownRight size={17} aria-hidden="true" /></Link>
+        <Link prefetch={process.env.NEXT_PUBLIC_SHOP_PUBLIC_DEMO === "1" ? false : undefined} className="shop-text-link" href={catalog}>Skip to catalog <ArrowDownRight size={17} aria-hidden="true" /></Link>
       </header>
       <section className="shop-showcase" data-horizontal={profile.motion.horizontal ? "" : undefined} aria-label="Featured objects">
         <div className="shop-showcase-sticky">
           <div data-rail className="shop-showcase-rail">
             <div data-track className="shop-showcase-track">
               {gallery.map(item => <article key={item.id} className="shop-showcase-card">
-                <Link href={preview ? catalog : "/products/" + item.slug} aria-label={"Featured product: " + item.title} className="shop-showcase-link" data-pointer-surface="media" data-cursor-follow>
+                <Link prefetch={process.env.NEXT_PUBLIC_SHOP_PUBLIC_DEMO === "1" ? false : undefined} href={preview ? catalog : "/products/" + item.slug} aria-label={"Featured product: " + item.title} className="shop-showcase-link" data-pointer-surface="media" data-cursor-follow>
                   <Image src={item.src} alt="" fill sizes="(min-width: 1024px) 33vw, 75vw" className="object-cover" />
                   <span className="shop-showcase-arrow"><ArrowUpRight size={20} aria-hidden="true" /></span>
                   <i className="shop-cursor-ring" aria-hidden="true" />
@@ -91,7 +91,7 @@ export function Editorial({ profile, products, demo = false, preview = false, re
     {profile.marquee && <MotionMarquee enabled={profile.motion.marquee && !reduced}>{profile.marquee}</MotionMarquee>}
     {profile.story.title && <section className="shop-story">
       <div className="shop-story-copy"><h2 data-type-reveal={profile.motion.accents ? "" : undefined}>{profile.story.title}</h2><p>{profile.story.body}</p>
-        <Link href={preview ? catalog : profile.story.link} className="shop-text-link shop-magnetic-hit" data-pointer-surface="magnet"><span>Browse products <ArrowUpRight size={17} aria-hidden="true" /></span></Link></div>
+        <Link prefetch={process.env.NEXT_PUBLIC_SHOP_PUBLIC_DEMO === "1" ? false : undefined} href={preview ? catalog : profile.story.link} className="shop-text-link shop-magnetic-hit" data-pointer-surface="magnet"><span>Browse products <ArrowUpRight size={17} aria-hidden="true" /></span></Link></div>
       {(asset || demo) && <div className="shop-story-media" data-story-image={profile.motion.accents ? "" : undefined}
         data-pointer-surface="media" data-cursor-follow>
         <div className="shop-story-photo" data-story-photo>

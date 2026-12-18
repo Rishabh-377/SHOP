@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { publicDemoRequested, publicDemoPathAllowed, validatePublicDemo } from "../scripts/public-demo-config.cjs";
+import { publicDemoRequested, publicDemoPathAllowed, isPublicDemoAsset, validatePublicDemo } from "../scripts/public-demo-config.cjs";
 import { createDemoLimiter } from "./lib/public-demo/security";
 import { verifyPublicDemoDatabase } from "../scripts/public-demo-database.cjs";
-const demoReadLimit = createDemoLimiter(1000, 180);
+const demoReadLimit = createDemoLimiter(1000, 120);
 export async function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
   const path = request.nextUrl.pathname;
+  // Preserve Next's framework-asset response headers outside the public demo.
+  if (path === "/_next/image" && !publicDemoRequested()) return NextResponse.next();
   if (publicDemoRequested()) {
     const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow",
       "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY" };
@@ -13,12 +15,17 @@ export async function proxy(request: NextRequest) {
       validatePublicDemo();
       if (!publicDemoPathAllowed(path, request.method, request.headers.has("next-action")))
         return new NextResponse("Not found", { status: 404, headers });
-      if (request.method === "GET" && !path.startsWith("/api/health") && !path.startsWith("/api/ready") &&
-          !path.startsWith("/demo/") && !path.startsWith("/brand-assets/")) {
+      if (request.method === "POST") {
+        const length = request.headers.get("content-length");
+        if (length && (!/^\d+$/.test(length) || Number(length) > 16384))
+          return new NextResponse("Request too large", { status: 413, headers });
+      }
+      if (request.nextUrl.search.length > 2048) return new NextResponse("Request too large", { status: 414, headers });
+      if (!isPublicDemoAsset(path) && path !== "/api/health") {
         const client = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "anonymous";
         if (!demoReadLimit(client)) return new NextResponse("Please try again later", { status: 429, headers: { ...headers, "Retry-After": "60" } });
+        await verifyPublicDemoDatabase();
       }
-      if (path !== "/api/health") await verifyPublicDemoDatabase();
     } catch {
       return new NextResponse("Demo temporarily unavailable", { status: 503, headers });
     }
@@ -91,6 +98,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    "/((?!_next/static|favicon.ico).*)",
   ],
 };

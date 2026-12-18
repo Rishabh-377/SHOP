@@ -14,7 +14,7 @@ async function main() {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const check = (condition, message) => { if (!condition) throw new Error(message); };
-    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.goto(origin, { waitUntil: "domcontentloaded" });
     check((await page.locator("body").innerText()).includes("Payments disabled"), "Missing disclosure.");
     if (evidence) await page.screenshot({ path: join(evidence, "desktop-storefront.png") });
     await page.goto(origin + "/?q=Hoodie");
@@ -22,14 +22,14 @@ async function main() {
     await page.goto(origin + "/?category=apparel");
     await page.getByRole("link", { name: "Moss Fleece Hoodie", exact: true }).waitFor();
     check(await page.getByRole("link", { name: "Ivory Wireless Headphones", exact: true }).count() === 0, "Category filter leaked another category.");
-    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.goto(origin, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Add to wishlist" }).first().click();
     await page.goto(origin + "/wishlist");
     check(await page.getByRole("button", { name: /remove/i }).first().isVisible(), "Wishlist did not persist.");
-    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.goto(origin, { waitUntil: "domcontentloaded" });
     await page.locator('a[href^="/products/"]').first().click();
     await page.getByRole("button", { name: "Add to Cart" }).click();
-    await page.goto(origin + "/checkout", { waitUntil: "networkidle" });
+    await page.goto(origin + "/checkout", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Place simulated order" }).waitFor({ state: "visible" });
     await page.waitForFunction(() => ![...document.querySelectorAll("button")].find(b => b.textContent.includes("Place simulated order"))?.disabled);
     if (evidence) await page.screenshot({ path: join(evidence, "simulated-checkout.png") });
@@ -39,8 +39,10 @@ async function main() {
     await page.getByRole("link", { name: "Track demo orders" }).click();
     await page.getByText(/Confirmed → Preparing/).waitFor();
     const outsider = await other.newPage();
-    await outsider.goto(origin + "/demo/orders");
-    await outsider.getByText("No simulated orders yet.").waitFor();
+    const outsiderResponse = await outsider.goto(origin + "/demo/orders", { waitUntil: "domcontentloaded" });
+    check(outsiderResponse?.ok(), "Outsider page status: " + outsiderResponse?.status());
+    try { await outsider.getByText("No simulated orders yet.").waitFor({ timeout: 10000 }); }
+    catch { throw new Error("Outsider session did not load: " + (await outsider.locator("body").innerText()).slice(0, 500)); }
     await page.goto(origin + "/demo/merchant");
     await page.getByRole("heading", { name: "Merchant showcase" }).waitFor();
     if (evidence) await page.screenshot({ path: join(evidence, "merchant-showcase.png") });
@@ -62,7 +64,7 @@ async function main() {
     check(csrf.status() === 403, "Cross-origin mutation was accepted.");
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
     const mobilePage = await mobile.newPage();
-    await mobilePage.goto(origin, { waitUntil: "networkidle" });
+    await mobilePage.goto(origin, { waitUntil: "domcontentloaded" });
     if (evidence) await mobilePage.screenshot({ path: join(evidence, "mobile-storefront.png") });
     check(errors.length === 0, "Browser errors: " + errors.join(" | "));
     console.log("Public demo browser verification passed: browsing, wishlist, cart, checkout, tracking, isolation, branding, route denial, CSRF and mobile.");

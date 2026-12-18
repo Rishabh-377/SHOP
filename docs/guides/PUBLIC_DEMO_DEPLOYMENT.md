@@ -22,34 +22,48 @@ npm ci --include=dev --ignore-scripts --no-audit --no-fund
 npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts
 read -rs 'SHOP_DEMO_DIRECT_DATABASE_URL?Direct demo database URL: '
 export SHOP_DEMO_DIRECT_DATABASE_URL
+node scripts/public-demo-db.cjs --inspect
+# Confirm the direct endpoint and database in the provider console first.
+read -r 'SHOP_DEMO_DATABASE_FINGERPRINT?Verified database fingerprint: '
+export SHOP_DEMO_DATABASE_FINGERPRINT
 export SHOP_DEMO_PROVISION=shop_public_demo
 node scripts/public-demo-db.cjs
-unset SHOP_DEMO_PROVISION SHOP_DEMO_DIRECT_DATABASE_URL
+unset SHOP_DEMO_PROVISION SHOP_DEMO_DATABASE_FINGERPRINT SHOP_DEMO_DIRECT_DATABASE_URL
 ```
 
-The command checks the database name and marker, applies committed PostgreSQL migrations and seeds synthetic data. It is resumable. An unmarked nonempty database is refused. Review migration status and seed output before proceeding. Do not run `db push`, reset commands or operational seed scripts.
+The inspection command prints a fingerprint of the direct endpoint, port, database name and database OID. Verify the project and endpoint in the provider console before entering the fingerprint. It binds subsequent runs to that observed database identity. It does not establish provider ownership by itself. Provisioning audits user schemas, relations, routines, triggers, extensions, migration checksums and existing records before creating the marker or applying migrations. An unmarked nonempty database is refused. A valid marker with incomplete seeding or completed migrations can resume. An unfinished or failed Prisma migration is refused. Inspect migration status and the backup with the operator before any manual recovery. Do not run `db push`, reset commands or operational seed scripts.
 
-3. Use a separate read-only role. In an authenticated direct operator psql session for this dedicated database, run the following SQL. Set the password with the interactive `\password` command so it never enters SQL history.
+3. Use PostgreSQL 17 and a separate read-only role. In an authenticated direct operator psql session for this dedicated database, run the following SQL. Set the password with the interactive `\password` command so it never enters SQL history.
 
 ```sql
 CREATE ROLE shop_public_demo_reader LOGIN;
+REVOKE TEMPORARY ON DATABASE shop_public_demo FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION pg_catalog.lo_create(oid), pg_catalog.lo_creat(integer), pg_catalog.lo_from_bytea(oid, bytea), pg_catalog.lo_import(text), pg_catalog.lo_import(text, oid), pg_catalog.lo_put(oid, bigint, bytea), pg_catalog.lo_unlink(oid), pg_catalog.lowrite(integer, bytea), pg_catalog.lo_truncate(integer, integer), pg_catalog.lo_truncate64(integer, bigint) FROM PUBLIC;
+-- Run as the role that owns future migration functions.
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 GRANT CONNECT ON DATABASE shop_public_demo TO shop_public_demo_reader;
 GRANT USAGE ON SCHEMA public, shop_demo_control TO shop_public_demo_reader;
-GRANT SELECT ON ALL TABLES IN SCHEMA public, shop_demo_control TO shop_public_demo_reader;
-ALTER ROLE shop_public_demo_reader IN DATABASE shop_public_demo SET default_transaction_read_only = on;
+GRANT SELECT ON public.categories, public.products, public.coupons,
+  public.indian_commerce_settings, public.product_tax_classifications,
+  public.merchant_settings, public.storefront_workspace, public.storefront_revisions,
+  shop_demo_control.control TO shop_public_demo_reader;
+ALTER ROLE shop_public_demo_reader IN DATABASE shop_public_demo SET statement_timeout = '5s';
 \password shop_public_demo_reader
 ```
 
-Review inherited grants with `\du` and verify the reader cannot write. The role can read only the dedicated synthetic database. Use Neon’s pooled connection endpoint for the web runtime and the direct endpoint for migrations and backups. See [Neon pooling](https://neon.com/docs/connect/connection-pooling). Never put the operator URL in Render.
+The dedicated database operator must be authorized to revoke the listed built-in large-object functions. Some managed providers restrict changes to system functions. If these revocations cannot be applied, the reader audit fails closed and the deployment remains blocked pending a provider-supported equivalent. Do not grant the runtime elevated privileges to work around this.
+
+Create the role without memberships or elevated attributes. Review inherited grants with `\du` and verify the reader cannot write or create temporary objects. The application audits effective grants, ownership, role memberships, allowed reads and the statement timeout. Repeat the grants and audit after migrations. Existing reader roles should be inspected before reuse. The role can read only the dedicated synthetic database. Use Neon’s pooled connection endpoint for the web runtime and the direct endpoint for migrations and backups. See [Neon pooling](https://neon.com/docs/connect/connection-pooling). Never put the operator URL in Render.
 
 ## Configure Render
 
 1. Create a free [Render](https://dashboard.render.com/) account and select a Hobby workspace. Connect only the intended private GitHub repository. Review `render.yaml` before using Blueprints. Applying a Blueprint creates resources and can trigger an initial deployment. Obtain owner approval first.
-2. For manual setup, create a Node web service on the reviewed branch or commit, select Free, and disable automatic deploys. Use the build and start commands in `render.yaml`. Set the health check to `/api/ready`. Choose a region near Neon. Disable preview environments and any deployment integrations.
+2. For manual setup, create a Node web service on the reviewed branch or commit, select Free, and disable automatic deploys. Use the build and start commands in `render.yaml`. Set the health check to `/api/health`. Choose a region near Neon. Disable preview environments and any deployment integrations.
 3. Set the environment values from [the placeholder template](../../.env.public-demo.example). Set `DATABASE_URL` to the pooled read-only role URL with `sslmode=require`. Set `AUTH_SECRET` to a fresh 64–128 character hexadecimal value generated with `openssl rand -hex 48` in a private terminal. Set `NEXT_PUBLIC_APP_URL` to the exact HTTPS service origin. Do not set Stripe, Razorpay, mail, Sentry, staff or operator credentials. Do not set the local test flag.
 4. Review free plan, usage and billing controls. Avoid adding a payment method if a hard zero-spend target is required. A service can become unavailable when free allowances run out. Render may require account verification under its current policies.
-5. After explicit approval, manually deploy the reviewed commit. Wait for `/api/ready` to return 200. Check `/api/health`, browse and filter products, save a wishlist item, simulate checkout, inspect the private order history and try temporary branding in a second browser. Check `/admin` and `/api/checkout` return 404. Confirm no live payment or email is sent. Expect a cold start after idle.
+5. After explicit approval, manually deploy the reviewed commit. Check `/api/health` for process liveness and request `/api/ready` manually to verify database readiness. Check browse and filter products, save a wishlist item, simulate checkout, inspect the private order history and try temporary branding in a second browser. Check `/admin` and `/api/checkout` return 404. Confirm no live payment or email is sent. Expect a cold start after idle.
 
 ## Backup, recovery and rollback
 
@@ -82,4 +96,12 @@ node scripts/run-public-demo-verification.cjs
 unset SHOP_PUBLIC_DEMO_LOCAL_TEST SHOP_DEMO_DIRECT_DATABASE_URL
 ```
 
-Install Playwright Chromium with `npx playwright install chromium`, or set `SHOP_E2E_CHROME` to a system Chrome executable. The runner builds, provisions and verifies only the explicitly selected loopback database. It does not delete the database. Set `SHOP_PUBLIC_DEMO_EVIDENCE` and `SHOP_PUBLIC_DEMO_METRICS` to optional local output paths.
+Install Playwright Chromium with `npx playwright install chromium`, or set `SHOP_E2E_CHROME` to a system Chrome executable. The runner provisions only the explicitly selected loopback database and creates a separate restricted reader. It exercises the browser using that reader. Set `SHOP_DEMO_TEST_PGBOUNCER` to a local PgBouncer executable to test transaction pooling. Set `SHOP_PUBLIC_DEMO_SIMULATE_LIMITS=1` for the optional process-group duty-cycle and sampled RSS experiment. Set `SHOP_PUBLIC_DEMO_MEASURE_BUILD=1` to also measure the build under the watchdog. This can stop the build and leave incomplete local build artifacts, so run a normal build afterward. The experiment is not a container quota. It does not delete the database. Set `SHOP_PUBLIC_DEMO_EVIDENCE` and `SHOP_PUBLIC_DEMO_METRICS` to optional local output paths.
+
+## Health and compute
+
+Render checks `/api/health` without opening a database connection. `/api/ready` performs an on-demand privilege and marker check, cached for up to 60 seconds. Database-dependent requests fail closed when the check fails. Do not configure a recurring probe against readiness or the storefront. Neon can suspend idle compute according to its plan and configuration. Visitors may encounter a wake delay and requests can fail while it wakes. Traffic, external probes and retained connections can affect suspension. Monitor actual usage in the provider console.
+
+The public pool uses at most three application connections, short idle timeouts, bounded query queues and a five-second role statement timeout. Use the pooled URL for the reader and the direct URL for the operator. Avoid connection URL options that alter session state. Test the provider's transaction pooling and timeout behavior after configuration. Local PgBouncer verification cannot establish Neon-specific behavior.
+
+See [Neon scale to zero](https://neon.com/docs/introduction/scale-to-zero), [Neon pooling](https://neon.com/docs/connect/connection-pooling) and [Render health checks](https://render.com/docs/health-checks).

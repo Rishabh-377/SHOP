@@ -27,9 +27,9 @@ export function DemoShowcase({ section, metrics, examples }: { section: string; 
   return <main className="mx-auto w-full max-w-3xl px-6 py-16 space-y-6">
     <p className="text-xs font-semibold uppercase tracking-widest">Public demonstration</p>
     <nav className="flex flex-wrap gap-4" aria-label="Demo tools">
-      <Link className="underline" href="/demo/orders">My demo orders</Link>
-      <Link className="underline" href="/demo/merchant">Merchant showcase</Link>
-      <Link className="underline" href="/demo/brand">Try branding</Link>
+      <Link prefetch={false} className="underline" href="/demo/orders">My demo orders</Link>
+      <Link prefetch={false} className="underline" href="/demo/merchant">Merchant showcase</Link>
+      <Link prefetch={false} className="underline" href="/demo/brand">Try branding</Link>
     </nav>
     {section === "orders" && <><h1 className="text-4xl font-semibold">My demo orders</h1>
       <p>Only orders from this browser session appear here. All tracking stages are illustrative.</p>
