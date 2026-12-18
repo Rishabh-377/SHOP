@@ -1,0 +1,83 @@
+{
+  "empty": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "control": "9d7fb86798686ee4f56426fb6d1935be98eb1d930e9bb0b654e55c144092008d",
+  "history": "7f4842a87a278fdfd40d4e355c851c7c78b8a61a501f75ad1c592e2e7ceb683a",
+  "migrations": {
+    "20260907000000_init_postgresql": {
+      "checksum": "ecdc8a90dbcad8ccc825b808faa40cafaf576d2b21d3a131b2fce22e2d1af43c",
+      "schema": "2548a981db2a86ab4d602a4b3f01cd7b5d0a9b98f9ef35e003b864629f37f714"
+    },
+    "20261208000000_checkout_financial_integrity": {
+      "checksum": "43f7e1563cffeb804396591c197260a08ec0d28d6dd76c147e1a09aadddffbaf",
+      "schema": "8aa6975c4566798969b7bb6b8cec5d14d8395ada16eda122283c31efd658dad4"
+    },
+    "20261208010000_stock_reservations": {
+      "checksum": "f8a353034689744f09721dd9837ee1db54693a7117397114c73b34c7a1c1f1a3",
+      "schema": "7a3da0aa1a4d0b75e92780b40b1df405a24e7756461561cf8c0a838404cf81b2"
+    },
+    "20261209010000_customer_identity": {
+      "checksum": "621c0ca019ee5de8f595b78560518069ede4f1dd1196675c369d52149a40cc30",
+      "schema": "9593af2ef3ad38aeef5f127197ded253b793124a495a215c5f8aaa2c29dc8a2f"
+    },
+    "20261209020000_refunds": {
+      "checksum": "1555f921b308e7cc52abb7762ce492eb3e18ff49674020ff031b968f776b7b7a",
+      "schema": "947845a5a01f7f4d7b965543e925af54f9ad378b0de971e3fdd90cb63c299524"
+    },
+    "20261209030000_returns": {
+      "checksum": "800e38044d5b581f978683ea3fc98988ffe5e1f2dc10ea4342b41ec4c18c14d9",
+      "schema": "eb048f8f67af1f35318301ea671a29efaa98450124c334dca585fca339faa9fb"
+    },
+    "20261209040000_fulfillment": {
+      "checksum": "5923a71f0592662bea3da9607fdcda56f12c93384f610e874c20890e892898e2",
+      "schema": "a3a2885f17f76ec60f4dcca4e2c8d372a3e2598c188ebe2962da1f871396e606"
+    },
+    "20261209050000_operations": {
+      "checksum": "5e03b8a84a8c933965d3232b64542efaa6a767553524ee3766708c20eefa95fb",
+      "schema": "75b331632faa498527f836218a0d08548ef7c33996eb22c364edd46bb4559b68"
+    },
+    "20261209060000_staff": {
+      "checksum": "597926a6c5597c8711e4393ce3f3852ac5b5ce1d627617867af6c584acd2b4f7",
+      "schema": "56a0bbda60049428ad580995aa4cf681f69da8e7b42b95e44e4dc00dfcc956af"
+    },
+    "20261209070000_inventory_ledger": {
+      "checksum": "2c847e079ae4a2fa973319fb4ad57882d3e9c637bb12d8b0aa8cd12a8a68e18d",
+      "schema": "3e5bb5789eb4e583fd8c61ed2357d5d765ba8bfb3b8315fa7dd45901d6458be0"
+    },
+    "20261209080000_merchant_settings": {
+      "checksum": "951243629c818a4134cfb1c72274bd98ee5521669a0c296580dfe70de4ef432b",
+      "schema": "6ca2b09a1eb3587ca9f8f31b841f90b748adfadf247faba153ed1b54feba9bdc"
+    },
+    "20261211010000_privileged_authentication": {
+      "checksum": "3372522ccd002f1dcb73679bd23701b0177394609815b255ceec8bc9c1310667",
+      "schema": "d55d4b29d517bbae4fad7a90e6dc364070089f67ee5af4fc07f9ed44f98c1042"
+    },
+    "20261211020000_staff_replacement_origin": {
+      "checksum": "5ee1658b0d648b58b160ee876892099f6abd2896051c62c7a8e1ad1c5fbb22e1",
+      "schema": "af4d0f120e450ac63133cc9025477bb1b43066a257320ad6ce8ed77ce14348a5"
+    },
+    "20261211030000_indian_currency": {
+      "checksum": "5d2763649f892b30ce3d6e5d096b2bc52120e33b748bc096d7e41000650eb131",
+      "schema": "efbd008b0e14483979a547f14502045f47c43b95596f02f7e43ab5cc0f4da8fc"
+    },
+    "20261211040000_indian_configuration": {
+      "checksum": "3d68d0b33075740dd7041da975d972b7adfcac0358d1a07e5830b4b2194cb174",
+      "schema": "356223cfbe3755f30f85d7736c485b490ec90a6cfee523ad2464142ab67aed71"
+    },
+    "20261211050000_indian_documents": {
+      "checksum": "77bd903bfab0cfe2348891b740ca754cea22a3e3fd4905a0f19f2c117bab80fc",
+      "schema": "9c17b3bc63225cedf4c353775ad9ed7640521335f8a61b73d7e1c509f992a6f3"
+    },
+    "20261213010000_payment_provider": {
+      "checksum": "6427a3f1b9eeeeb46d9e5ee984b3e3fb58571a5e2354ac9fc0c3a64d5d89dac3",
+      "schema": "ec4a42aff0a1b36c2b4eff353c2832745b27d7bf23faadc847a93071260f6a70"
+    },
+    "20261216010000_payment_recovery": {
+      "checksum": "d53b947d0e475d16d36d6af7c8723b6a45aca2b8cc792dc395d5888d73ca6d26",
+      "schema": "708b0bda8609bbae4a27b8b6e105c2a6ec1d4f431b3921a2c95e10198b10dd2d"
+    },
+    "20261216020000_storefront_brand": {
+      "checksum": "6763c7c83e3f3d0e91baa7f06dcb50ece8f775134155d9b31bac4162e49a8e69",
+      "schema": "391c45263cf1206a0a04efa883829cf991c33ed42616beb507abeb0845812fe9"
+    }
+  }
+}

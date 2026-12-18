@@ -2,6 +2,7 @@ const { Pool } = require("pg");
 const { spawnSync } = require("node:child_process");
 const { existsSync } = require("node:fs");
 const { resolve } = require("node:path");
+const { controlDdl } = require("./public-demo-schema.cjs");
 const catalog = require("./demo-catalog.cjs");
 const examples = require("./public-demo-examples.json");
 const { fingerprint, auditProvisioning } = require("./public-demo-provision-audit.cjs");
@@ -78,15 +79,18 @@ async function main() {
       throw new Error("Explicit matching demo database fingerprint and confirmation required.");
     const lock = await client.query("SELECT pg_try_advisory_lock(804001) AS locked");
     if (!lock.rows[0].locked) throw new Error("Demo provisioning lock unavailable.");
+    await client.query("SET search_path TO pg_catalog; SET quote_all_identifiers TO off");
     const state = await auditProvisioning(client, config);
     if (!state.marked) {
-      await client.query("BEGIN; CREATE SCHEMA shop_demo_control; CREATE TABLE shop_demo_control.control (id integer PRIMARY KEY, marker text NOT NULL, examples jsonb); INSERT INTO shop_demo_control.control (id,marker) VALUES (1,'shop-public-demo-v1'); COMMIT;");
+      await client.query(`BEGIN; ${controlDdl}; INSERT INTO shop_demo_control.control (id,marker) VALUES (1,'shop-public-demo-v1'); COMMIT;`);
     }
     const run = spawnSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy", "--config", "prisma.postgresql.config.ts"],
       { env: { ...process.env, DATABASE_URL: url.href }, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
     if (run.status !== 0) throw new Error("Demo migration failed. Inspect migration status locally before resuming.");
     await auditProvisioning(client, config);
+    await client.query("SET search_path TO public, pg_catalog");
     await seed(client);
+    await client.query("SET search_path TO pg_catalog");
     await auditProvisioning(client, config);
     console.log("Dedicated demo database provisioned. No operational transactions were created.");
   } finally { client?.release(); await pool.end(); }

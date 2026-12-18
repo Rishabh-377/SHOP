@@ -571,3 +571,10 @@ The complete local regression run passed 237 automated tests, 48 Chrome tests an
 - [x] Local verification passed 242 automated tests, 48 Chrome tests and 115 PostgreSQL integration tests. Two optional visual evidence tests were skipped. Both builds and schemas, lint, TypeScript, lockfile provenance and both npm audits passed.
 - [x] The isolated public browser journey passed with a restricted role through PgBouncer transaction pooling. See [local measurements](../evidence/phase8d1-hardening/local-metrics.json) and [resource experiment](../evidence/phase8d1-hardening/simulated-limits.json).
 - [ ] Independent CTO re-review and owner approval remain pending. Hosted provider privilege support, cold starts and resource limits require authorized verification. The simulated build exceeded its sampled RSS watchdog threshold. Normal production builds passed.
+
+### Independent CTO follow-up on PR #40
+
+- [x] Document Neon built-in large-object privilege restrictions and keep the runtime audit fail-closed.
+- [x] Compare provisioning schema with PostgreSQL 17 reference signatures for each migration prefix. Reject unknown objects, schema drift, inconsistent history and incorrect synthetic records.
+- [x] Assert the exact rejection for each invalid fixture after verifying its valid control. Cover marker-only initialization, a valid migration prefix, changed defaults and indexes, disabled triggers, and incorrect or missing product tax records.
+- [ ] Obtain owner approval for the proposed immutable bundled catalog. Hosted deployment remains blocked pending architecture selection, independent re-review and provider verification.

@@ -23,3 +23,10 @@ All public routes carry noindex headers and robots disallows crawling. Search en
 ## Incident response
 
 Disable the Render service manually, rotate the dedicated session secret and any exposed database credentials, review provider access logs and revoke the runtime role if necessary. Keep a protected backup of the synthetic database for investigation. Restore only into a dedicated demo database after owner approval.
+
+
+## Provider compatibility and architecture gate
+
+Neon retains public execution of the built-in large-object write functions. A runtime role can create large objects there even when business table grants are read-only. The reader audit continues to reject this configuration. Local PostgreSQL and PgBouncer exercise the restricted-role design. Hosted deployment is blocked until the owner approves an architecture and its enforcement is validated. A bundled synthetic catalog would remove the public demo database credential and retain the existing operational PostgreSQL boundary. [Neon database access](https://neon.com/docs/manage/database-access#built-in-function-privileges)
+
+Provisioning fingerprints PostgreSQL schema definitions against the reviewed migration prefix and checks the exact synthetic records. The schema signatures omit grants and ownership, which the separate runtime role audit checks. The signatures specialize in PostgreSQL 17 and can fail closed on provider-specific objects or catalog differences.
