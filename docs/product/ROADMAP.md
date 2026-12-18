@@ -77,3 +77,11 @@ The editorial storefront and protected merchant studio are in independent review
 ## Phase 8D.1 — Public interactive demo
 
 Prepare the free-tier deployment profile, isolated simulations and operator runbook. Independent review and explicit owner authorization remain required for deployment. See the [deployment guide](../guides/PUBLIC_DEMO_DEPLOYMENT.md).
+
+## Phase 8D.2 — Deployed database-free public demo
+
+The reviewed bundled synthetic build is [live on Render Free](https://shop-ecommerce-jis3.onrender.com). Its hosted smoke checks passed; extended acceptance remains tracked in [Issue #39](https://github.com/Rishabh-377/SHOP/issues/39). Production commerce and live payments remain on hold.
+
+## Phase 8E — Merchant onboarding and guided setup
+
+Proposed next scope: audit and improve the protected existing-store onboarding journey, reuse merchant configuration and branding controls, show resumable setup progress and preserve role/MFA, payment and data boundaries. See [Issue #42](https://github.com/Rishabh-377/SHOP/issues/42) for acceptance criteria. Implementation and independent review remain pending; no multi-tenant migration or live payments are authorized by this plan.
