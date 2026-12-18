@@ -12,11 +12,35 @@ Storefront · Customer accounts · Merchant operations · Inventory · Payments 
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-24_LTS-339933?logo=nodedotjs&logoColor=white)
 
-[Quick start](#quick-start) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Documentation](#documentation)
+**[Explore the live demo](https://shop-ecommerce-jis3.onrender.com)** · [Merchant showcase](https://shop-ecommerce-jis3.onrender.com/demo/merchant)
+
+[Preview](#live-demo) · [Quick start](#quick-start) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Documentation](#documentation)
 
 </div>
 
-> **Development status** Existing USD Stripe checkout, synthetic Indian commerce and an isolated localhost Razorpay test profile are available. Live release has separate verification and approval gates.
+> **Public demo is live.** The database-free Phase 8D.2 storefront runs on Render Free. It uses synthetic data and simulated checkout; real payments and production commerce remain gated.
+
+## Live demo
+
+**[shop-ecommerce-jis3.onrender.com](https://shop-ecommerce-jis3.onrender.com)**
+
+Try the 56-product catalog, search, filters, wishlist, cart, simulated INR checkout with illustrative GST, browser-specific order tracking, and temporary [branding](https://shop-ecommerce-jis3.onrender.com/demo/brand). The [merchant showcase](https://shop-ecommerce-jis3.onrender.com/demo/merchant) is read-only and contains fictional reporting. No sign-in or real payment is required. Because the service runs on Render Free, the first request after inactivity may take about a minute.
+
+### Desktop storefront
+
+[![SHOP desktop storefront](docs/evidence/phase8d2/desktop-storefront.png)](https://shop-ecommerce-jis3.onrender.com)
+
+### Mobile storefront and simulated checkout
+
+| Mobile storefront | Simulated checkout |
+| --- | --- |
+| <img src="docs/evidence/phase8d2/mobile-storefront.png" alt="SHOP responsive mobile storefront" width="270"> | <img src="docs/evidence/phase8d2/simulated-checkout.png" alt="Simulated INR checkout with GST breakdown" width="640"> |
+
+### Merchant showcase
+
+[![Read-only SHOP merchant dashboard](docs/evidence/phase8d2/merchant-showcase.png)](https://shop-ecommerce-jis3.onrender.com/demo/merchant)
+
+*These are real browser captures from the reviewed Phase 8D.2 production build, not mockups. The same release was deployed and smoke-tested on Render on 18 December 2026. See the [deployment guide](docs/guides/PUBLIC_DEMO_DEPLOYMENT.md) for the remaining acceptance gates.*
 
 ## Overview
 
@@ -86,7 +110,7 @@ Next.js 16 App Router and React render the storefront and merchant workspace. Se
 
 ## Verification
 
-Phase 8A local verification includes **172 automated tests and 22 Chrome tests** alongside the PostgreSQL integration suite. SHOP uses Next.js 16.5.1 with Turbopack and ESLint 10.16.0. Type checks generate framework route types before running TypeScript. See the [verification ledger](docs/engineering/TASKS.md#phase-8a-privileged-authentication).
+Phase 8D.2 verification includes **247 automated tests, 48 Chrome tests and 115 PostgreSQL integration tests**. Both production builds, both Prisma schemas, lockfile provenance, TypeScript, ESLint and both npm audit scopes passed; two optional visual-evidence tests were skipped in the regular suite. The [post-merge CI run](https://github.com/Rishabh-377/SHOP/actions/runs/50239077410) passed all five jobs. The hosted storefront, readiness, cart, simulated checkout, tracking and merchant showcase were smoke-tested separately. Extended resource testing, idle cold-start and hosted session-isolation verification remain open. SHOP uses Next.js 16.5.1 with Turbopack and ESLint 10.16.0. Type checks generate framework route types before running TypeScript. See the [verification ledger](docs/engineering/TASKS.md#phase-8d2-database-free-demo--issue-39).
 
 ```sh
 npm test
@@ -135,4 +159,4 @@ See the [setup guide](docs/guides/RAZORPAY_SETUP.md) for the localhost launcher 
 
 ## Public interactive demo
 
-Phase 8D.1 prepares a free-tier Render and Neon deployment profile. It provides isolated simulated checkout, browser-specific branding and a read-only merchant showcase. Cloud creation and deployment require explicit owner approval. See the [deployment guide](docs/guides/PUBLIC_DEMO_DEPLOYMENT.md), [architecture](docs/engineering/PUBLIC_DEMO_ARCHITECTURE.md) and [threat model](docs/engineering/PUBLIC_DEMO_THREAT_MODEL.md).
+Phase 8D.2 replaces the earlier public PostgreSQL deployment proposal with an immutable bundled synthetic catalog. The [live public demo](https://shop-ecommerce-jis3.onrender.com) runs without database or operational credentials, with automatic deploys disabled. Production commerce retains its separate PostgreSQL architecture and payment release gates. See the [deployment guide](docs/guides/PUBLIC_DEMO_DEPLOYMENT.md), [architecture](docs/engineering/PUBLIC_DEMO_ARCHITECTURE.md) and [threat model](docs/engineering/PUBLIC_DEMO_THREAT_MODEL.md).
