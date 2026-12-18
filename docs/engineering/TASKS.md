@@ -585,4 +585,11 @@ The complete local regression run passed 237 automated tests, 48 Chrome tests an
 - [x] Reject database and operational integration settings. Guard Prisma and retain the separate restricted PostgreSQL verification profile.
 - [x] Verify the bundled build and browser flow with no configured database and with network attempts blocked outside the Turbopack worker's loopback channel.
 - [x] Keep Render Free with automatic deployment disabled. Document startup, resource limits, rollback and incident response.
-- [ ] Independent CTO review, explicit owner deployment authorization and hosted resource verification remain pending.
+- [x] Phase 8D.2 merged in PR #41 at `0e3d3b673614eb7fb147617028abd3d307389e25`; owner authorized the Render Free deployment. Post-merge CI passed all five jobs ([run](https://github.com/Rishabh-377/SHOP/actions/runs/50239077410)).
+- [x] Hosted build and deployment passed on 2026-12-18. The service is available at [the public demo](https://shop-ecommerce-jis3.onrender.com), with automatic deployment disabled, `/api/health` configured, no database or operational credentials, and a dedicated authentication secret.
+- [x] Hosted browser smoke checks: storefront (56 products), liveness and readiness, product page, cart, simulated INR/GST checkout and private example order tracking, read-only merchant showcase. The synthetic test order was cleared after verification. Render reported no error-level logs in the sampled post-live window; sampled peak memory was about 185 MiB against a 512 MiB limit.
+- [ ] Issue #39 remains open for hosted idle cold-start timing, extended resource checks, independent browser-session isolation and a denied operational route. Local and CI isolation/route-denial evidence remains in place. Production payment and operational gates remain unchanged.
+
+## Phase 8E — Merchant onboarding and guided setup
+
+- [ ] Proposed scope and acceptance criteria recorded in [Issue #42](https://github.com/Rishabh-377/SHOP/issues/42). Implementation, independent review and owner merge approval remain pending.
