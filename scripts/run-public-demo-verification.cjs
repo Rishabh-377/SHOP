@@ -2,7 +2,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { createServer } = require("node:net");
 const { performance } = require("node:perf_hooks");
-const { writeFileSync, readFileSync, mkdtempSync, rmSync } = require("node:fs");
+const { writeFileSync, readFileSync, mkdirSync, mkdtempSync, rmSync } = require("node:fs");
 const { directUrl } = require("./public-demo-db.cjs");
 const { localOperator, createLocalReader } = require("./local-demo-reader.cjs");
 const { startLocalPooler } = require("./local-demo-pooler.cjs");
@@ -72,6 +72,16 @@ async function verifyBrowser(databaseUrl) {
     });
     if (rejected.status !== 1 || !rejected.stderr.includes("forbids database credentials"))
       throw new Error("Bundled launcher accepted a database credential.");
+    const stale = mkdtempSync(join(tmpdir(), "shop-demo-stale-build-"));
+    try {
+      mkdirSync(join(stale, ".next"));
+      writeFileSync(join(stale, ".next", "BUILD_ID"), "fixture-operational-build");
+      const mismatch = spawnSync(process.execPath, [resolve("scripts/start-public-demo.cjs")], {
+        cwd: stale, env, encoding: "utf8", timeout: 5000,
+      });
+      if (mismatch.status !== 1 || !mismatch.stderr.includes("matching public demo profile"))
+        throw new Error("Bundled launcher accepted a mismatched build.");
+    } finally { rmSync(stale, { recursive: true, force: true }); }
     evidenceDir = mkdtempSync(join(tmpdir(), "shop-bundled-network-"));
     env.SHOP_PUBLIC_DEMO_NETWORK_EVIDENCE = join(evidenceDir, "outbound.log");
     writeFileSync(env.SHOP_PUBLIC_DEMO_NETWORK_EVIDENCE, "", { mode: 0o600 });

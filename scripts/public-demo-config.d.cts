@@ -4,3 +4,4 @@ export function validatePublicDemo(env?: Record<string, string | undefined>): { 
 export function publicDemoPathAllowed(path: string, method: string, action?: boolean): boolean;
 export function bundledPublicDemo(env?: Record<string, string | undefined>): boolean;
 export function postgresDemoVerification(env?: Record<string, string | undefined>): boolean;
+export function publicDemoBuildPrefix(env?: Record<string, string | undefined>): string;

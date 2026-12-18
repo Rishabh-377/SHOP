@@ -14,6 +14,9 @@ function postgresDemoVerification(env = process.env) {
 function bundledPublicDemo(env = process.env) {
   return publicDemoRequested(env) && !postgresDemoVerification(env);
 }
+function publicDemoBuildPrefix(env = process.env) {
+  return postgresDemoVerification(env) ? "shop-reader-" : "shop-bundled-";
+}
 const databaseCredentials = /^(?:DATABASE(?:_.*)?|(?:DIRECT|SHADOW|PRISMA)_DATABASE_URL|DIRECT_URL|(?:POSTGRES|PG|NEON|SUPABASE)(?:_|[A-Z])[^ ]*)$/i;
 function validatePublicDemo(env = process.env) {
   if (env.SHOP_ENV !== "public-demo" || env.SHOP_PUBLIC_DEMO !== "1" ||
@@ -63,4 +66,4 @@ function publicDemoPathAllowed(path, method, action = false) {
   if (isPublicDemoAsset(path)) return true;
   return /^(\/|\/wishlist|\/checkout|\/faq|\/contact|\/policies\/(shipping|returns|privacy|terms)|\/products\/[a-zA-Z0-9_-]+|\/demo\/(orders|merchant|brand)|\/api\/products(?:\/[a-zA-Z0-9_-]+)?|\/api\/(health|ready)|\/robots\.txt|\/favicon\.ico)$/.test(path);
 }
-module.exports = { bundledPublicDemo, postgresDemoVerification, isPublicDemoAsset, publicDemoRequested, validatePublicDemo, publicDemoPathAllowed };
+module.exports = { publicDemoBuildPrefix, bundledPublicDemo, postgresDemoVerification, isPublicDemoAsset, publicDemoRequested, validatePublicDemo, publicDemoPathAllowed };

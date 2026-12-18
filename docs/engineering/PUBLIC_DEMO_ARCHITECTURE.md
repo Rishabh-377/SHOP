@@ -1,6 +1,6 @@
 # Public demo architecture
 
-Phase 8D.2 uses the existing storefront and motion system with a fixed synthetic catalog. `SHOP_ENV=public-demo` and `SHOP_PUBLIC_DEMO=1` select this profile. Validation requires production mode, disabled payments and mail, a trusted origin and a dedicated secret. Database and provider settings are rejected. The public launcher validates configuration, applies the request gate and binds the provider PORT. A guarded local flag binds loopback.
+Phase 8D.2 uses the existing storefront and motion system with a fixed synthetic catalog. `SHOP_ENV=public-demo` and `SHOP_PUBLIC_DEMO=1` select this profile. Validation requires production mode, disabled payments and mail, a trusted origin and a dedicated secret. Database and provider settings are rejected. The public launcher validates configuration and the build profile marker, applies the request gate and binds the provider PORT. A guarded local flag binds loopback.
 
 ## Data and behavior
 
