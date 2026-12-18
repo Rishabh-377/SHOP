@@ -19,16 +19,7 @@ function directUrl(value, local = false) {
     throw new Error("Use a dedicated direct PostgreSQL demo connection with safe options.");
   return url;
 }
-const config = {
-  merchant: { legalName: "SHOP India Demonstration", tradeName: "SHOP India Demo", registration: "REGULAR",
-    gstin: "27AAAAA0000A1Z2", supplierState: "27", registeredAddress: "Synthetic Mumbai premises 400001",
-    dispatchAddress: "Synthetic Mumbai premises 400001", dispatchState: "27", priceMode: "EXCLUSIVE",
-    invoicePrefix: "SIM", eInvoice: "B2C_OUTSIDE_MANDATE" },
-  shipping: { coverageReference: "Synthetic demo PIN coverage only", excludedPins: [], zones: [
-    { name: "Mumbai demo", state: "27", priority: 10, pins: ["400001"], ranges: [], price: 7000, freeAt: 149900, estimatedDays: [2, 3] },
-    { name: "Bengaluru demo", state: "29", priority: 20, pins: ["560001"], ranges: [], price: 10000, freeAt: 149900, estimatedDays: [3, 6] },
-  ] },
-};
+const config = require("./public-demo-commerce.json");
 async function seed(client) {
   await client.query("BEGIN");
   try {

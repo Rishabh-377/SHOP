@@ -29,4 +29,4 @@ Storefront changes must consult [Design system](docs/design/DESIGN_SYSTEM.md) an
 
 ## Public demo profile
 
-Read [public demo architecture](docs/engineering/PUBLIC_DEMO_ARCHITECTURE.md) and [threat model](docs/engineering/PUBLIC_DEMO_THREAT_MODEL.md) before changing public routes. Keep the public allowlist narrow, sessions isolated and database access read-only. Never provision cloud resources, deploy, or run operational transactions without explicit owner authorization.
+Read [public demo architecture](docs/engineering/PUBLIC_DEMO_ARCHITECTURE.md) and [threat model](docs/engineering/PUBLIC_DEMO_THREAT_MODEL.md) before changing public routes. Keep the public allowlist narrow and sessions isolated. The bundled profile must stay database-free. Keep the separate loopback PostgreSQL verification role read-only. Never provision cloud resources, deploy, or run operational transactions without explicit owner authorization.

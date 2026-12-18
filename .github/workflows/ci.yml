@@ -147,10 +147,31 @@ jobs:
       - run: npx --no-install playwright install --with-deps chromium
       - name: Install local transaction pooler for restricted-role verification
         run: sudo apt-get update && sudo apt-get install -y pgbouncer
-      - name: Verify isolated public demo
+      - name: Verify restricted PostgreSQL demo
         env:
           SHOP_DEMO_TEST_PGBOUNCER: /usr/sbin/pgbouncer
           SHOP_PUBLIC_DEMO_LOCAL_TEST: '1'
           SHOP_DEMO_DIRECT_DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:5432/shop_public_demo'
           NEXT_TELEMETRY_DISABLED: '1'
+        run: node scripts/run-public-demo-verification.cjs --postgres
+
+  bundled-demo:
+    name: Database-free public demo and browser verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SHOP_PUBLIC_DEMO_LOCAL_TEST: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm run security:lockfile
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Build and verify browser journeys with outbound sockets blocked
         run: node scripts/run-public-demo-verification.cjs

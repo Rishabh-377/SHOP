@@ -6,7 +6,7 @@ services:
     plan: free
     autoDeployTrigger: "off"
     healthCheckPath: /api/health
-    buildCommand: npm run security:lockfile && npm ci --include=dev --ignore-scripts --no-audit --no-fund && npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts && npx --no-install prisma generate --config prisma.postgresql.config.ts && npm run build
+    buildCommand: npm run security:lockfile && npm ci --include=dev --ignore-scripts --no-audit --no-fund && npx --no-install prisma generate --config prisma.postgresql.config.ts && npm run build
     startCommand: npm run start:public-demo
     envVars:
       - key: NODE_ENV
@@ -23,10 +23,10 @@ services:
         value: "1"
       - key: SHOP_MAIL_TRANSPORT
         value: disabled
+      - key: CHECKPOINT_DISABLE
+        value: "1"
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"
-      - key: DATABASE_URL
-        sync: false
       - key: AUTH_SECRET
         sync: false
       - key: NEXT_PUBLIC_APP_URL

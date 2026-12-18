@@ -1,32 +1,21 @@
 # Public demo threat model
 
-## Assets and boundaries
+The public runtime protects operational records, staff identities, provider credentials and isolation between visitors. It serves an immutable synthetic catalog and keeps simulations in visitor cookies and browser storage.
 
-Protect operational commerce records, staff identities, provider credentials and visitor isolation. The public database contains synthetic catalog data only. The public runtime has no operational secrets and uses a read-only role. The operator's direct connection stays outside Render.
-
-## Controls
-
-| Threat | Control | Remaining limitation |
+| Threat | Control | Residual limitation |
 | --- | --- | --- |
-| Direct access to staff, identity, checkout or webhook APIs | Deny-by-default proxy and disabled provider configuration, mail and maintenance entry points | Future routes must be explicitly reviewed before allowlisting |
-| Accidental connection to a real database | Exact database name, TLS requirement, operator-confirmed fingerprint, schema and record audit, marker and effective privilege checks | An operator can deliberately provision an incorrect empty database; verify project identity in the provider console |
-| Cross-visitor order access | Encrypted authenticated HTTP-only cookies, no shared order lookup and bounded expiry | Stolen browser cookies can be replayed until expiry |
-| CSRF and untrusted branding | Exact Origin check, same-site cookie, JSON body limit and text/palette validation | An XSS flaw could act as the visitor, so retain CSP and output escaping |
-| Request floods and storage growth | Bounded in-process rate buckets, request size and body deadlines, HTTP response-lifetime concurrency, operation concurrency and database queue limits, fixed catalog and cookie-only simulations | Limits reset on restart and are per process. Spoofable forwarding headers cannot bypass the aggregate cap but can reduce fairness. Render edge controls remain necessary for sustained attacks |
-| Image abuse | Bundled original artwork and public-profile image allowlist | Public builds disable optimization and serve bundled WebP files directly. Static traffic still consumes bandwidth |
-| Financial misrepresentation | Explicit simulation disclosure, no provider credentials, no invoice issuance, no operational writes | Illustrative GST is unsuitable for legal or tax use |
+| Operational data or provider access | No runtime database config, Prisma and adapter guards, credential rejection, same-origin CSP and deny-by-default routes | Shared application code still compiles operational routes. New routes and imports require regression and egress checks |
+| Staff, identity, payment and webhook access | Operational paths and Server Actions are denied. The public profile disables payments and mail | A routing regression could expose surface area. Direct denial tests are required |
+| Cross-visitor order or branding access | Encrypted authenticated HTTP-only cookies with bounded expiry and private responses | A copied cookie can be replayed until expiry or secret rotation |
+| CSRF and branding injection | Exact origin, bounded JSON body, same-site cookie, escaped text and predefined palettes | A same-origin XSS could act within a victim's session |
+| Request floods | Process-wide rate limits, concurrency and connection caps, request/body/response timeouts and bounded cart sizes | Per-process limits reset on restart. Spoofable forwarding headers can affect visitor fairness. Provider-level protection remains relevant |
+| Image abuse | Bundled original WebP assets, image allowlist and optimizer disabled | Static assets still consume bandwidth |
+| Financial misrepresentation | Explicit simulation notices, illustrative GST and no provider execution or statutory documents | Demo results are unsuitable for accounting or tax use |
 
-The runtime rejects database ownership, elevated roles, role memberships, effective writes, schema creation, temporary object creation and access to unapproved tables or user routines. A separate operator controls migrations and grants. Health probes use process liveness without database queries. On-demand readiness may wake the database.
+Public metadata and robots directives discourage indexing. The route allowlist and cookie isolation protect visitor data independently of crawler behavior. The runtime stores no operational or real financial records.
 
-All public routes carry noindex headers and robots disallows crawling. Search engines can ignore directives, so access controls protect private routes independently. Public demo sessions do not authorize staff access.
+## Provider and incident boundaries
 
-## Incident response
+The PostgreSQL verification profile remains loopback-only and retains the existing reader audit. Neon documents that customers cannot revoke public execution of built-in large-object functions. Its credentials are incompatible with that audit and unnecessary for the bundled service. [Neon role limitations](https://neon.com/docs/manage/database-access#built-in-function-privileges)
 
-Disable the Render service manually, rotate the dedicated session secret and any exposed database credentials, review provider access logs and revoke the runtime role if necessary. Keep a protected backup of the synthetic database for investigation. Restore only into a dedicated demo database after owner approval.
-
-
-## Provider compatibility and architecture gate
-
-Neon retains public execution of the built-in large-object write functions. A runtime role can create large objects there even when business table grants are read-only. The reader audit continues to reject this configuration. Local PostgreSQL and PgBouncer exercise the restricted-role design. Hosted deployment is blocked until the owner approves an architecture and its enforcement is validated. A bundled synthetic catalog would remove the public demo database credential and retain the existing operational PostgreSQL boundary. [Neon database access](https://neon.com/docs/manage/database-access#built-in-function-privileges)
-
-Provisioning fingerprints PostgreSQL schema definitions against the reviewed migration prefix and checks the exact synthetic records. The schema signatures omit grants and ownership, which the separate runtime role audit checks. The signatures specialize in PostgreSQL 17 and can fail closed on provider-specific objects or catalog differences.
+Follow the [deployment runbook](../guides/PUBLIC_DEMO_DEPLOYMENT.md) for suspension, secret rotation, rollback and recovery. Independent CTO review and explicit owner authorization gate deployment.

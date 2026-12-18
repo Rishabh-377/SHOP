@@ -1,9 +1,11 @@
+import { publicDemoRequested } from "../../scripts/public-demo-config.cjs";
 import { getCatalogCurrency } from "@/lib/merchant-settings";
 import { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  if (publicDemoRequested()) return [];
   const baseUrl = env.NEXT_PUBLIC_APP_URL;
 
   // Static routes

@@ -157,3 +157,8 @@ Kept the horizontal showcase mounted across blocking overlays, corrected empty a
 
 - Added an opt-in public demo profile, isolated simulated checkout and temporary branding, guarded PostgreSQL provisioning and a read-only merchant showcase.
 - Prepared Render configuration, security documentation and local production verification. No cloud deployment was performed.
+
+## Unreleased — Phase 8D.2
+
+- Added an immutable bundled catalog and synthetic commerce configuration for the database-free public demo. Preserved storefront browsing, INR simulation, visitor-specific order tracking and branding, and the read-only merchant showcase.
+- Kept the PostgreSQL reader audit in a separate disposable verification profile. Added production browser verification with database credentials rejected and server network access blocked outside the build worker's loopback IPC channel.

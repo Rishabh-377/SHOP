@@ -4,7 +4,7 @@ const { auditReader } = require("./public-demo-privileges.cjs");
 let pool, cached, expires = 0, retryAfter = 0;
 // On demand only. Health probes never acquire a connection.
 async function verifyPublicDemoDatabase() {
-  validatePublicDemo();
+  if (!validatePublicDemo().postgres) throw new Error("Database access is disabled for the bundled demo.");
   if (cached && Date.now() < expires) return cached;
   if (Date.now() < retryAfter) throw new Error("Public demo database is not provisioned or available.");
   pool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 1,

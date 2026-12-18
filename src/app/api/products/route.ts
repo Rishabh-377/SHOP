@@ -1,3 +1,5 @@
+import { bundledPublicDemo } from "../../../../scripts/public-demo-config.cjs";
+import { demoProducts } from "@/lib/public-demo/catalog";
 import { getCatalogCurrency } from "@/lib/merchant-settings";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -9,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams.get("search")?.trim().slice(0, 80);
   try {
-    const products = await prisma.product.findMany({
+    const products = bundledPublicDemo() ? demoProducts({ query, sort: "newest" }).slice(0, query ? 8 : undefined) : await prisma.product.findMany({
       omit: { reservedCount: true },
       where: {
         isActive: true, currency: await getCatalogCurrency(),
