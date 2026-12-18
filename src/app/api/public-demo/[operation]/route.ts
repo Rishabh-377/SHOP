@@ -3,7 +3,7 @@ import { z } from "zod";
 import { checkoutCart, priceCheckout, PricingError, publicCheckoutQuote } from "@/lib/checkout-pricing";
 import { prisma } from "@/lib/prisma";
 import { currentDemoSession, demoBrandSchema, demoCookie, demoCookieOptions, newDemoSession, sealDemoSession } from "@/lib/public-demo/session";
-import { DemoRequestError, readDemoRequest } from "@/lib/public-demo/security";
+import { DemoRequestError, readDemoRequest, runDemoOperation } from "@/lib/public-demo/security";
 import { publicDemoRequested, validatePublicDemo } from "../../../../../scripts/public-demo-config.cjs";
 import { verifyPublicDemoDatabase } from "../../../../../scripts/public-demo-database.cjs";
 
@@ -17,6 +17,9 @@ function json(data: unknown, status = 200) {
 }
 export async function POST(request: Request, context: { params: Promise<{ operation: string }> }) {
   if (!publicDemoRequested()) return json({ error: "Not found." }, 404);
+  return runDemoOperation(request, () => handlePost(request, context));
+}
+async function handlePost(request: Request, context: { params: Promise<{ operation: string }> }) {
   try {
     validatePublicDemo();
     await verifyPublicDemoDatabase();

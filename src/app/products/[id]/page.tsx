@@ -1,3 +1,4 @@
+import { publicDemoRequested } from "../../../../scripts/public-demo-config.cjs";
 import { readIndianCommerce } from "@/lib/indian-commerce";
 import { publishedStorefront } from "@/lib/storefront-brand";
 import { getCatalogCurrency } from "@/lib/merchant-settings";
@@ -77,15 +78,15 @@ export default async function ProductDetailPage({
     },
     include: {
       category: true,
-      reviews: {
-        where: { isApproved: true },
-        orderBy: { createdAt: "desc" },
-      },
     },
   });
 
   if (!product) notFound();
 
+  // Public demonstrations have no operational customer reviews.
+  const reviews = publicDemoRequested() ? [] : await prisma.review.findMany({
+    where: { productId: product.id, isApproved: true }, orderBy: { createdAt: "desc" },
+  });
   const { motion } = await publishedStorefront();
   const relatedProducts = await prisma.product.findMany({
     omit: { reservedCount: true },
@@ -184,10 +185,10 @@ export default async function ProductDetailPage({
                 {product.title}
               </h1>
 
-              {product.reviews.length > 0 && (
+              {reviews.length > 0 && (
                 <p className="mt-2 text-sm text-slate-600">
-                  {(product.reviews.reduce((total, review) => total + review.rating, 0) / product.reviews.length).toFixed(1)} / 5
-                  from {product.reviews.length} customer reviews
+                  {(reviews.reduce((total, review) => total + review.rating, 0) / reviews.length).toFixed(1)} / 5
+                  from {reviews.length} customer reviews
                 </p>
               )}
 
@@ -259,7 +260,7 @@ export default async function ProductDetailPage({
         </div>
 
         {/* Customer Reviews Section */}
-        <ProductReviewsSection reviews={product.reviews} productId={product.id} />
+        <ProductReviewsSection reviews={reviews} productId={product.id} />
 
         {/* Related Products */}
         {relatedProducts.length > 0 && (

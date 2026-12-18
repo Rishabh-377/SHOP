@@ -3,7 +3,7 @@ const forbidden = [
   "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "RAZORPAY_ACCOUNT_ID",
   "SHOP_MAIL_ENDPOINT", "SHOP_MAIL_AUTH_TOKEN", "SHOP_MAIL_FROM", "SHOP_MAIL_CAPTURE_DIRECTORY",
   "SENTRY_AUTH_TOKEN", "SENTRY_DSN", "NEXT_PUBLIC_SENTRY_DSN", "SHOP_OPERATIONS_TOKEN",
-  "SHOP_MFA_KEYS", "SHOP_MFA_ACTIVE_KEY", "SHOP_DEMO_DIRECT_DATABASE_URL", "SHOP_DEMO_PROVISION",
+  "SHOP_MFA_KEYS", "SHOP_MFA_ACTIVE_KEY", "SHOP_DEMO_DIRECT_DATABASE_URL", "SHOP_DEMO_PROVISION", "SHOP_DEMO_DATABASE_FINGERPRINT", "SHOP_DEMO_READER_DATABASE_URL",
 ];
 function publicDemoRequested(env = process.env) {
   return env.SHOP_ENV === "public-demo" || Boolean(env.SHOP_PUBLIC_DEMO && env.SHOP_PUBLIC_DEMO !== "0");
@@ -36,10 +36,15 @@ function validatePublicDemo(env = process.env) {
     throw new Error("Public demo requires an independent random authentication secret.");
   return { origin: origin.origin, database: "shop_public_demo", local };
 }
+const demoAssets = new Set(require("./public-demo-assets.json"));
+function isPublicDemoAsset(path) {
+  return path === "/favicon.ico" || path.startsWith("/demo/") && demoAssets.has(path.slice(6));
+}
 function publicDemoPathAllowed(path, method, action = false) {
   if (action) return false;
   if (method === "POST") return /^\/api\/public-demo\/(quote|checkout|brand|session|reset)$/.test(path);
   if (!["GET", "HEAD"].includes(method)) return false;
-  return /^(\/|\/wishlist|\/checkout|\/faq|\/contact|\/policies\/(shipping|returns|privacy|terms)|\/products\/[a-zA-Z0-9_-]+|\/demo\/(orders|merchant|brand)|\/api\/products(?:\/[a-zA-Z0-9_-]+)?|\/api\/(health|ready)|\/robots\.txt|\/favicon\.ico|\/demo\/[a-zA-Z0-9_.-]+)$/.test(path);
+  if (isPublicDemoAsset(path)) return true;
+  return /^(\/|\/wishlist|\/checkout|\/faq|\/contact|\/policies\/(shipping|returns|privacy|terms)|\/products\/[a-zA-Z0-9_-]+|\/demo\/(orders|merchant|brand)|\/api\/products(?:\/[a-zA-Z0-9_-]+)?|\/api\/(health|ready)|\/robots\.txt|\/favicon\.ico)$/.test(path);
 }
-module.exports = { publicDemoRequested, validatePublicDemo, publicDemoPathAllowed };
+module.exports = { isPublicDemoAsset, publicDemoRequested, validatePublicDemo, publicDemoPathAllowed };

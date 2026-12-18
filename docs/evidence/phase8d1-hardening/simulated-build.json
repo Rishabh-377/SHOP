@@ -1,0 +1,11 @@
+{
+  "scope": "local build process-tree duty cycle and sampled RSS watchdog, not a container quota",
+  "dutyOnMs": 10,
+  "dutyOffMs": 90,
+  "rssLimitKiB": 524288,
+  "peakRssKiB": 539968,
+  "elapsedMs": 4599,
+  "outcome": "sampled-rss-limit",
+  "exitCode": null,
+  "signal": "SIGKILL"
+}

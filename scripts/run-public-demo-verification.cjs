@@ -4,6 +4,14 @@ const { createServer } = require("node:net");
 const { performance } = require("node:perf_hooks");
 const { writeFileSync } = require("node:fs");
 const { directUrl } = require("./public-demo-db.cjs");
+const { localOperator, createLocalReader } = require("./local-demo-reader.cjs");
+const { startLocalPooler } = require("./local-demo-pooler.cjs");
+const { testProvisionGuards } = require("./test-public-demo-provision.cjs");
+const { auditReader } = require("./public-demo-privileges.cjs");
+const { Pool } = require("pg");
+const { testUnavailableDemo } = require("./test-public-demo-readiness.cjs");
+const { measureBuild } = require("./measure-public-demo-build.cjs");
+const { measureConstrained } = require("./measure-public-demo-limits.cjs");
 const input = process.env.SHOP_DEMO_DIRECT_DATABASE_URL;
 if (process.env.SHOP_PUBLIC_DEMO_LOCAL_TEST !== "1" || process.env.RENDER || process.env.VERCEL_ENV)
   throw new Error("Verification requires an explicitly disposable local database.");
@@ -20,19 +28,35 @@ async function freePort() {
   return port;
 }
 async function main() {
+  const provision = { ...process.env, SHOP_DEMO_PROVISION: "shop_public_demo",
+    SHOP_DEMO_DATABASE_FINGERPRINT: await localOperator() };
+  run(["scripts/public-demo-db.cjs"], provision);
+  run(["scripts/public-demo-db.cjs"], provision);
+  await testProvisionGuards();
+  const readerUrl = await createLocalReader();
+  const pooler = await startLocalPooler(readerUrl);
+  try {
+  const probe = new Pool({ connectionString: pooler.url, max: 3, connectionTimeoutMillis: 4000, query_timeout: 5000 });
+  try {
+    const clients = [];
+    try {
+      for (let i = 0; i < 3; i++) clients.push(await probe.connect());
+      await Promise.all(clients.map(client => auditReader(client)));
+      await Promise.all(clients.map(client => client.query("SELECT pg_sleep(0.1)")));
+    } finally { clients.forEach(client => client.release()); }
+  } finally { await probe.end(); }
   const port = await freePort();
   const origin = "http://127.0.0.1:" + port;
   const env = { ...process.env, NODE_ENV: "production", SHOP_ENV: "public-demo", SHOP_PUBLIC_DEMO: "1",
     SHOP_DISABLE_PAYMENTS: "1", NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS: "1", SHOP_MAIL_TRANSPORT: "disabled",
-    DATABASE_URL: input, AUTH_SECRET: randomBytes(48).toString("hex"), NEXT_PUBLIC_APP_URL: origin,
-    SHOP_DEMO_PROVISION: "shop_public_demo", PORT: String(port), NEXT_TELEMETRY_DISABLED: "1",
-    SHOP_PUBLIC_DEMO_TEST_ORIGIN: origin };
-  run(["scripts/public-demo-db.cjs"], env);
-  run(["scripts/public-demo-db.cjs"], env);
+    DATABASE_URL: pooler.url, AUTH_SECRET: randomBytes(48).toString("hex"), NEXT_PUBLIC_APP_URL: origin,
+    PORT: String(port), NEXT_TELEMETRY_DISABLED: "1", SHOP_PUBLIC_DEMO_TEST_ORIGIN: origin };
   delete env.SHOP_DEMO_DIRECT_DATABASE_URL;
+  delete env.SHOP_DEMO_DATABASE_FINGERPRINT;
   delete env.SHOP_DEMO_PROVISION;
   run(["node_modules/prisma/build/index.js", "generate", "--config", "prisma.postgresql.config.ts"], env);
   run(["node_modules/next/dist/bin/next", "build", "--turbopack"], env);
+  await testUnavailableDemo(env);
   const started = performance.now();
   const server = spawn(process.execPath, ["scripts/start-public-demo.cjs"], { env, stdio: "inherit" });
   let exited = false;
@@ -61,7 +85,7 @@ async function main() {
     let peakRssKiB = idleRssKiB;
     let peakSampledCpuPercent = idleSample?.cpuPercent ?? null;
     for (let wave = 0; wave < 3; wave++) {
-      const responses = await Promise.all(Array.from({ length: 12 }, () => fetch(origin + "/?q=desk").then(r => { if (!r.ok) throw new Error("Concurrent request failed."); return r.arrayBuffer(); })));
+      const responses = await Promise.all(Array.from({ length: 12 }, () => fetch(origin + "/?q=desk", { headers: { "x-forwarded-for": "demo-load-test" } }).then(r => { if (!r.ok) throw new Error("Concurrent request failed."); return r.arrayBuffer(); })));
       if (responses.length !== 12) throw new Error("Concurrent requests failed.");
       const sample = memory();
       peakRssKiB = Math.max(peakRssKiB ?? 0, sample?.rss ?? 0);
@@ -69,15 +93,48 @@ async function main() {
     }
     const concurrentMs = Math.round(performance.now() - start);
     const imageStart = performance.now();
-    const image = await fetch(origin + "/_next/image?url=%2Fdemo%2Fbackpack.webp&w=640&q=75");
-    if (!image.ok || !image.headers.get("content-type")?.startsWith("image/")) throw new Error("Image delivery failed.");
-    const imageBytes = (await image.arrayBuffer()).byteLength;
+    const optimizer = await fetch(origin + "/_next/image?url=%2Fdemo%2Fbackpack.webp&w=640&q=75");
+    if (optimizer.status !== 404) throw new Error("Image optimizer was accessible.");
+    const images = await Promise.all(Array.from({ length: 24 }, () => fetch(origin + "/demo/backpack.webp")));
+    if (images.some(r => !r.ok || !r.headers.get("content-type")?.startsWith("image/"))) throw new Error("Bundled image delivery failed.");
+    const imageBytes = (await images[0].arrayBuffer()).byteLength;
+    await Promise.all(images.slice(1).map(r => r.arrayBuffer()));
     const measurements = { scope: "local production build, process-tree RSS in KiB, shared pages may be counted twice",
       startupMs, idleRssKiB, peakRssKiB, peakSampledCpuPercent, concurrentRequests: 36, concurrency: 12, concurrentMs,
       imageMs: Math.round(performance.now() - imageStart), imageBytes };
     console.log("Public demo measurements", JSON.stringify(measurements));
     if (process.env.SHOP_PUBLIC_DEMO_METRICS) writeFileSync(process.env.SHOP_PUBLIC_DEMO_METRICS, JSON.stringify(measurements, null, 2) + "\n");
     run(["scripts/verify-public-demo-browser.cjs"], env);
-  } finally { server.kill("SIGTERM"); }
+    // Connection admission and idle socket shutdown can race under CI load.
+    // Retry transport failures only. Every HTTP response still counts toward the assertion.
+    async function rateProbe() {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const response = await fetch(origin + "/demo/merchant", {
+            headers: { "x-forwarded-for": "demo-rate-test", connection: "close" },
+            signal: AbortSignal.timeout(10000),
+          });
+          await response.arrayBuffer();
+          return response.status;
+        } catch (error) {
+          if (attempt >= 2) throw error;
+          await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      }
+    }
+    const responses = [];
+    for (let wave = 0; wave < 22; wave++) {
+      responses.push(...await Promise.all(Array.from({ length: 6 }, rateProbe)));
+    }
+    if (!responses.includes(429) || responses.some(status => ![200, 429, 503].includes(status)))
+      throw new Error("Dynamic demo rate limit verification failed.");
+    console.log("Dynamic demo rate limit verified.");
+    if (process.env.SHOP_PUBLIC_DEMO_SIMULATE_LIMITS === "1") await measureConstrained(env);
+  } finally {
+    server.kill("SIGTERM");
+    if (!exited) await new Promise(resolve => { server.once("exit", resolve); setTimeout(resolve, 3000).unref(); });
+  }
+  if (process.env.SHOP_PUBLIC_DEMO_MEASURE_BUILD === "1") await measureBuild(env);
+  } finally { pooler.stop(); }
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

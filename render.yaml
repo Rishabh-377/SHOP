@@ -5,7 +5,7 @@ services:
     runtime: node
     plan: free
     autoDeployTrigger: "off"
-    healthCheckPath: /api/ready
+    healthCheckPath: /api/health
     buildCommand: npm run security:lockfile && npm ci --include=dev --ignore-scripts --no-audit --no-fund && npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts && npx --no-install prisma generate --config prisma.postgresql.config.ts && npm run build
     startCommand: npm run start:public-demo
     envVars:

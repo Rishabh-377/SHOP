@@ -22,7 +22,16 @@ export function createDemoLimiter(maxKeys = 1000, limit = 90, windowMs = 60000) 
   };
 }
 const limiter = createDemoLimiter();
-export async function readDemoRequest(request: Request): Promise<unknown> {
+const operations = createDemoLimiter(1000, 60);
+let activeOperations = 0;
+export async function runDemoOperation(request: Request, operation: () => Promise<Response>): Promise<Response> {
+  const client = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "anonymous";
+  if (!operations(client) || activeOperations >= 12)
+    return Response.json({ error: "Please try again later." }, { status: 429, headers: { "Retry-After": "60" } });
+  activeOperations++;
+  try { return await operation(); } finally { activeOperations--; }
+}
+export async function readDemoRequest(request: Request, timeoutMs = 3000): Promise<unknown> {
   const { origin } = validatePublicDemo();
   if (request.headers.get("origin") !== origin || request.headers.get("sec-fetch-site") === "cross-site" ||
       !request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))
@@ -36,11 +45,22 @@ export async function readDemoRequest(request: Request): Promise<unknown> {
   if (!reader) throw new DemoRequestError(400, "Missing request body.");
   const chunks: Uint8Array[] = [];
   let size = 0;
+  const deadline = Date.now() + timeoutMs;
   while (true) {
-    const { done, value } = await reader.read();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new DemoRequestError(408, "Request body timed out."));
+        void reader.cancel().catch(() => {});
+      }, Math.max(0, deadline - Date.now()));
+    });
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try { chunk = await Promise.race([reader.read(), timeout]); }
+    finally { if (timer) clearTimeout(timer); }
+    const { done, value } = chunk;
     if (done) break;
     size += value.byteLength;
-    if (size > 16384) { await reader.cancel(); throw new DemoRequestError(413, "Request too large."); }
+    if (size > 16384) { void reader.cancel().catch(() => {}); throw new DemoRequestError(413, "Request too large."); }
     chunks.push(value);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }

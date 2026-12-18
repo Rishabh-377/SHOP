@@ -2,8 +2,10 @@ const { Pool } = require("pg");
 const { spawnSync } = require("node:child_process");
 const { existsSync } = require("node:fs");
 const { resolve } = require("node:path");
+const { controlDdl } = require("./public-demo-schema.cjs");
 const catalog = require("./demo-catalog.cjs");
 const examples = require("./public-demo-examples.json");
+const { fingerprint, auditProvisioning } = require("./public-demo-provision-audit.cjs");
 
 function directUrl(value, local = false) {
   let url;
@@ -59,33 +61,39 @@ async function seed(client) {
   } catch (error) { await client.query("ROLLBACK"); throw error; }
 }
 async function main() {
-  if (process.env.SHOP_DEMO_PROVISION !== "shop_public_demo") throw new Error("Explicit demo provisioning confirmation is required.");
-  const url = directUrl(process.env.SHOP_DEMO_DIRECT_DATABASE_URL, process.env.SHOP_PUBLIC_DEMO_LOCAL_TEST === "1");
   if (process.env.RENDER || process.env.VERCEL_ENV) throw new Error("Provisioning must run from an approved operator environment.");
+  const url = directUrl(process.env.SHOP_DEMO_DIRECT_DATABASE_URL, process.env.SHOP_PUBLIC_DEMO_LOCAL_TEST === "1");
   url.searchParams.delete("schema");
-  const pool = new Pool({ connectionString: url.href, max: 1, connectionTimeoutMillis: 5000 });
-  const client = await pool.connect();
+  const pool = new Pool({ connectionString: url.href, max: 1, connectionTimeoutMillis: 5000, query_timeout: 10000 });
+  let client;
   try {
-    const identity = await client.query("SELECT current_database() AS db, pg_is_in_recovery() AS recovery, pg_try_advisory_lock(804001) AS locked");
-    if (identity.rows[0].db !== "shop_public_demo" || identity.rows[0].recovery || !identity.rows[0].locked)
-      throw new Error("Demo database identity or provisioning lock failed.");
-    const marker = await client.query("SELECT to_regclass('shop_demo_control.control') AS name");
-    if (!marker.rows[0].name) {
-      const tables = await client.query("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','v','m','S','p')");
-      if (Number(tables.rows[0].count)) throw new Error("Refusing an unmarked nonempty database.");
-      await client.query(`BEGIN; CREATE SCHEMA shop_demo_control;
-        CREATE TABLE shop_demo_control.control (id integer PRIMARY KEY, marker text NOT NULL, examples jsonb);
-        INSERT INTO shop_demo_control.control (id,marker) VALUES (1,'shop-public-demo-v1'); COMMIT;`);
-    } else {
-      const check = await client.query("SELECT marker FROM shop_demo_control.control WHERE id=1");
-      if (check.rows[0]?.marker !== "shop-public-demo-v1") throw new Error("Unexpected demo database marker.");
+    client = await pool.connect();
+    const id = await fingerprint(client, url);
+    if (process.argv.includes("--inspect")) {
+      console.log("Demo database fingerprint: " + id);
+      return;
+    }
+    if (process.env.SHOP_DEMO_PROVISION !== "shop_public_demo" ||
+        !/^[a-f0-9]{64}$/.test(process.env.SHOP_DEMO_DATABASE_FINGERPRINT ?? "") ||
+        process.env.SHOP_DEMO_DATABASE_FINGERPRINT !== id)
+      throw new Error("Explicit matching demo database fingerprint and confirmation required.");
+    const lock = await client.query("SELECT pg_try_advisory_lock(804001) AS locked");
+    if (!lock.rows[0].locked) throw new Error("Demo provisioning lock unavailable.");
+    await client.query("SET search_path TO pg_catalog; SET quote_all_identifiers TO off");
+    const state = await auditProvisioning(client, config);
+    if (!state.marked) {
+      await client.query(`BEGIN; ${controlDdl}; INSERT INTO shop_demo_control.control (id,marker) VALUES (1,'shop-public-demo-v1'); COMMIT;`);
     }
     const run = spawnSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy", "--config", "prisma.postgresql.config.ts"],
       { env: { ...process.env, DATABASE_URL: url.href }, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
-    if (run.status !== 0) throw new Error("Demo migration failed. Inspect the direct connection and migration status locally.");
+    if (run.status !== 0) throw new Error("Demo migration failed. Inspect migration status locally before resuming.");
+    await auditProvisioning(client, config);
+    await client.query("SET search_path TO public, pg_catalog");
     await seed(client);
+    await client.query("SET search_path TO pg_catalog");
+    await auditProvisioning(client, config);
     console.log("Dedicated demo database provisioned. No operational transactions were created.");
-  } finally { client.release(); await pool.end(); }
+  } finally { client?.release(); await pool.end(); }
 }
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { directUrl, seed };
+module.exports = { directUrl, seed, demoConfig: config };

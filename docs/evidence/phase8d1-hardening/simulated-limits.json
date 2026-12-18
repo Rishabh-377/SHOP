@@ -1,0 +1,13 @@
+{
+  "scope": "macOS process-group duty cycle and sampled RSS watchdog, not a container quota",
+  "dutyOnMs": 10,
+  "dutyOffMs": 90,
+  "rssLimitKiB": 524288,
+  "peakRssKiB": 343008,
+  "startupMs": 8827,
+  "pageRequests": 12,
+  "concurrency": 4,
+  "p95PageMs": 4262,
+  "simulatedCheckout": true,
+  "imageRequests": 20
+}
