@@ -1,3 +1,5 @@
+import { bundledPublicDemo } from "../../../../../scripts/public-demo-config.cjs";
+import { demoProduct } from "@/lib/public-demo/catalog";
 import { getCatalogCurrency } from "@/lib/merchant-settings";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -20,7 +22,7 @@ export async function GET(
     }
 
     // Support lookup by either ID or Slug
-    const product = await prisma.product.findFirst({
+    const product = bundledPublicDemo() ? demoProduct(id) : await prisma.product.findFirst({
       omit: { reservedCount: true },
       where: {
         OR: [{ id }, { slug: id }],

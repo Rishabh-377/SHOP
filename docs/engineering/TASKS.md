@@ -578,3 +578,11 @@ The complete local regression run passed 237 automated tests, 48 Chrome tests an
 - [x] Compare provisioning schema with PostgreSQL 17 reference signatures for each migration prefix. Reject unknown objects, schema drift, inconsistent history and incorrect synthetic records.
 - [x] Assert the exact rejection for each invalid fixture after verifying its valid control. Cover marker-only initialization, a valid migration prefix, changed defaults and indexes, disabled triggers, and incorrect or missing product tax records.
 - [ ] Obtain owner approval for the proposed immutable bundled catalog. Hosted deployment remains blocked pending architecture selection, independent re-review and provider verification.
+
+## Phase 8D.2 database-free demo — Issue #39
+
+- [x] Bundle synthetic inventory, INR settings, tax classifications, merchant examples and original art. Preserve existing UI and visitor-only simulation.
+- [x] Reject database and operational integration settings. Guard Prisma and retain the separate restricted PostgreSQL verification profile.
+- [x] Verify the bundled build and browser flow with no configured database and with network attempts blocked outside the Turbopack worker's loopback channel.
+- [x] Keep Render Free with automatic deployment disabled. Document startup, resource limits, rollback and incident response.
+- [ ] Independent CTO review, explicit owner deployment authorization and hosted resource verification remain pending.

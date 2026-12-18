@@ -1,4 +1,5 @@
-import { publicDemoRequested } from "../../../../scripts/public-demo-config.cjs";
+import { demoCommerce, demoProduct, demoProducts } from "@/lib/public-demo/catalog";
+import { bundledPublicDemo, publicDemoRequested } from "../../../../scripts/public-demo-config.cjs";
 import { readIndianCommerce } from "@/lib/indian-commerce";
 import { publishedStorefront } from "@/lib/storefront-brand";
 import { getCatalogCurrency } from "@/lib/merchant-settings";
@@ -25,7 +26,7 @@ export async function generateMetadata({
   params,
 }: ProductDetailPageProps): Promise<Metadata> {
   const { id } = await params;
-  const product = await prisma.product.findFirst({
+  const product = bundledPublicDemo() ? demoProduct(id) : await prisma.product.findFirst({
     omit: { reservedCount: true },
     where: {
       OR: [{ id }, { slug: id }],
@@ -70,7 +71,7 @@ export default async function ProductDetailPage({
   const { id } = await params;
   if (!id) notFound();
 
-  const product = await prisma.product.findFirst({
+  const product = bundledPublicDemo() ? demoProduct(id) : await prisma.product.findFirst({
     omit: { reservedCount: true },
     where: {
       OR: [{ id }, { slug: id }],
@@ -88,7 +89,7 @@ export default async function ProductDetailPage({
     where: { productId: product.id, isApproved: true }, orderBy: { createdAt: "desc" },
   });
   const { motion } = await publishedStorefront();
-  const relatedProducts = await prisma.product.findMany({
+  const relatedProducts = bundledPublicDemo() ? demoProducts({ sort: "newest" }).filter(item => item.id !== product.id).slice(0, 3) : await prisma.product.findMany({
     omit: { reservedCount: true },
     where: {
       id: { not: product.id },
@@ -98,7 +99,7 @@ export default async function ProductDetailPage({
     orderBy: { createdAt: "desc" },
   });
 
-  const india = product.currency === "inr" ? await readIndianCommerce(prisma) : null;
+  const india = product.currency === "inr" ? (bundledPublicDemo() ? demoCommerce : await readIndianCommerce(prisma)) : null;
   const isOutOfStock = product.inventoryCount <= 0;
   const isLowStock = product.inventoryCount > 0 && product.inventoryCount <= 5;
   const hasSavings = product.compareAtCents && product.compareAtCents > product.priceInCents;

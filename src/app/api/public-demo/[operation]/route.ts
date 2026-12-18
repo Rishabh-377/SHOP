@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkoutCart, priceCheckout, PricingError, publicCheckoutQuote } from "@/lib/checkout-pricing";
+import { checkoutCart, priceCheckout, priceCheckoutFrom, PricingError, publicCheckoutQuote } from "@/lib/checkout-pricing";
+import { demoPricingSource } from "@/lib/public-demo/catalog";
 import { prisma } from "@/lib/prisma";
 import { currentDemoSession, demoBrandSchema, demoCookie, demoCookieOptions, newDemoSession, sealDemoSession } from "@/lib/public-demo/session";
 import { DemoRequestError, readDemoRequest, runDemoOperation } from "@/lib/public-demo/security";
-import { publicDemoRequested, validatePublicDemo } from "../../../../../scripts/public-demo-config.cjs";
+import { bundledPublicDemo, publicDemoRequested, validatePublicDemo } from "../../../../../scripts/public-demo-config.cjs";
 import { verifyPublicDemoDatabase } from "../../../../../scripts/public-demo-database.cjs";
 
 export const dynamic = "force-dynamic";
@@ -21,14 +22,15 @@ export async function POST(request: Request, context: { params: Promise<{ operat
 }
 async function handlePost(request: Request, context: { params: Promise<{ operation: string }> }) {
   try {
-    validatePublicDemo();
-    await verifyPublicDemoDatabase();
+    if (validatePublicDemo().postgres) await verifyPublicDemoDatabase();
     const body = await readDemoRequest(request);
+    const price = (cart: z.infer<typeof cartSchema>) => bundledPublicDemo()
+      ? priceCheckoutFrom(demoPricingSource, cart) : priceCheckout(prisma, cart);
     const { operation } = await context.params;
     if (operation === "quote") {
       const cart = cartSchema.parse(body);
       if (!cart.destination) throw new DemoRequestError(400, "Choose a demo delivery location.");
-      const quote = await priceCheckout(prisma, cart);
+      const quote = await price(cart);
       if (quote.snapshot.currency !== "inr") throw new DemoRequestError(409, "Demo catalog unavailable.");
       return json(publicCheckoutQuote(quote));
     }
@@ -45,7 +47,7 @@ async function handlePost(request: Request, context: { params: Promise<{ operati
       if (!input.destination) throw new DemoRequestError(400, "Choose a demo delivery location.");
       const previous = session.orders.find(order => order.requestId === input.requestId);
       if (!previous) {
-        const quote = await priceCheckout(prisma, input);
+        const quote = await price(input);
         if (quote.snapshot.currency !== "inr" || quote.quoteHash !== input.quoteHash)
           throw new DemoRequestError(409, "The quote changed. Review your cart again.");
         session.orders = [{

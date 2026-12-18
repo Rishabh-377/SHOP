@@ -27,7 +27,35 @@ export class PricingError extends Error {
   }
 }
 
-export async function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<typeof checkoutCart>) {
+const pricingProduct = {
+  id: true, title: true, imageUrl: true, priceInCents: true, inventoryCount: true,
+  currency: true, sku: true, description: true,
+} satisfies Prisma.ProductSelect;
+type PricingProduct = Prisma.ProductGetPayload<{ select: typeof pricingProduct }>;
+type PricingCoupon = Prisma.CouponGetPayload<Record<string, never>>;
+export interface CheckoutPricingSource {
+  products(ids: string[]): Promise<PricingProduct[]>;
+  coupon(code: string): Promise<PricingCoupon | null>;
+  commerce(): ReturnType<typeof readIndianCommerce>;
+  classifications(ids: string[], today: string): Promise<{ productId: string; effectiveFrom: string; classification: string }[]>;
+  indianCatalog(): Promise<boolean>;
+}
+
+export function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<typeof checkoutCart>) {
+  return priceCheckoutFrom({
+    products: ids => db.product.findMany({ where: { id: { in: ids }, isActive: true }, select: pricingProduct }),
+    coupon: code => db.coupon.findUnique({ where: { code } }),
+    commerce: () => readIndianCommerce(db),
+    classifications: (ids, today) => db.productTaxClassification.findMany({
+      where: { productId: { in: ids }, effectiveFrom: { lte: today } },
+      orderBy: { effectiveFrom: "desc" },
+      distinct: ["productId"],
+    }),
+    indianCatalog: async () => !!await db.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } }),
+  }, cart);
+}
+
+export async function priceCheckoutFrom(source: CheckoutPricingSource, cart: z.infer<typeof checkoutCart>) {
   const quantities = new Map<string, number>();
   for (const { productId, quantity } of cart.items) {
     const combined = (quantities.get(productId) ?? 0) + quantity;
@@ -35,10 +63,7 @@ export async function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<
     quantities.set(productId, combined);
   }
   const ids = [...quantities.keys()].sort();
-  const products = await db.product.findMany({
-    where: { id: { in: ids }, isActive: true },
-    select: { id: true, title: true, imageUrl: true, priceInCents: true, inventoryCount: true, currency: true, sku: true, description: true },
-  });
+  const products = await source.products(ids);
   const byId = new Map(products.map((product) => [product.id, product]));
   let subtotal = 0;
   const items = ids.map((id) => {
@@ -63,9 +88,7 @@ export async function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<
   if (subtotal > orderAmountLimit[currency]) throw new PricingError("Cart subtotal exceeds the supported range.");
 
   let discount = 0;
-  const coupon = cart.couponCode ? await db.coupon.findUnique({
-    where: { code: cart.couponCode.toUpperCase() },
-  }) : null;
+  const coupon = cart.couponCode ? await source.coupon(cart.couponCode.toUpperCase()) : null;
   if (cart.couponCode) {
     if (!coupon?.isActive) throw new PricingError("Invalid or inactive coupon.", 404);
     if (coupon.expiresAt && coupon.expiresAt <= new Date()) throw new PricingError("This coupon has expired.");
@@ -91,16 +114,12 @@ export async function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<
   if (currency === "inr") {
     const destination = cart.destination;
     if (!destination) throw new PricingError("Enter an Indian shipping state and PIN to get a quote.");
-    const settings = await readIndianCommerce(db);
+    const settings = await source.commerce();
     if (!settings) throw new PricingError("Indian commerce configuration requires merchant review.", 409);
     const shipping = merchantPinCoverage(settings.shipping, destination, subtotal - discount);
     if (!shipping) throw new PricingError("Delivery is unavailable for this state and PIN.", 422);
     const today = indiaDate(new Date());
-    const rates = await db.productTaxClassification.findMany({
-      where: { productId: { in: ids }, effectiveFrom: { lte: today } },
-      orderBy: { effectiveFrom: "desc" },
-      distinct: ["productId"],
-    });
+    const rates = await source.classifications(ids, today);
     const classifications = new Map(rates.map(rate => [rate.productId, rate]));
     const inputs = items.map(item => {
       const row = classifications.get(item.id);
@@ -130,7 +149,7 @@ export async function priceCheckout(db: Prisma.TransactionClient, cart: z.infer<
     return { snapshot, quoteHash, items, coupon };
   }
   if (cart.destination) throw new PricingError("USD checkout only supports US shipping.");
-  if (await db.indianCommerceSettings.findUnique({ where: { id: "store" }, select: { id: true } })) {
+  if (await source.indianCatalog()) {
     throw new PricingError("These USD listings are unavailable in the Indian storefront.", 409);
   }
   const total = subtotal - discount;

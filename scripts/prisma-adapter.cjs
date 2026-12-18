@@ -2,6 +2,7 @@ const { resolve } = require("node:path");
 const { fileURLToPath } = require("node:url");
 
 function createDatabaseAdapter(connectionString) {
+  if (require("./public-demo-config.cjs").bundledPublicDemo()) throw new Error("Database access is disabled for the bundled demo.");
   if (connectionString?.startsWith("file:")) {
     const { PrismaBetterSqlite3 } = require("@prisma/adapter-better-sqlite3");
     const path = connectionString.startsWith("file://") ? fileURLToPath(connectionString) : connectionString.slice(5);

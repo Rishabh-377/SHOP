@@ -1,4 +1,5 @@
-import { publicDemoRequested } from "../../scripts/public-demo-config.cjs";
+import { demoCategories, demoProducts } from "@/lib/public-demo/catalog";
+import { bundledPublicDemo, publicDemoRequested } from "../../scripts/public-demo-config.cjs";
 import { currentDemoSession } from "@/lib/public-demo/session";
 import { demoProfile } from "@/lib/public-demo/branding";
 import { Catalog } from "@/components/storefront/Catalog";
@@ -30,8 +31,8 @@ export default async function HomePage({ searchParams }: {
       : sort === "newest" ? [{ createdAt: "desc" }, { id: "asc" }]
       : [{ isFeatured: "desc" }, { createdAt: "desc" }, { id: "asc" }];
   const [categories, products, storeBrand, profile] = await Promise.all([
-    prisma.category.findMany({ orderBy: { name: "asc" }, select: { name: true, slug: true } }),
-    prisma.product.findMany({ omit: { reservedCount: true }, where, orderBy, include: { category: true } }),
+    bundledPublicDemo() ? demoCategories : prisma.category.findMany({ orderBy: { name: "asc" }, select: { name: true, slug: true } }),
+    bundledPublicDemo() ? demoProducts({ category, sort, query, collection }) : prisma.product.findMany({ omit: { reservedCount: true }, where, orderBy, include: { category: true } }),
     getPublicStore(), publishedStorefront(),
   ]);
   const effectiveProfile = publicDemoRequested() ? demoProfile(profile, (await currentDemoSession())?.brand) : profile;

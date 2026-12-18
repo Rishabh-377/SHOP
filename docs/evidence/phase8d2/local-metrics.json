@@ -1,0 +1,12 @@
+{
+  "scope": "local production build, process-tree RSS in KiB, shared pages may be counted twice",
+  "startupMs": 479,
+  "idleRssKiB": 183200,
+  "peakRssKiB": 258592,
+  "peakSampledCpuPercent": 128.2,
+  "concurrentRequests": 36,
+  "concurrency": 12,
+  "concurrentMs": 328,
+  "imageMs": 22,
+  "imageBytes": 22360
+}

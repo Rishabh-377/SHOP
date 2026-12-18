@@ -7,25 +7,32 @@ import { newDemoSession, openDemoSession, sealDemoSession } from "./session";
 function configuration(): NodeJS.ProcessEnv {
   return { NODE_ENV: "production", SHOP_ENV: "public-demo", SHOP_PUBLIC_DEMO: "1",
     SHOP_DISABLE_PAYMENTS: "1", NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS: "1", SHOP_MAIL_TRANSPORT: "disabled",
-    SHOP_PUBLIC_DEMO_LOCAL_TEST: "1", DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:5432/shop_public_demo",
+    SHOP_PUBLIC_DEMO_LOCAL_TEST: "1",
     NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000", AUTH_SECRET: randomBytes(48).toString("hex") };
 }
 afterEach(() => vi.unstubAllEnvs());
 describe("public demo boundaries", () => {
   it("requires an explicit isolated configuration", () => {
     const env = configuration();
-    expect(validatePublicDemo(env).database).toBe("shop_public_demo");
+    expect(validatePublicDemo(env).postgres).toBe(false);
     expect(publicDemoRequested({ SHOP_ENV: "public-demo" })).toBe(true);
     for (const patch of [
       { SHOP_PUBLIC_DEMO: "0" }, { SHOP_DISABLE_PAYMENTS: "0" }, { SHOP_MAIL_TRANSPORT: "https" },
-      { STRIPE_SECRET_KEY: "fixture" }, { RAZORPAY_KEY_SECRET: "fixture" }, { RENDER: "true" },
+      { STRIPE_SECRET_KEY: "fixture" }, { RAZORPAY_KEY_SECRET: "fixture" }, { STOCK_CLEANUP_TOKEN: "fixture" }, { RENDER: "true" },
       { DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:5432/shop_other" },
       { DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:5432/shop_public_demo?options=bad" },
+      { PGHOST: "localhost" }, { DIRECT_URL: "fixture" }, { SHOP_PUBLIC_DEMO_POSTGRES_VERIFICATION: "1" },
       { AUTH_SECRET: "short" }, { NEXT_PUBLIC_APP_URL: "https://example.test" },
     ]) expect(() => validatePublicDemo({ ...env, ...patch })).toThrow();
     expect(() => validatePublicDemo({ ...env, SHOP_PUBLIC_DEMO_LOCAL_TEST: "0",
-      DATABASE_URL: "postgresql://fixture:fixture@host.example/shop_public_demo?sslmode=require",
       NEXT_PUBLIC_APP_URL: "https://demo.example.test" })).not.toThrow();
+  });
+  it("allows only explicitly loopback PostgreSQL verification", () => {
+    const env = { ...configuration(), SHOP_PUBLIC_DEMO_POSTGRES_VERIFICATION: "1",
+      DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:5432/shop_public_demo" };
+    expect(validatePublicDemo(env).postgres).toBe(true);
+    expect(() => validatePublicDemo({ ...env, RENDER: "true" })).toThrow();
+    expect(() => validatePublicDemo({ ...env, DATABASE_URL: env.DATABASE_URL.replace("127.0.0.1", "example.test") })).toThrow();
   });
   it("denies operational routes, actions and unsafe methods", () => {
     for (const path of ["/admin", "/account", "/orders/123", "/api/checkout", "/api/webhooks/stripe", "/api/internal/commerce-maintenance"])
@@ -46,6 +53,15 @@ describe("public demo boundaries", () => {
     expect(await openDemoSession(token.slice(0, -4) + "xxxx")).toBeNull();
     vi.stubEnv("AUTH_SECRET", randomBytes(48).toString("hex"));
     expect(await openDemoSession(token)).toBeNull();
+  });
+  it("expires sealed sessions after two hours", async () => {
+    vi.stubEnv("AUTH_SECRET", randomBytes(48).toString("hex"));
+    vi.useFakeTimers();
+    try {
+      const token = await sealDemoSession(newDemoSession());
+      vi.setSystemTime(new Date(Date.now() + 2 * 60 * 60 * 1000 + 1000));
+      expect(await openDemoSession(token)).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
   it("retains the newest orders when a session reaches its cookie limit", async () => {
     vi.stubEnv("AUTH_SECRET", randomBytes(48).toString("hex"));

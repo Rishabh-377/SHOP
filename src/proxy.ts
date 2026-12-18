@@ -12,7 +12,7 @@ export async function proxy(request: NextRequest) {
     const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow",
       "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY" };
     try {
-      validatePublicDemo();
+      const { postgres } = validatePublicDemo();
       if (!publicDemoPathAllowed(path, request.method, request.headers.has("next-action")))
         return new NextResponse("Not found", { status: 404, headers });
       if (request.method === "POST") {
@@ -24,7 +24,7 @@ export async function proxy(request: NextRequest) {
       if (!isPublicDemoAsset(path) && path !== "/api/health") {
         const client = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "anonymous";
         if (!demoReadLimit(client)) return new NextResponse("Please try again later", { status: 429, headers: { ...headers, "Retry-After": "60" } });
-        await verifyPublicDemoDatabase();
+        if (postgres && path !== "/api/ready") await verifyPublicDemoDatabase();
       }
     } catch {
       return new NextResponse("Demo temporarily unavailable", { status: 503, headers });
@@ -87,7 +87,11 @@ export async function proxy(request: NextRequest) {
     `frame-ancestors ${brandPreview ? "'self'" : "'none'"}`,
   ].join("; ");
 
-  response.headers.set("Content-Security-Policy", csp);
+  response.headers.set("Content-Security-Policy", publicDemoRequested() ? [
+    "default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'", "frame-src 'none'",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join("; ") : csp);
   if (publicDemoRequested()) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
     response.headers.set("Cache-Control", "private, no-store");

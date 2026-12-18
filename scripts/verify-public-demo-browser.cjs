@@ -10,6 +10,12 @@ async function main() {
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     const other = await browser.newContext();
+    const external = [];
+    for (const session of [context, other]) await session.route("**/*", route => {
+      if (new URL(route.request().url()).origin === origin) return route.continue();
+      external.push(new URL(route.request().url()).origin);
+      return route.abort();
+    });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -17,6 +23,22 @@ async function main() {
     await page.goto(origin, { waitUntil: "domcontentloaded" });
     check((await page.locator("body").innerText()).includes("Payments disabled"), "Missing disclosure.");
     if (evidence) await page.screenshot({ path: join(evidence, "desktop-storefront.png") });
+    for (const [slug, state, postalCode, subtotal, shipping, tax, total] of [
+      ["moss-fleece-hoodie", "27", "400001", 136000, 7000, 7150, 150150],
+      ["moss-fleece-hoodie", "29", "560001", 136000, 10000, 7300, 153300],
+      ["cotton-lounge-shorts", "27", "400001", 84000, 7000, 10920, 101920],
+    ]) {
+      const result = await context.request.post(origin + "/api/public-demo/quote", {
+        headers: { origin },
+        data: { items: [{ productId: "demo8d1-demo-" + slug, quantity: 1 }], destination: { country: "IN", state, postalCode } },
+      });
+      check(result.ok(), "Expected pricing fixture quote failed: " + result.status());
+      const quote = await result.json();
+      check(quote.currency === "inr" && quote.subtotal === subtotal && quote.shipping === shipping &&
+        quote.tax === tax && quote.total === total, "Synthetic INR pricing parity failed.");
+      check((state === "27" ? quote.domestic.components.cgst + quote.domestic.components.sgst :
+        quote.domestic.components.igst) === tax, "GST component parity failed.");
+    }
     await page.goto(origin + "/?q=Hoodie");
     await page.getByRole("link", { name: "Moss Fleece Hoodie", exact: true }).waitFor();
     await page.goto(origin + "/?category=apparel");
@@ -66,6 +88,7 @@ async function main() {
     const mobilePage = await mobile.newPage();
     await mobilePage.goto(origin, { waitUntil: "domcontentloaded" });
     if (evidence) await mobilePage.screenshot({ path: join(evidence, "mobile-storefront.png") });
+    check(external.length === 0, "Browser attempted an external network request.");
     check(errors.length === 0, "Browser errors: " + errors.join(" | "));
     console.log("Public demo browser verification passed: browsing, wishlist, cart, checkout, tracking, isolation, branding, route denial, CSRF and mobile.");
   } finally { await browser.close(); }

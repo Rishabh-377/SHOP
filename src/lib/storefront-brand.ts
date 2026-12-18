@@ -1,3 +1,4 @@
+import { bundledPublicDemo } from "../../scripts/public-demo-config.cjs";
 import { cache } from "react";
 import { prisma } from "./prisma";
 import { getPublicStore } from "./merchant-settings";
@@ -20,6 +21,7 @@ export const defaultStorefront = cache(async (): Promise<StorefrontProfile> => {
 });
 
 export const publishedStorefront = cache(async () => {
+  if (bundledPublicDemo()) return defaultStorefront();
   const state = await prisma.storefrontWorkspace.findUnique({ where: { id: "store" },
     select: { published: { select: { payload: true } } } });
   return readStorefrontProfile(state?.published?.payload) ?? defaultStorefront();

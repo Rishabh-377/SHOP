@@ -47,7 +47,7 @@ describe("public demo resource boundaries", () => {
   it("cancels a slow request body within a bounded time", async () => {
     const env = { NODE_ENV: "production", SHOP_ENV: "public-demo", SHOP_PUBLIC_DEMO: "1",
       SHOP_DISABLE_PAYMENTS: "1", NEXT_PUBLIC_SHOP_DISABLE_PAYMENTS: "1", SHOP_MAIL_TRANSPORT: "disabled",
-      SHOP_PUBLIC_DEMO_LOCAL_TEST: "1", DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:5432/shop_public_demo",
+      SHOP_PUBLIC_DEMO_LOCAL_TEST: "1",
       NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000", AUTH_SECRET: randomBytes(48).toString("hex") };
     for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
     const cancel = vi.fn();
