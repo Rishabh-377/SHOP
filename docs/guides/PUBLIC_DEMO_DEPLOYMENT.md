@@ -13,7 +13,7 @@ npx --no-install playwright install chromium
 SHOP_PUBLIC_DEMO_LOCAL_TEST=1 node scripts/run-public-demo-verification.cjs
 ```
 
-The runner generates Prisma source for compilation of the shared application, builds Next.js and runs the loopback journey. Neither operation connects to a database. The build and server are tested with their outbound sockets blocked. Turbopack can use its narrowly scoped loopback worker channel during compilation. The test rejects database credentials at startup and exercises two GST destinations, browsing, private simulated orders, branding, mobile and resource controls. Set `SHOP_PUBLIC_DEMO_EVIDENCE` and `SHOP_PUBLIC_DEMO_METRICS` to optional local output paths.
+The runner generates Prisma source for compilation of the shared application, builds Next.js and runs the loopback journey. A fresh dependency cache may fetch the pinned Prisma schema engine during source generation. These steps use no database credentials or database connections. The build and server are tested with their outbound sockets blocked. Turbopack can use its narrowly scoped loopback worker channel during compilation. The test rejects database credentials at startup and exercises two GST destinations, browsing, private simulated orders, branding, mobile and resource controls. Set `SHOP_PUBLIC_DEMO_EVIDENCE` and `SHOP_PUBLIC_DEMO_METRICS` to optional local output paths.
 
 The earlier PostgreSQL profile remains a separate `--postgres` test against a disposable loopback database. It exercises the original restricted reader through PgBouncer. See [architecture and verification](../engineering/PUBLIC_DEMO_ARCHITECTURE.md) for the separate procedure.
 

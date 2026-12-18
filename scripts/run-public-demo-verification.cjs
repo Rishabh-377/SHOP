@@ -14,6 +14,7 @@ const { measureBuild } = require("./measure-public-demo-build.cjs");
 const { measureConstrained } = require("./measure-public-demo-limits.cjs");
 const { join, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
+const { validatePublicDemo } = require("./public-demo-config.cjs");
 const postgres = process.argv.includes("--postgres");
 const input = process.env.SHOP_DEMO_DIRECT_DATABASE_URL;
 if (process.env.SHOP_PUBLIC_DEMO_LOCAL_TEST !== "1" || process.env.RENDER || process.env.VERCEL_ENV)
@@ -86,14 +87,18 @@ async function verifyBrowser(databaseUrl) {
     env.SHOP_PUBLIC_DEMO_NETWORK_EVIDENCE = join(evidenceDir, "outbound.log");
     writeFileSync(env.SHOP_PUBLIC_DEMO_NETWORK_EVIDENCE, "", { mode: 0o600 });
   }
-  if (evidenceDir) {
-    const preload = JSON.stringify(resolve("scripts/assert-public-demo-offline.cjs"));
-    env.NODE_OPTIONS = [env.NODE_OPTIONS, "--require " + preload].filter(Boolean).join(" ");
-    env.CHECKPOINT_DISABLE = "1";
-    delete env.__NEXT_AGENT_UPGRADE;
-  }
   try {
-    run(["node_modules/prisma/build/index.js", "generate", "--config", "prisma.postgresql.config.ts"], env);
+    validatePublicDemo(env);
+    // A cold dependency cache can require the pinned Prisma schema-engine binary.
+    // Generate source before the offline Next.js build. The bundled environment has no DB or provider credentials.
+    run(["node_modules/prisma/build/index.js", "generate", "--config", "prisma.postgresql.config.ts"],
+      { ...env, CHECKPOINT_DISABLE: "1" });
+    if (evidenceDir) {
+      const preload = JSON.stringify(resolve("scripts/assert-public-demo-offline.cjs"));
+      env.NODE_OPTIONS = [env.NODE_OPTIONS, "--require " + preload].filter(Boolean).join(" ");
+      env.CHECKPOINT_DISABLE = "1";
+      delete env.__NEXT_AGENT_UPGRADE;
+    }
     const buildEnv = evidenceDir ? { ...env, SHOP_PUBLIC_DEMO_BUILD_IPC: "1" } : env;
     run(["node_modules/next/dist/bin/next", "build", "--turbopack"], buildEnv);
     if (databaseUrl) await testUnavailableDemo(env);
