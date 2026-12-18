@@ -105,10 +105,26 @@ async function main() {
     console.log("Public demo measurements", JSON.stringify(measurements));
     if (process.env.SHOP_PUBLIC_DEMO_METRICS) writeFileSync(process.env.SHOP_PUBLIC_DEMO_METRICS, JSON.stringify(measurements, null, 2) + "\n");
     run(["scripts/verify-public-demo-browser.cjs"], env);
+    // Connection admission and idle socket shutdown can race under CI load.
+    // Retry transport failures only. Every HTTP response still counts toward the assertion.
+    async function rateProbe() {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const response = await fetch(origin + "/demo/merchant", {
+            headers: { "x-forwarded-for": "demo-rate-test", connection: "close" },
+            signal: AbortSignal.timeout(10000),
+          });
+          await response.arrayBuffer();
+          return response.status;
+        } catch (error) {
+          if (attempt >= 2) throw error;
+          await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      }
+    }
     const responses = [];
     for (let wave = 0; wave < 22; wave++) {
-      responses.push(...await Promise.all(Array.from({ length: 6 }, () =>
-        fetch(origin + "/demo/merchant", { headers: { "x-forwarded-for": "demo-rate-test", connection: "close" } }).then(r => r.status))));
+      responses.push(...await Promise.all(Array.from({ length: 6 }, rateProbe)));
     }
     if (!responses.includes(429) || responses.some(status => ![200, 429, 503].includes(status)))
       throw new Error("Dynamic demo rate limit verification failed.");
