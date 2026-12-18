@@ -162,3 +162,8 @@ Kept the horizontal showcase mounted across blocking overlays, corrected empty a
 
 - Added an immutable bundled catalog and synthetic commerce configuration for the database-free public demo. Preserved storefront browsing, INR simulation, visitor-specific order tracking and branding, and the read-only merchant showcase.
 - Kept the PostgreSQL reader audit in a separate disposable verification profile. Added production browser verification with database credentials rejected and server network access blocked outside the build worker's loopback IPC channel.
+
+## 2026-12-18 — Public demo deployment and presentation
+
+- Deployed the reviewed database-free Phase 8D.2 release to [Render Free](https://shop-ecommerce-jis3.onrender.com) with explicit owner authorization and automatic deploys disabled. Verified hosted liveness, readiness, catalog, cart, simulated checkout, order tracking and read-only merchant showcase. Extended hosted acceptance remains open in Issue #39.
+- Added the live demo URL and actual desktop, mobile, checkout and merchant screenshots from the reviewed production build to the repository README. Recorded Phase 8E merchant onboarding planning in Issue #42. No app code, migrations, dependency versions, or production payment authorization changed.
