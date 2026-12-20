@@ -16,7 +16,11 @@ coverage/
 # Local configuration and deployment credentials
 .env
 .env.*
-!.env.example
+*.env
+*.env.local
+*.env.production
+*.env.staging
+!/.env.example
 .vercel/
 .netlify/
 .aws/
@@ -36,6 +40,12 @@ secrets/
 *.p12
 *.pfx
 *.jks
+*.tfstate
+*.tfstate.*
+*.keystore
+*.kdbx
+id_rsa
+id_ed25519
 
 # SQLite runtime data and database backups
 *.db
@@ -106,4 +116,4 @@ playwright/.auth/
 !/prisma/storefront_brand_sqlite.sql
 
 # Public demo template contains placeholders only
-!.env.public-demo.example
+!/.env.public-demo.example
