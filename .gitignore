@@ -16,10 +16,11 @@ coverage/
 # Local configuration and deployment credentials
 .env
 .env.*
+*.env
 *.env.local
 *.env.production
 *.env.staging
-!.env.example
+!/.env.example
 .vercel/
 .netlify/
 .aws/
@@ -115,4 +116,4 @@ playwright/.auth/
 !/prisma/storefront_brand_sqlite.sql
 
 # Public demo template contains placeholders only
-!.env.public-demo.example
+!/.env.public-demo.example

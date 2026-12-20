@@ -13,3 +13,9 @@ Please allow time for coordinated disclosure. The maintainer will triage against
 Keep operational credentials and databases in ignored local configuration or an approved secret store. Use synthetic accounts and fixture credentials in tests. Review screenshots, recordings, exports and logs before committing or attaching them. Run `python3 scripts/check-repository-exposure.py` after staging to check the Git index for common credential patterns and sensitive files. CI runs the same check.
 
 If exposure occurs, contact the maintainer privately, stop use of the affected credential, and revoke and replace it through the issuing provider. Removing a file in a follow-up commit leaves earlier copies accessible.
+
+### What the check covers
+
+The check reads staged Git blobs and filenames. CI checks the snapshot it checks out. A credential added in one commit and removed in a later commit can remain in the branch history even when the final snapshot passes. Before opening a PR or publishing a branch, scan its commit range with a history-aware tool and redact results. Revoke and rotate exposed credentials through the issuing provider.
+
+The check recognizes selected archive and database signatures and skips text matching inside binary blobs. It cannot inspect image pixels, video frames, embedded files or encoded binary content. Review those materials separately, and keep operational exports and screenshots out of Git. Filename matches suppress the entire path in logs.

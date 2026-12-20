@@ -35,3 +35,9 @@ No operational credential, raw customer record or database dump was confirmed in
 4. Record the owner license decision separately. Keep genuine secrets, customer records, operational screenshots and database copies out of Git and GitHub artifacts.
 
 This audit covers accessible Git objects and hosted metadata. Unreachable objects, deleted artifacts, external forks or copies, and material shared outside the repository remain outside the inspection.
+
+## Checkout and staged-snapshot check limits
+
+The CI and local check operate on one Git index snapshot. They cannot detect a secret present only in an intermediate commit. Use a redacted, history-aware scan of the PR commit range before publishing it. A later clean commit does not remove the older object or existing copies.
+
+The check screens filenames, known binary signatures, common text dump markers and selected credential patterns. Text parsing skips binary blobs. It does not inspect screenshots, recordings, compressed payloads or arbitrary encodings. Continue manual media review and use the GitHub controls above. Authentication-secret matching is heuristic. It checks named fields, accepts canonical Base64 and Base64url encodings of sufficient length, and retains exact development fixture exceptions.
