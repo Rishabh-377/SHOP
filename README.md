@@ -61,7 +61,7 @@ Financial and identity controls include server-authoritative prices, signed webh
 
 ## Quick start
 
-**Requirements:** Node.js 24 LTS (see `.nvmrc`), npm 11 and native build tooling for SQLite. Use a local checkout of this private repository.
+**Requirements:** Node.js 24 LTS (see `.nvmrc`), npm 11 and native build tooling for SQLite. Use a local checkout of the public SHOP repository.
 
 ```sh
 nvm install
@@ -149,7 +149,9 @@ Run `npm run demo:india` on Node 24 with the usual locked install and native SQL
 
 ---
 
-Private repository · SHOP development project
+Public repository · SHOP development project
+
+Use the [security policy](SECURITY.md) for responsible disclosure. The repository has no declared project license.
 
 //Thank You
 

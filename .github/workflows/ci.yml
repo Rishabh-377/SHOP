@@ -109,6 +109,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Check tracked files for credential and data exposure
+        run: python3 scripts/check-repository-exposure.py
       - run: npm run security:lockfile
         id: lockfile
       - name: Audit production dependencies

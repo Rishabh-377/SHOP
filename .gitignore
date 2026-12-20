@@ -16,6 +16,9 @@ coverage/
 # Local configuration and deployment credentials
 .env
 .env.*
+*.env.local
+*.env.production
+*.env.staging
 !.env.example
 .vercel/
 .netlify/
@@ -36,6 +39,12 @@ secrets/
 *.p12
 *.pfx
 *.jks
+*.tfstate
+*.tfstate.*
+*.keystore
+*.kdbx
+id_rsa
+id_ed25519
 
 # SQLite runtime data and database backups
 *.db
