@@ -1,0 +1,94 @@
+{
+  "source": "Render Metrics API",
+  "resolutionSeconds": 60,
+  "windowUtc": [
+    "2026-12-21T06:43:00Z",
+    "2026-12-21T06:47:00Z"
+  ],
+  "metrics": [
+    {
+      "type": "memory_usage",
+      "series": [
+        {
+          "unit": "bytes",
+          "values": [
+            {
+              "timestamp": "2026-12-21T06:45:00Z",
+              "value": 123359230
+            },
+            {
+              "timestamp": "2026-12-21T06:46:00Z",
+              "value": 153313280
+            },
+            {
+              "timestamp": "2026-12-21T06:47:00Z",
+              "value": 159346690
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "memory_limit",
+      "series": [
+        {
+          "unit": "bytes",
+          "values": [
+            {
+              "timestamp": "2026-12-21T06:46:00Z",
+              "value": 536870900
+            },
+            {
+              "timestamp": "2026-12-21T06:47:00Z",
+              "value": 536870900
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "cpu_usage",
+      "series": [
+        {
+          "unit": "cpu",
+          "values": [
+            {
+              "timestamp": "2026-12-21T06:46:00Z",
+              "value": 0.04073807
+            },
+            {
+              "timestamp": "2026-12-21T06:47:00Z",
+              "value": 0.045491517
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "cpu_limit",
+      "series": [
+        {
+          "unit": "cpu",
+          "values": [
+            {
+              "timestamp": "2026-12-21T06:46:00Z",
+              "value": 0.15
+            },
+            {
+              "timestamp": "2026-12-21T06:47:00Z",
+              "value": 0.15
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "http_latency",
+      "series": []
+    },
+    {
+      "type": "http_request_count",
+      "series": []
+    }
+  ]
+}
