@@ -597,3 +597,10 @@ The complete local regression run passed 237 automated tests, 48 Chrome tests an
 ## Public repository security audit
 
 See the [public-exposure audit](PUBLIC_EXPOSURE_AUDIT.md) for checked GitHub settings, the redacted exposure assessment, and owner approval items. Keep production release and deployment gates in force.
+
+## Phase 8D.3 hosted public demo acceptance
+
+- [x] Review the original 502 window using Render events, logs and metrics. Measure one natural cold visit and a small warm sample.
+- [x] Verify two hosted browser sessions, synthetic checkout, visitor isolation and denied operational routes.
+- [x] Capture current hosted screenshots and review zero-cost hosting alternatives. See the [hosted acceptance evidence](../evidence/phase8d3/).
+- [ ] Independent CTO review remains open before closing Issue #39.

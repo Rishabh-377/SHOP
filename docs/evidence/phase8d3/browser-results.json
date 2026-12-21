@@ -1,0 +1,51 @@
+{
+  "begin": "2026-12-21T06:45:40.844Z",
+  "end": "2026-12-21T06:46:20.375Z",
+  "checks": [
+    "Hosted disclosure, same-origin CSP and noindex",
+    "Desktop search and category filtering",
+    "Mobile touch layout",
+    "Desktop wishlist and cart persist without leaking to mobile",
+    "Two independent simulated orders with CGST/SGST and IGST tracking",
+    "Secure HttpOnly SameSite=Strict demo cookies",
+    "Branding stays in the initiating visitor context",
+    "Read-only merchant dashboard on desktop and mobile",
+    "Operational route denied GET /admin",
+    "Operational route denied GET /account",
+    "Operational route denied GET /register",
+    "Operational route denied GET /forgot-password",
+    "Operational route denied GET /admin/refunds",
+    "Operational route denied POST /api/checkout",
+    "Operational route denied POST /api/checkout/razorpay",
+    "Operational route denied POST /api/webhooks/stripe",
+    "Operational route denied POST /api/webhooks/razorpay",
+    "Operational route denied POST /api/internal/commerce/maintenance",
+    "Operational route denied POST /api/internal/reservations/cleanup",
+    "Operational route denied POST /demo/merchant",
+    "No cross-origin browser requests",
+    "No uncaught page errors"
+  ],
+  "observedBrowserRequests": {
+    "count": 377,
+    "paths": {
+      "/api/public-demo/quote": 3,
+      "/api/public-demo/checkout": 2,
+      "/api/public-demo/session": 4,
+      "/api/public-demo/brand": 1
+    }
+  },
+  "routeChecks": {
+    "GET /admin": 404,
+    "GET /account": 404,
+    "GET /register": 404,
+    "GET /forgot-password": 404,
+    "GET /admin/refunds": 404,
+    "POST /api/checkout": 404,
+    "POST /api/checkout/razorpay": 404,
+    "POST /api/webhooks/stripe": 404,
+    "POST /api/webhooks/razorpay": 404,
+    "POST /api/internal/commerce/maintenance": 404,
+    "POST /api/internal/reservations/cleanup": 404,
+    "POST /demo/merchant": 404
+  }
+}
